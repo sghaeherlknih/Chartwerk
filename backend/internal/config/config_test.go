@@ -1,0 +1,117 @@
+package config_test
+
+import (
+	"log/slog"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"backend/internal/config"
+)
+
+// syntheticPassword is an obviously fake value used to prove that Load never echoes secrets.
+const syntheticPassword = "synthetic-test-value-not-a-real-secret"
+
+// validEnvironment returns the smallest environment that Load accepts.
+func validEnvironment() map[string]string {
+	return map[string]string{
+		config.EnvDBHost:     "database.internal",
+		config.EnvDBName:     "appdb",
+		config.EnvDBUser:     "appuser",
+		config.EnvDBPassword: syntheticPassword,
+	}
+}
+
+func lookupIn(environment map[string]string) config.LookupFunc {
+	return func(name string) string { return environment[name] }
+}
+
+func TestLoadAppliesDefaults(t *testing.T) {
+	cfg, err := config.Load(lookupIn(validEnvironment()))
+
+	require.NoError(t, err)
+	assert.Equal(t, config.DefaultPort, cfg.HTTP.Port)
+	assert.Equal(t, config.DefaultDBPort, cfg.Database.Port)
+	assert.Equal(t, config.SSLModeVerifyFull, cfg.Database.SSLMode, "TLS with verification is the default")
+	assert.Equal(t, slog.LevelInfo, cfg.LogLevel)
+	assert.Equal(t, "database.internal", cfg.Database.Host)
+	assert.Equal(t, syntheticPassword, cfg.Database.Password)
+}
+
+func TestLoadBoundsEveryRequest(t *testing.T) {
+	cfg, err := config.Load(lookupIn(validEnvironment()))
+
+	require.NoError(t, err)
+	assert.Positive(t, cfg.HTTP.ReadHeaderTimeout)
+	assert.Positive(t, cfg.HTTP.ReadTimeout)
+	assert.Positive(t, cfg.HTTP.WriteTimeout)
+	assert.Positive(t, cfg.HTTP.IdleTimeout)
+	assert.Positive(t, cfg.HTTP.MaxBodyBytes)
+	assert.Positive(t, cfg.Database.StatementTimeout)
+	assert.Positive(t, cfg.Database.ConnectTimeout)
+	assert.Positive(t, cfg.Database.MaxConns)
+}
+
+func TestLoadReadsOverrides(t *testing.T) {
+	environment := validEnvironment()
+	environment[config.EnvPort] = "8080"
+	environment[config.EnvDBPort] = "55432"
+	environment[config.EnvDBSSLMode] = config.SSLModeDisable
+	environment[config.EnvLogLevel] = "debug"
+
+	cfg, err := config.Load(lookupIn(environment))
+
+	require.NoError(t, err)
+	assert.Equal(t, 8080, cfg.HTTP.Port)
+	assert.Equal(t, 55432, cfg.Database.Port)
+	assert.Equal(t, config.SSLModeDisable, cfg.Database.SSLMode)
+	assert.Equal(t, slog.LevelDebug, cfg.LogLevel)
+}
+
+func TestLoadReportsEveryMissingVariable(t *testing.T) {
+	_, err := config.Load(lookupIn(map[string]string{}))
+
+	require.Error(t, err)
+	for _, name := range []string{config.EnvDBHost, config.EnvDBName, config.EnvDBUser, config.EnvDBPassword} {
+		assert.ErrorContains(t, err, name)
+	}
+}
+
+func TestLoadRejectsInvalidValues(t *testing.T) {
+	cases := map[string]struct {
+		variable string
+		value    string
+	}{
+		"port is not a number":           {config.EnvPort, "http"},
+		"port is out of range":           {config.EnvPort, "70000"},
+		"database port is zero":          {config.EnvDBPort, "0"},
+		"log level is unknown":           {config.EnvLogLevel, "chatty"},
+		"ssl mode skips verification":    {config.EnvDBSSLMode, "require"},
+		"host injects a connection key":  {config.EnvDBHost, "db sslmode=disable"},
+		"user contains a quote":          {config.EnvDBUser, "app'user"},
+		"database name is far too long":  {config.EnvDBName, string(make([]byte, 200))},
+		"database name contains a slash": {config.EnvDBName, "app/db"},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			environment := validEnvironment()
+			environment[testCase.variable] = testCase.value
+
+			_, err := config.Load(lookupIn(environment))
+
+			require.Error(t, err)
+			assert.ErrorContains(t, err, testCase.variable)
+		})
+	}
+}
+
+func TestLoadNeverEchoesSecretValues(t *testing.T) {
+	environment := validEnvironment()
+	environment[config.EnvPort] = "not-a-port"
+
+	_, err := config.Load(lookupIn(environment))
+
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), syntheticPassword)
+}

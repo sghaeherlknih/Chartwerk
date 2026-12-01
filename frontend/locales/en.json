@@ -1,0 +1,12 @@
+{
+  "meta": {
+    "description": "Live charts with indicators and drawing tools"
+  },
+  "home": {
+    "eyebrow": "System",
+    "title": "Foundation is in place",
+    "body": "Server, database and interface are running. Sign-in and the live chart follow in the next steps.",
+    "statusLabel": "Status",
+    "statusValue": "Ready"
+  }
+}

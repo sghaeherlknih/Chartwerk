@@ -1,0 +1,16 @@
+# Local and test override. It only adds host ports bound to 127.0.0.1 to the production services;
+# use it together with docker-compose.yaml, never on its own (deployment.md):
+#   docker compose -p chartwerk-test -f docker-compose.yaml -f docker-compose.test.yaml up -d --build
+
+services:
+  chartwerk-frontend:
+    ports:
+      - "127.0.0.1:3010:3000"
+
+  chartwerk-backend:
+    ports:
+      - "127.0.0.1:3110:3100"
+
+  chartwerk-db:
+    ports:
+      - "127.0.0.1:55442:5432"

@@ -9,7 +9,16 @@ Dated one-line decisions and findings with their reason. No secrets, no PII, no 
 - 2026-12-01 — No password reset and no push notifications — both need outbound messaging, which guardrails.md excludes unless explicitly requested.
 - 2026-12-01 — Migration tool: `golang-migrate`, up-only timestamped SQL files in `backend/migrations/` — rule default (database-migrations.md).
 - 2026-12-01 — i18n library: `next-intl`, locales `de` (default) and `en` (fallback) — rule default (i18n.md).
-- 2026-12-01 — Data-layer tests target a disposable PostgreSQL from `docker-compose.test.yaml` (host port 127.0.0.1:55432) — rule default (testing.md).
+- 2026-12-01 — Data-layer tests target a disposable PostgreSQL from `docker-compose.test.yaml` (host port 127.0.0.1:55442; frontend 3010, backend 3110 — other local projects already use 55432, 3000 and 3100) — rule default (testing.md).
 - 2026-12-01 — Chart rendering uses `lightweight-charts` (Apache-2.0) — avoids an own chart engine incl. touch gestures; its licence requires a visible attribution link to tradingview.com in the app.
 - 2026-12-01 — Go module path is the neutral `backend` — keeps company/product identity out of import paths (modularity.md).
 - 2026-12-01 — Git: work happens on `feature/chartwerk-grundaufbau` with one local commit per milestone; `main` is never committed to or pushed by the agent (guardrails.md).
+- 2026-12-01 — Visual direction (user reference screenshot): near-black blue-tinted ground with a dot grid, amber as the only accent, square corners, 1px slate borders, corner brackets on focus cards, geometric grotesk for headings/body, letter-spaced uppercase monospace for labels; dark theme only for now.
+- 2026-12-01 — Live data: the backend reads the Binance WebSocket market-data stream (`github.com/coder/websocket`) and relays it to browsers via Server-Sent Events — "as live as possible" is the product's core; REST stays for history and as fallback.
+- 2026-12-01 — Fonts: Space Grotesk and JetBrains Mono from `@fontsource-variable/*` (OFL), bundled and served by the frontend — matches the reference design without any request to a font CDN.
+- 2026-12-01 — `vite` and `@testing-library/dom` are dev dependencies only because `vitest` and `@testing-library/react` require them as peers.
+- 2026-12-01 — Roadmap order after the first live chart: unlimited indicators, drawing tools, second-based and custom timeframes, volume profile, multi-chart layouts, bar replay, alerts, multiple watchlists, CSV export; paper trading, strategy tester, script editor and screener come last — follows the product focus.
+- 2026-12-01 — Hosting target for this project: the user's own Proxmox Linux VM with a self-managed Traefik (not the Coolify platform from stack.md) — compose still carries no Traefik labels, ports or networks (deployment.md); routing is configured in Traefik itself on the VM and documented in the README.
+- 2026-12-01 — The tool will be shared with a colleague, so it needs simple user management: admin role, list/create/disable/delete users, password reset by the admin — planned for M2; also replaces the missing e-mail password reset.
+- 2026-12-01 — Local Node is 24.14.0 while jsdom 31.0.1 asks for >=24.15.0 (npm EBADENGINE warning) — watch for test-runner problems; containers use node:26-alpine.
+- 2026-12-01 — TypeScript pinned to 6.0.3 instead of 7.0.2: typescript-eslint 8.74.0 (via eslint-config-next) supports only <6.1; move to 7 in its own change once it does (user approved).

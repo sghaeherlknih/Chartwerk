@@ -1,0 +1,202 @@
+// Package config loads and validates the backend configuration from environment variables.
+//
+// Every value comes from the process environment (security.md: no secrets in source). Load never
+// puts a variable's value into an error, so a mistyped secret cannot leak into the logs.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Names of the environment variables the backend reads.
+const (
+	EnvPort       = "PORT"
+	EnvLogLevel   = "LOG_LEVEL"
+	EnvDBHost     = "DB_HOST"
+	EnvDBPort     = "DB_PORT"
+	EnvDBName     = "DB_NAME"
+	EnvDBUser     = "DB_USER"
+	EnvDBPassword = "DB_PASSWORD"
+	EnvDBSSLMode  = "DB_SSLMODE"
+)
+
+// SSL modes accepted for the database connection. Modes that encrypt without verifying the
+// server certificate ("require", "prefer", "allow") are rejected: security.md forbids disabling
+// certificate verification. "disable" is meant for the stack's internal Docker network only.
+const (
+	SSLModeDisable    = "disable"
+	SSLModeVerifyFull = "verify-full"
+)
+
+// Defaults and limits for values that are not secrets.
+const (
+	DefaultPort      = 3100
+	DefaultDBPort    = 5432
+	DefaultLogLevel  = "info"
+	DefaultDBSSLMode = SSLModeVerifyFull
+
+	minPort = 1
+	maxPort = 65535
+
+	defaultReadHeaderTimeout = 5 * time.Second
+	defaultReadTimeout       = 15 * time.Second
+	defaultWriteTimeout      = 30 * time.Second
+	defaultIdleTimeout       = 60 * time.Second
+	defaultShutdownTimeout   = 15 * time.Second
+	defaultMaxBodyBytes      = 1 << 20 // 1 MiB caps every request body
+
+	defaultDBMaxConns         = 10
+	defaultDBConnectTimeout   = 5 * time.Second
+	defaultDBStatementTimeout = 5 * time.Second
+	defaultDBMigrationTimeout = 5 * time.Minute
+)
+
+// identifierPattern restricts host, database and user names to characters that cannot break out
+// of the key/value connection string (prevents connection-string injection).
+var identifierPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,63}$`)
+
+// LookupFunc returns the value of an environment variable, or "" when it is unset.
+type LookupFunc func(name string) string
+
+// Config is the complete, validated backend configuration.
+type Config struct {
+	LogLevel slog.Level
+	HTTP     HTTPConfig
+	Database DatabaseConfig
+}
+
+// HTTPConfig holds the listener port and the limits that bound every request.
+type HTTPConfig struct {
+	Port              int
+	ReadHeaderTimeout time.Duration
+	ReadTimeout       time.Duration
+	WriteTimeout      time.Duration
+	IdleTimeout       time.Duration
+	ShutdownTimeout   time.Duration
+	MaxBodyBytes      int64
+}
+
+// DatabaseConfig holds the PostgreSQL connection settings.
+// Data classification: Password is Confidential and must never be logged or returned.
+type DatabaseConfig struct {
+	Host             string
+	Port             int
+	Name             string
+	User             string
+	Password         string
+	SSLMode          string
+	MaxConns         int32
+	ConnectTimeout   time.Duration
+	StatementTimeout time.Duration
+	MigrationTimeout time.Duration
+}
+
+// Load reads the configuration through lookup and validates it.
+// It returns an error naming every invalid or missing variable (never their values).
+func Load(lookup LookupFunc) (Config, error) {
+	reader := &envReader{lookup: lookup}
+	cfg := Config{
+		LogLevel: reader.logLevel(),
+		HTTP:     reader.httpConfig(),
+		Database: reader.databaseConfig(),
+	}
+	if err := errors.Join(reader.problems...); err != nil {
+		return Config{}, fmt.Errorf("invalid configuration: %w", err)
+	}
+	return cfg, nil
+}
+
+// envReader reads variables and collects every problem instead of stopping at the first one.
+type envReader struct {
+	lookup   LookupFunc
+	problems []error
+}
+
+func (r *envReader) fail(name, reason string) {
+	r.problems = append(r.problems, fmt.Errorf("%s %s", name, reason))
+}
+
+func (r *envReader) optional(name, fallback string) string {
+	value := strings.TrimSpace(r.lookup(name))
+	if value == "" {
+		return fallback
+	}
+	return value
+}
+
+func (r *envReader) required(name string) string {
+	value := r.lookup(name)
+	if value == "" {
+		r.fail(name, "is required")
+	}
+	return value
+}
+
+func (r *envReader) identifier(name string) string {
+	value := r.required(name)
+	if value != "" && !identifierPattern.MatchString(value) {
+		r.fail(name, "may only contain letters, digits, '_', '.', '-' (max 63 characters)")
+	}
+	return value
+}
+
+func (r *envReader) port(name string, fallback int) int {
+	raw := r.optional(name, strconv.Itoa(fallback))
+	value, err := strconv.Atoi(raw)
+	if err != nil || value < minPort || value > maxPort {
+		r.fail(name, fmt.Sprintf("must be a port number between %d and %d", minPort, maxPort))
+		return fallback
+	}
+	return value
+}
+
+func (r *envReader) logLevel() slog.Level {
+	var level slog.Level
+	raw := r.optional(EnvLogLevel, DefaultLogLevel)
+	if err := level.UnmarshalText([]byte(raw)); err != nil {
+		r.fail(EnvLogLevel, "must be one of debug, info, warn, error")
+		return slog.LevelInfo
+	}
+	return level
+}
+
+func (r *envReader) sslMode() string {
+	mode := r.optional(EnvDBSSLMode, DefaultDBSSLMode)
+	if mode != SSLModeDisable && mode != SSLModeVerifyFull {
+		r.fail(EnvDBSSLMode, fmt.Sprintf("must be %q or %q", SSLModeDisable, SSLModeVerifyFull))
+	}
+	return mode
+}
+
+func (r *envReader) httpConfig() HTTPConfig {
+	return HTTPConfig{
+		Port:              r.port(EnvPort, DefaultPort),
+		ReadHeaderTimeout: defaultReadHeaderTimeout,
+		ReadTimeout:       defaultReadTimeout,
+		WriteTimeout:      defaultWriteTimeout,
+		IdleTimeout:       defaultIdleTimeout,
+		ShutdownTimeout:   defaultShutdownTimeout,
+		MaxBodyBytes:      defaultMaxBodyBytes,
+	}
+}
+
+func (r *envReader) databaseConfig() DatabaseConfig {
+	return DatabaseConfig{
+		Host:             r.identifier(EnvDBHost),
+		Port:             r.port(EnvDBPort, DefaultDBPort),
+		Name:             r.identifier(EnvDBName),
+		User:             r.identifier(EnvDBUser),
+		Password:         r.required(EnvDBPassword),
+		SSLMode:          r.sslMode(),
+		MaxConns:         defaultDBMaxConns,
+		ConnectTimeout:   defaultDBConnectTimeout,
+		StatementTimeout: defaultDBStatementTimeout,
+		MigrationTimeout: defaultDBMigrationTimeout,
+	}
+}

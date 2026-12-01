@@ -1,0 +1,4 @@
+[
+  { "method": "GET", "path": "/healthz" },
+  { "method": "GET", "path": "/readyz" }
+]

@@ -1,0 +1,12 @@
+{
+  "meta": {
+    "description": "Live-Charts mit Indikatoren und Zeichenwerkzeugen"
+  },
+  "home": {
+    "eyebrow": "System",
+    "title": "Grundgerüst steht",
+    "body": "Server, Datenbank und Oberfläche laufen. Anmeldung und Live-Chart folgen in den nächsten Schritten.",
+    "statusLabel": "Status",
+    "statusValue": "Bereit"
+  }
+}
