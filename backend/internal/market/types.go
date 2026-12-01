@@ -1,0 +1,93 @@
+// Package market provides market data: symbol catalog, historical candles, 24h tickers and live
+// updates. It talks to the configured exchange (Binance public market data) only; no user input
+// ever becomes part of a URL host or path - symbols and intervals are validated first.
+//
+// Data classification: everything in this package is Public market data.
+package market
+
+import (
+	"errors"
+	"regexp"
+	"time"
+)
+
+// Errors returned to callers; handlers map them to API error codes.
+var (
+	ErrUnavailable     = errors.New("market data provider is unavailable")
+	ErrUnknownSymbol   = errors.New("unknown symbol")
+	ErrInvalidResponse = errors.New("market data provider returned an invalid response")
+	ErrTooManyStreams  = errors.New("too many live streams")
+)
+
+// Candle is one OHLCV bar. Time is the bar's open time in Unix seconds.
+type Candle struct {
+	Time   int64   `json:"time"`
+	Open   float64 `json:"open"`
+	High   float64 `json:"high"`
+	Low    float64 `json:"low"`
+	Close  float64 `json:"close"`
+	Volume float64 `json:"volume"`
+}
+
+// Ticker holds the rolling 24-hour statistics of a symbol.
+type Ticker struct {
+	Symbol        string  `json:"symbol"`
+	LastPrice     float64 `json:"lastPrice"`
+	OpenPrice     float64 `json:"openPrice"`
+	HighPrice     float64 `json:"highPrice"`
+	LowPrice      float64 `json:"lowPrice"`
+	Volume        float64 `json:"volume"`
+	QuoteVolume   float64 `json:"quoteVolume"`
+	ChangePercent float64 `json:"changePercent"`
+}
+
+// SymbolInfo describes a tradable instrument. PricePrecision is the number of decimals of the
+// exchange's price tick, used by the chart to format prices.
+type SymbolInfo struct {
+	Symbol         string `json:"symbol"`
+	Base           string `json:"base"`
+	Quote          string `json:"quote"`
+	PricePrecision int    `json:"pricePrecision"`
+}
+
+// intervals lists every supported candle interval with its nominal length. Second candles are
+// offered because the exchange provides them; many charting services charge for them.
+var intervals = map[string]time.Duration{
+	"1s":  time.Second,
+	"1m":  time.Minute,
+	"3m":  3 * time.Minute,
+	"5m":  5 * time.Minute,
+	"15m": 15 * time.Minute,
+	"30m": 30 * time.Minute,
+	"1h":  time.Hour,
+	"2h":  2 * time.Hour,
+	"4h":  4 * time.Hour,
+	"6h":  6 * time.Hour,
+	"8h":  8 * time.Hour,
+	"12h": 12 * time.Hour,
+	"1d":  24 * time.Hour,
+	"3d":  3 * 24 * time.Hour,
+	"1w":  7 * 24 * time.Hour,
+	"1M":  30 * 24 * time.Hour,
+}
+
+// symbolPattern is the shape of exchange symbols (e.g. BTCUSDT). It is checked before the catalog
+// lookup so malformed input never reaches the provider.
+var symbolPattern = regexp.MustCompile(`^[A-Z0-9]{2,20}$`)
+
+// Limits for candle requests (the provider returns at most 1000 bars per call).
+const (
+	MaxCandles     = 1000
+	DefaultCandles = 500
+)
+
+// ValidInterval reports whether interval is one of the supported candle intervals.
+func ValidInterval(interval string) bool {
+	_, ok := intervals[interval]
+	return ok
+}
+
+// ValidSymbolFormat reports whether symbol has the shape of an exchange symbol.
+func ValidSymbolFormat(symbol string) bool {
+	return symbolPattern.MatchString(symbol)
+}

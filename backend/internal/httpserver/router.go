@@ -37,6 +37,7 @@ type RouterConfig struct {
 	Sessions     security.SessionAuthenticator
 	Auth         *handlers.AuthHandler
 	Users        *handlers.UsersHandler
+	Market       *handlers.MarketHandler
 }
 
 // NewRouter returns the backend router with the shared middleware chain and all routes.
@@ -74,6 +75,12 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 
 	router.Route("/api/v1", func(api chi.Router) {
 		api.Use(requireSession, requireCSRF, security.RequireCurrentPassword(cfg.Logger))
+		api.Route("/market", func(marketRoutes chi.Router) {
+			marketRoutes.Get("/symbols", cfg.Market.Symbols)
+			marketRoutes.Get("/candles", cfg.Market.Candles)
+			marketRoutes.Get("/tickers", cfg.Market.Tickers)
+			marketRoutes.Get("/stream", cfg.Market.Stream)
+		})
 		api.Route("/admin", func(admin chi.Router) {
 			admin.Use(security.RequireAdmin(cfg.Logger))
 			admin.Get("/users", cfg.Users.List)

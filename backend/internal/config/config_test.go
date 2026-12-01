@@ -151,6 +151,15 @@ func TestLoadRejectsWeakSetupCodesAndOddHeaders(t *testing.T) {
 	}
 }
 
+func TestLoadUsesTheFixedMarketDataProvider(t *testing.T) {
+	cfg, err := config.Load(lookupIn(validEnvironment()))
+
+	require.NoError(t, err)
+	assert.Equal(t, "https://data-api.binance.vision", cfg.Market.RESTURL, "market data only over TLS")
+	assert.Equal(t, "wss://data-stream.binance.vision/stream", cfg.Market.StreamURL)
+	assert.Positive(t, cfg.Market.RequestTimeout)
+}
+
 func TestLoadNeverEchoesSecretValues(t *testing.T) {
 	environment := validEnvironment()
 	environment[config.EnvPort] = "not-a-port"

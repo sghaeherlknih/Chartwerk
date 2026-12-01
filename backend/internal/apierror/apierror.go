@@ -34,6 +34,10 @@ const (
 	CodeSetupCompleted         = "auth.setup_completed"
 	CodeSetupCodeInvalid       = "auth.setup_code_invalid"
 
+	CodeMarketUnknownSymbol  = "market.unknown_symbol"
+	CodeMarketUnavailable    = "market.unavailable"
+	CodeMarketTooManyStreams = "market.too_many_streams"
+
 	CodeUserNotFound      = "users.not_found"
 	CodeUsernameTaken     = "users.username_taken"
 	CodeSelfModification  = "users.self_modification"

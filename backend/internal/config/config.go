@@ -59,6 +59,12 @@ const (
 	defaultDBStatementTimeout = 5 * time.Second
 	defaultDBMigrationTimeout = 5 * time.Minute
 
+	// Market data provider (Binance public market data). The hosts are fixed in code on purpose:
+	// the backend calls no other external service, and changing the provider needs a review.
+	defaultMarketRESTURL       = "https://data-api.binance.vision"
+	defaultMarketStreamURL     = "wss://data-stream.binance.vision/stream"
+	defaultMarketRequestTimout = 10 * time.Second
+
 	// A setup code protects the creation of the first administrator; short codes are guessable.
 	minSetupCodeLength = 16
 	maxSetupCodeBytes  = 256
@@ -80,6 +86,14 @@ type Config struct {
 	HTTP     HTTPConfig
 	Database DatabaseConfig
 	Auth     AuthConfig
+	Market   MarketConfig
+}
+
+// MarketConfig holds the market data provider endpoints.
+type MarketConfig struct {
+	RESTURL        string
+	StreamURL      string
+	RequestTimeout time.Duration
 }
 
 // AuthConfig holds the sign-in settings.
@@ -127,6 +141,11 @@ func Load(lookup LookupFunc) (Config, error) {
 		HTTP:     reader.httpConfig(),
 		Database: reader.databaseConfig(),
 		Auth:     reader.authConfig(),
+		Market: MarketConfig{
+			RESTURL:        defaultMarketRESTURL,
+			StreamURL:      defaultMarketStreamURL,
+			RequestTimeout: defaultMarketRequestTimout,
+		},
 	}
 	if err := errors.Join(reader.problems...); err != nil {
 		return Config{}, fmt.Errorf("invalid configuration: %w", err)

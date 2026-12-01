@@ -1,0 +1,155 @@
+package handlers
+
+import (
+	"errors"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"backend/internal/apierror"
+	"backend/internal/logging"
+	"backend/internal/market"
+	"backend/internal/security"
+)
+
+// Query limits of the market routes.
+const (
+	maxSymbolQueryLength = 20
+	maxTickerSymbols     = 50
+	// endTime must lie between the start of crypto trading data and slightly in the future.
+	minEndTimeMillis = 1_262_304_000_000 // 2010-01-01
+	endTimeSlack     = 24 * time.Hour
+
+	fieldQuery    = "query"
+	fieldSymbol   = "symbol"
+	fieldSymbols  = "symbols"
+	fieldInterval = "interval"
+	fieldEndTime  = "endTime"
+)
+
+// symbolQueryPattern limits search text to letters and digits.
+var symbolQueryPattern = regexp.MustCompile(`^[A-Za-z0-9]*$`)
+
+// MarketHandler serves the market data routes under /api/v1/market. They require a session (the
+// router enforces it), so the instance is not an open proxy to the provider.
+type MarketHandler struct {
+	market  *market.Service
+	hub     *market.Hub
+	logger  *logging.Logger
+	streams *streamLimiter
+}
+
+// NewMarketHandler returns the market data handler.
+func NewMarketHandler(service *market.Service, hub *market.Hub, logger *logging.Logger) *MarketHandler {
+	return &MarketHandler{market: service, hub: hub, logger: logger, streams: newStreamLimiter()}
+}
+
+// Symbols searches the symbol catalog.
+func (h *MarketHandler) Symbols(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query().Get(fieldQuery)
+	limit, issues := queryInt(r, fieldLimit, market.DefaultSymbolResults, 1, market.MaxSymbolResults)
+	if len(query) > maxSymbolQueryLength || !symbolQueryPattern.MatchString(query) {
+		issues = append(issues, apierror.FieldIssue{Field: fieldQuery, Code: security.IssueInvalidValue})
+	}
+	if len(issues) > 0 {
+		rejectFields(w, r, h.logger, issues)
+		return
+	}
+	symbols, err := h.market.SearchSymbols(r.Context(), query, limit)
+	if err != nil {
+		h.writeMarketError(w, r, "search symbols", err)
+		return
+	}
+	writeJSON(w, r, h.logger, http.StatusOK, map[string]any{"items": symbols})
+}
+
+// Candles returns historical bars for one symbol and interval.
+func (h *MarketHandler) Candles(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	symbol := strings.ToUpper(query.Get(fieldSymbol))
+	interval := query.Get(fieldInterval)
+	limit, issues := queryInt(r, fieldLimit, market.DefaultCandles, 1, market.MaxCandles)
+	issues = append(issues, validateSymbolAndInterval(symbol, interval)...)
+	endTime, endTimeIssues := parseEndTime(query.Get(fieldEndTime))
+	issues = append(issues, endTimeIssues...)
+	if len(issues) > 0 {
+		rejectFields(w, r, h.logger, issues)
+		return
+	}
+	candles, err := h.market.Candles(r.Context(), symbol, interval, limit, endTime)
+	if err != nil {
+		h.writeMarketError(w, r, "load candles", err)
+		return
+	}
+	info, err := h.market.Symbol(r.Context(), symbol)
+	if err != nil {
+		h.writeMarketError(w, r, "load symbol", err)
+		return
+	}
+	writeJSON(w, r, h.logger, http.StatusOK, map[string]any{"symbol": info, "interval": interval, "candles": candles})
+}
+
+// Tickers returns the 24h statistics of up to maxTickerSymbols symbols.
+func (h *MarketHandler) Tickers(w http.ResponseWriter, r *http.Request) {
+	symbols := strings.Split(strings.ToUpper(r.URL.Query().Get(fieldSymbols)), ",")
+	if len(symbols) == 0 || len(symbols) > maxTickerSymbols || !allValidSymbols(symbols) {
+		rejectFields(w, r, h.logger, []apierror.FieldIssue{{Field: fieldSymbols, Code: security.IssueInvalidValue}})
+		return
+	}
+	tickers, err := h.market.Tickers(r.Context(), symbols)
+	if err != nil {
+		h.writeMarketError(w, r, "load tickers", err)
+		return
+	}
+	writeJSON(w, r, h.logger, http.StatusOK, map[string]any{"items": tickers})
+}
+
+func (h *MarketHandler) writeMarketError(w http.ResponseWriter, r *http.Request, operation string, err error) {
+	switch {
+	case errors.Is(err, market.ErrUnknownSymbol):
+		reject(w, r, h.logger, http.StatusNotFound, apierror.CodeMarketUnknownSymbol, "The symbol is not traded.")
+	case errors.Is(err, market.ErrTooManyStreams):
+		reject(w, r, h.logger, http.StatusTooManyRequests, apierror.CodeMarketTooManyStreams, "Too many live charts are open.")
+	case errors.Is(err, market.ErrUnavailable), errors.Is(err, market.ErrInvalidResponse):
+		logInternalError(h.logger, r, operation, err)
+		apierror.Write(w, r, http.StatusServiceUnavailable, apierror.CodeMarketUnavailable, "Market data is temporarily unavailable.")
+	default:
+		logInternalError(h.logger, r, operation, err)
+		apierror.Internal(w, r)
+	}
+}
+
+func validateSymbolAndInterval(symbol, interval string) []apierror.FieldIssue {
+	var issues []apierror.FieldIssue
+	if !market.ValidSymbolFormat(symbol) {
+		issues = append(issues, apierror.FieldIssue{Field: fieldSymbol, Code: security.IssueInvalidValue})
+	}
+	if !market.ValidInterval(interval) {
+		issues = append(issues, apierror.FieldIssue{Field: fieldInterval, Code: security.IssueInvalidValue})
+	}
+	return issues
+}
+
+// parseEndTime reads an optional Unix timestamp in milliseconds.
+func parseEndTime(raw string) (time.Time, []apierror.FieldIssue) {
+	if raw == "" {
+		return time.Time{}, nil
+	}
+	millis, err := strconv.ParseInt(raw, 10, 64)
+	latest := time.Now().Add(endTimeSlack).UnixMilli()
+	if err != nil || millis < minEndTimeMillis || millis > latest {
+		return time.Time{}, []apierror.FieldIssue{{Field: fieldEndTime, Code: security.IssueInvalidValue}}
+	}
+	return time.UnixMilli(millis), nil
+}
+
+func allValidSymbols(symbols []string) bool {
+	for _, symbol := range symbols {
+		if !market.ValidSymbolFormat(symbol) {
+			return false
+		}
+	}
+	return true
+}

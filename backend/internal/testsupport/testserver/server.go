@@ -40,8 +40,18 @@ type Server struct {
 }
 
 // NewServer starts the backend on a fresh database with setup enabled and the client IP taken
-// from X-Real-Ip, as behind the production proxy.
+// from X-Real-Ip, as behind the production proxy. Market data points at an address where
+// nothing listens; tests that need market data use NewServerWith.
 func NewServer(t *testing.T) *Server {
+	t.Helper()
+	return NewServerWith(t, func(cfg *config.Config) {
+		cfg.Market.RESTURL = "http://127.0.0.1:1"
+		cfg.Market.StreamURL = "ws://127.0.0.1:1"
+	})
+}
+
+// NewServerWith is NewServer with a hook that adjusts the configuration before start-up.
+func NewServerWith(t *testing.T, configure func(cfg *config.Config)) *Server {
 	t.Helper()
 	database := testsupport.NewDatabase(t) // fails with setup instructions when no test database is configured
 	cfg, err := config.Load(os.Getenv)
@@ -51,6 +61,7 @@ func NewServer(t *testing.T) *Server {
 	cfg.Database = database
 	cfg.Auth.SetupCode = SetupCode
 	cfg.Auth.ClientIPHeader = ClientIPHeader
+	configure(&cfg)
 
 	logs := &syncBuffer{}
 	application, err := app.New(context.Background(), cfg, logging.New(logs, slog.LevelDebug))
@@ -103,6 +114,22 @@ type Client struct {
 	http    *http.Client
 	headers http.Header
 	CSRF    string
+}
+
+// OpenStream starts a GET request and returns the response without reading its body, for
+// Server-Sent Events. The caller must close the body.
+func (c *Client) OpenStream(ctx context.Context, path string) *http.Response {
+	c.t.Helper()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
+	if err != nil {
+		c.t.Fatalf("build stream request: %v", err)
+	}
+	request.Header.Set("Accept", "text/event-stream")
+	response, err := c.http.Do(request)
+	if err != nil {
+		c.t.Fatalf("open stream: %v", err)
+	}
+	return response
 }
 
 // Response is a fully read HTTP response.

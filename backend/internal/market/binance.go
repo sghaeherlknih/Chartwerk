@@ -1,0 +1,243 @@
+package market
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Response size caps protect the backend from an oversized or runaway upstream response.
+const (
+	maxCandleResponseBytes = 2 << 20
+	maxTickerResponseBytes = 1 << 20
+	maxSymbolResponseBytes = 32 << 20
+	maxTickersPerRequest   = 100
+
+	breakerThreshold     = 3
+	breakerCooldown      = 30 * time.Second
+	defaultRateLimitWait = time.Minute
+)
+
+// binanceClient reads public market data from the Binance REST API. All paths are fixed; only
+// validated symbols and intervals are passed, as query parameters.
+type binanceClient struct {
+	baseURL string
+	http    *http.Client
+	breaker *breaker
+}
+
+func newBinanceClient(baseURL string, timeout time.Duration) *binanceClient {
+	return &binanceClient{
+		baseURL: strings.TrimRight(baseURL, "/"),
+		// TLS verification stays at the default (on); every request is bounded by the timeout.
+		http:    &http.Client{Timeout: timeout},
+		breaker: newBreaker(breakerThreshold, breakerCooldown),
+	}
+}
+
+// candles returns up to limit bars ending at endTime (zero: the latest bars), oldest first.
+func (c *binanceClient) candles(ctx context.Context, symbol, interval string, limit int, endTime time.Time) ([]Candle, error) {
+	query := url.Values{"symbol": {symbol}, "interval": {interval}, "limit": {strconv.Itoa(limit)}}
+	if !endTime.IsZero() {
+		query.Set("endTime", strconv.FormatInt(endTime.UnixMilli(), 10))
+	}
+	var rows [][]json.RawMessage
+	if err := c.get(ctx, "/api/v3/klines", query, &rows, maxCandleResponseBytes); err != nil {
+		return nil, err
+	}
+	candles := make([]Candle, 0, len(rows))
+	for _, row := range rows {
+		candle, err := parseKlineRow(row)
+		if err != nil {
+			return nil, err
+		}
+		candles = append(candles, candle)
+	}
+	return candles, nil
+}
+
+// tickers returns the 24h statistics of the given symbols.
+func (c *binanceClient) tickers(ctx context.Context, symbols []string) ([]Ticker, error) {
+	if len(symbols) > maxTickersPerRequest {
+		return nil, fmt.Errorf("at most %d tickers per request", maxTickersPerRequest)
+	}
+	encoded, err := json.Marshal(symbols)
+	if err != nil {
+		return nil, fmt.Errorf("encode symbols: %w", err)
+	}
+	var raw []struct {
+		Symbol             string `json:"symbol"`
+		LastPrice          string `json:"lastPrice"`
+		OpenPrice          string `json:"openPrice"`
+		HighPrice          string `json:"highPrice"`
+		LowPrice           string `json:"lowPrice"`
+		Volume             string `json:"volume"`
+		QuoteVolume        string `json:"quoteVolume"`
+		PriceChangePercent string `json:"priceChangePercent"`
+	}
+	query := url.Values{"symbols": {string(encoded)}, "type": {"FULL"}}
+	if err := c.get(ctx, "/api/v3/ticker/24hr", query, &raw, maxTickerResponseBytes); err != nil {
+		return nil, err
+	}
+	tickers := make([]Ticker, 0, len(raw))
+	for _, item := range raw {
+		values, err := parseFloats(item.LastPrice, item.OpenPrice, item.HighPrice, item.LowPrice,
+			item.Volume, item.QuoteVolume, item.PriceChangePercent)
+		if err != nil {
+			return nil, err
+		}
+		tickers = append(tickers, Ticker{
+			Symbol: item.Symbol, LastPrice: values[0], OpenPrice: values[1], HighPrice: values[2], LowPrice: values[3],
+			Volume: values[4], QuoteVolume: values[5], ChangePercent: values[6],
+		})
+	}
+	return tickers, nil
+}
+
+// symbols returns every symbol that is currently trading.
+func (c *binanceClient) symbols(ctx context.Context) ([]SymbolInfo, error) {
+	var raw struct {
+		Symbols []struct {
+			Symbol     string `json:"symbol"`
+			Status     string `json:"status"`
+			BaseAsset  string `json:"baseAsset"`
+			QuoteAsset string `json:"quoteAsset"`
+			Filters    []struct {
+				FilterType string `json:"filterType"`
+				TickSize   string `json:"tickSize"`
+			} `json:"filters"`
+		} `json:"symbols"`
+	}
+	query := url.Values{"symbolStatus": {"TRADING"}, "showPermissionSets": {"false"}}
+	if err := c.get(ctx, "/api/v3/exchangeInfo", query, &raw, maxSymbolResponseBytes); err != nil {
+		return nil, err
+	}
+	symbols := make([]SymbolInfo, 0, len(raw.Symbols))
+	for _, item := range raw.Symbols {
+		if item.Status != "TRADING" || !ValidSymbolFormat(item.Symbol) {
+			continue
+		}
+		precision := 2
+		for _, filter := range item.Filters {
+			if filter.FilterType == "PRICE_FILTER" {
+				precision = decimalsOf(filter.TickSize)
+			}
+		}
+		symbols = append(symbols, SymbolInfo{Symbol: item.Symbol, Base: item.BaseAsset, Quote: item.QuoteAsset, PricePrecision: precision})
+	}
+	return symbols, nil
+}
+
+// get performs one GET request through the circuit breaker and decodes the JSON body into dst.
+// dst is `any` because each endpoint decodes its own response shape.
+func (c *binanceClient) get(ctx context.Context, path string, query url.Values, dst any, maxBytes int64) error {
+	if !c.breaker.allow() {
+		return ErrUnavailable
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path+"?"+query.Encode(), nil)
+	if err != nil {
+		return fmt.Errorf("build provider request: %w", err)
+	}
+	request.Header.Set("Accept", "application/json")
+	response, err := c.http.Do(request)
+	if err != nil {
+		c.breaker.failure()
+		return fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	defer func() { _ = response.Body.Close() }()
+
+	if err := c.checkStatus(response); err != nil {
+		return err
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxBytes+1))
+	if err != nil {
+		c.breaker.failure()
+		return fmt.Errorf("%w: read body: %v", ErrUnavailable, err)
+	}
+	if int64(len(body)) > maxBytes {
+		return fmt.Errorf("%w: response exceeds %d bytes", ErrInvalidResponse, maxBytes)
+	}
+	if err := json.Unmarshal(body, dst); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidResponse, err)
+	}
+	c.breaker.success()
+	return nil
+}
+
+// checkStatus maps provider status codes to errors and feeds the circuit breaker.
+func (c *binanceClient) checkStatus(response *http.Response) error {
+	switch {
+	case response.StatusCode == http.StatusOK:
+		return nil
+	case response.StatusCode == http.StatusTooManyRequests || response.StatusCode == http.StatusTeapot:
+		// 429 asks to slow down; 418 means the IP is temporarily banned for ignoring 429.
+		c.breaker.openFor(retryAfter(response.Header.Get("Retry-After")))
+		return fmt.Errorf("%w: rate limited with status %d", ErrUnavailable, response.StatusCode)
+	case response.StatusCode >= http.StatusInternalServerError:
+		c.breaker.failure()
+		return fmt.Errorf("%w: status %d", ErrUnavailable, response.StatusCode)
+	case response.StatusCode == http.StatusBadRequest:
+		return ErrUnknownSymbol
+	default:
+		return fmt.Errorf("%w: status %d", ErrInvalidResponse, response.StatusCode)
+	}
+}
+
+func retryAfter(header string) time.Duration {
+	seconds, err := strconv.Atoi(header)
+	if err != nil || seconds <= 0 {
+		return defaultRateLimitWait
+	}
+	return time.Duration(seconds) * time.Second
+}
+
+// parseKlineRow reads [openTime, open, high, low, close, volume, ...] from the provider.
+func parseKlineRow(row []json.RawMessage) (Candle, error) {
+	if len(row) < 6 {
+		return Candle{}, fmt.Errorf("%w: kline has %d fields", ErrInvalidResponse, len(row))
+	}
+	var openTimeMillis int64
+	if err := json.Unmarshal(row[0], &openTimeMillis); err != nil {
+		return Candle{}, fmt.Errorf("%w: kline open time: %v", ErrInvalidResponse, err)
+	}
+	texts := make([]string, 5)
+	for i := range texts {
+		if err := json.Unmarshal(row[i+1], &texts[i]); err != nil {
+			return Candle{}, fmt.Errorf("%w: kline field %d: %v", ErrInvalidResponse, i+1, err)
+		}
+	}
+	values, err := parseFloats(texts...)
+	if err != nil {
+		return Candle{}, err
+	}
+	return Candle{Time: openTimeMillis / 1000, Open: values[0], High: values[1], Low: values[2], Close: values[3], Volume: values[4]}, nil
+}
+
+// parseFloats converts decimal strings and rejects NaN or infinite values.
+func parseFloats(texts ...string) ([]float64, error) {
+	values := make([]float64, len(texts))
+	for i, text := range texts {
+		value, err := strconv.ParseFloat(text, 64)
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
+			return nil, fmt.Errorf("%w: invalid number %q", ErrInvalidResponse, text)
+		}
+		values[i] = value
+	}
+	return values, nil
+}
+
+// decimalsOf returns the number of significant decimals of a tick size such as "0.01000000".
+func decimalsOf(tickSize string) int {
+	_, fraction, found := strings.Cut(strings.TrimRight(tickSize, "0"), ".")
+	if !found {
+		return 0
+	}
+	return len(fraction)
+}

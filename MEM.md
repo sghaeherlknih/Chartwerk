@@ -27,3 +27,7 @@ Dated one-line decisions and findings with their reason. No secrets, no PII, no 
 - 2026-12-01 — Network path on the VM: Internet -> Traefik -> frontend, no Cloudflare. Client IP comes from `X-Real-Ip`, which Traefik overwrites for untrusted sources, so `CLIENT_IP_HEADER=X-Real-Ip` (not CF-Connecting-IP).
 - 2026-12-01 — The shadcn CLI (4.23.1) rewrites `import { cn } from "@/lib/utils"` to a package named `cn` and adds it to package.json — after every `shadcn add`, uninstall `cn` and restore the import.
 - 2026-12-01 — `get-nonce` 1.0.1 is a direct dependency: Radix's scroll lock injects a <style> element at runtime and takes its CSP nonce from get-nonce; the root layout passes the per-request nonce (user approved instead of relaxing style-src).
+- 2026-12-01 — On this Windows host, Python's pathlib.write_text writes CRLF; scripted edits must pass newline="\n" (repo is LF via .gitattributes).
+- 2026-12-01 — Binance stream payloads use keys that differ only in case (l/L, v/V, t/T); encoding/json matches case-insensitively, so stream payloads are parsed through exact-key maps (internal/market/hub.go). Test fixtures must contain the full payload.
+- 2026-12-01 — SSE passes the Next.js rewrite unbuffered when the backend sends Cache-Control: no-cache, no-transform (verified end to end with real Binance data).
+- 2026-12-01 — Go's race detector needs cgo, which is off on this Windows host; concurrency is covered by deterministic tests instead.

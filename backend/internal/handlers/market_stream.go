@@ -1,0 +1,180 @@
+package handlers
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"backend/internal/apierror"
+	"backend/internal/market"
+	"backend/internal/security"
+)
+
+// Live stream limits. Every stream ends after maxStreamDuration so the browser reconnects and
+// the session is checked again (a disabled account loses live data within that time).
+const (
+	maxStreamsPerUser  = 12
+	maxStreamsTotal    = 300
+	maxStreamDuration  = 15 * time.Minute
+	streamHeartbeat    = 15 * time.Second
+	streamWriteTimeout = 10 * time.Second
+	streamRetryMillis  = 3000
+
+	eventStreamWriteFailed = "market.client_stream_write_failed"
+)
+
+// streamLimiter bounds how many live streams are open per user and in total.
+type streamLimiter struct {
+	mu      sync.Mutex
+	perUser map[string]int
+	total   int
+}
+
+func newStreamLimiter() *streamLimiter {
+	return &streamLimiter{perUser: make(map[string]int)}
+}
+
+func (l *streamLimiter) acquire(userID string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.total >= maxStreamsTotal || l.perUser[userID] >= maxStreamsPerUser {
+		return false
+	}
+	l.perUser[userID]++
+	l.total++
+	return true
+}
+
+func (l *streamLimiter) release(userID string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.perUser[userID]--
+	if l.perUser[userID] <= 0 {
+		delete(l.perUser, userID)
+	}
+	l.total--
+}
+
+// Stream sends live candle and ticker updates of one symbol as Server-Sent Events.
+//
+// Events: "status" ({"state":"live"|"reconnecting"}), "candle" (the forming bar) and "ticker"
+// (24h statistics). The browser's EventSource reconnects on its own after the stream ends.
+func (h *MarketHandler) Stream(w http.ResponseWriter, r *http.Request) {
+	principal, ok := security.PrincipalFromContext(r.Context())
+	if !ok {
+		apierror.Write(w, r, http.StatusUnauthorized, apierror.CodeUnauthenticated, "Sign-in is required.")
+		return
+	}
+	symbol := strings.ToUpper(r.URL.Query().Get(fieldSymbol))
+	interval := r.URL.Query().Get(fieldInterval)
+	if issues := validateSymbolAndInterval(symbol, interval); len(issues) > 0 {
+		rejectFields(w, r, h.logger, issues)
+		return
+	}
+	if _, err := h.market.Symbol(r.Context(), symbol); err != nil {
+		h.writeMarketError(w, r, "stream symbol", err)
+		return
+	}
+	if !h.streams.acquire(principal.UserID) {
+		h.writeMarketError(w, r, "open stream", market.ErrTooManyStreams)
+		return
+	}
+	defer h.streams.release(principal.UserID)
+
+	subscription, err := h.hub.Subscribe(market.CandleStream(symbol, interval), market.TickerStream(symbol))
+	if err != nil {
+		h.writeMarketError(w, r, "subscribe stream", err)
+		return
+	}
+	defer subscription.Close()
+
+	if err := h.pump(w, r, subscription); err != nil {
+		h.logger.Info(r.Context(), eventStreamWriteFailed, "live stream ended by a write error",
+			slog.String("error", err.Error()))
+	}
+}
+
+// pump writes events to the client until it disconnects, the maximum duration passes, or a
+// write fails.
+func (h *MarketHandler) pump(w http.ResponseWriter, r *http.Request, subscription *market.Subscription) error {
+	controller := http.NewResponseController(w)
+	header := w.Header()
+	header.Set("Content-Type", "text/event-stream")
+	// no-transform keeps proxies from compressing (and thereby buffering) the stream.
+	header.Set("Cache-Control", "no-cache, no-transform")
+	header.Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+
+	write := func(writeEvent func(io.Writer) error) error {
+		// Each write gets its own deadline: the server-wide write timeout would otherwise end
+		// every stream after a few seconds, and a dead client is still detected quickly.
+		if err := controller.SetWriteDeadline(time.Now().Add(streamWriteTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			return err
+		}
+		if err := writeEvent(w); err != nil {
+			return err
+		}
+		return controller.Flush()
+	}
+
+	if err := write(func(out io.Writer) error {
+		if _, err := fmt.Fprintf(out, "retry: %d\n\n", streamRetryMillis); err != nil {
+			return err
+		}
+		return writeSSE(out, string(market.EventStatus), statusPayload{State: h.hub.Status()})
+	}); err != nil {
+		return err
+	}
+
+	heartbeat := time.NewTicker(streamHeartbeat)
+	defer heartbeat.Stop()
+	deadline := time.NewTimer(maxStreamDuration)
+	defer deadline.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return nil
+		case <-deadline.C:
+			return nil
+		case <-heartbeat.C:
+			if err := write(func(out io.Writer) error { _, err := io.WriteString(out, ": heartbeat\n\n"); return err }); err != nil {
+				return err
+			}
+		case event := <-subscription.Events():
+			if err := write(func(out io.Writer) error { return writeMarketEvent(out, event) }); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+type statusPayload struct {
+	State string `json:"state"`
+}
+
+func writeMarketEvent(out io.Writer, event market.Event) error {
+	switch event.Kind {
+	case market.EventCandle:
+		return writeSSE(out, string(event.Kind), event.Candle)
+	case market.EventTicker:
+		return writeSSE(out, string(event.Kind), event.Ticker)
+	default:
+		return writeSSE(out, string(market.EventStatus), statusPayload{State: event.Status})
+	}
+}
+
+// writeSSE writes one event. JSON never contains raw newlines, so data fits on one line.
+func writeSSE(out io.Writer, name string, payload any) error {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("encode %s event: %w", name, err)
+	}
+	_, err = fmt.Fprintf(out, "event: %s\ndata: %s\n\n", name, data)
+	return err
+}

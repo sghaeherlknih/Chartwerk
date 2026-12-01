@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,6 +19,7 @@ import (
 	"backend/internal/health"
 	"backend/internal/httpserver"
 	"backend/internal/logging"
+	"backend/internal/market"
 	"backend/internal/security"
 	"backend/internal/store"
 	"backend/migrations"
@@ -33,10 +35,10 @@ const (
 
 // App owns the long-lived resources of the backend. Create it with New and release it with Close.
 type App struct {
-	pool        *pgxpool.Pool
-	handler     http.Handler
-	stopCleanup context.CancelFunc
-	cleanupDone chan struct{}
+	pool           *pgxpool.Pool
+	handler        http.Handler
+	stopBackground context.CancelFunc
+	background     *sync.WaitGroup
 }
 
 // New brings the schema up to date, connects to the database and builds the HTTP handler.
@@ -60,6 +62,8 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 		return nil, err
 	}
 	clientIP := security.NewClientIPResolver(cfg.Auth.ClientIPHeader, logger)
+	marketService := market.NewService(cfg.Market.RESTURL, cfg.Market.RequestTimeout, logger)
+	hub := market.NewHub(cfg.Market.StreamURL, logger)
 	router := httpserver.NewRouter(httpserver.RouterConfig{
 		Logger:       logger,
 		MaxBodyBytes: cfg.HTTP.MaxBodyBytes,
@@ -68,17 +72,16 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 		Sessions:     service,
 		Auth:         handlers.NewAuthHandler(service, clientIP, logger),
 		Users:        handlers.NewUsersHandler(service, logger),
+		Market:       handlers.NewMarketHandler(marketService, hub, logger),
 	})
 
-	// The cleanup job outlives the start-up context and stops only through Close.
-	cleanupCtx, stopCleanup := context.WithCancel(context.WithoutCancel(ctx))
-	cleanupDone := make(chan struct{})
-	go func() {
-		defer close(cleanupDone)
-		service.RunSessionCleanup(cleanupCtx, sessionCleanupInterval)
-	}()
+	// Background jobs outlive the start-up context and stop only through Close.
+	backgroundCtx, stopBackground := context.WithCancel(context.WithoutCancel(ctx))
+	var background sync.WaitGroup
+	background.Go(func() { service.RunSessionCleanup(backgroundCtx, sessionCleanupInterval) })
+	background.Go(func() { hub.Run(backgroundCtx) })
 
-	return &App{pool: pool, handler: router, stopCleanup: stopCleanup, cleanupDone: cleanupDone}, nil
+	return &App{pool: pool, handler: router, stopBackground: stopBackground, background: &background}, nil
 }
 
 // Handler returns the HTTP handler that serves every backend route.
@@ -86,11 +89,11 @@ func (a *App) Handler() http.Handler {
 	return a.handler
 }
 
-// Close stops the background job and releases the database connections. Call it once, after the
-// HTTP server has stopped.
+// Close stops the background jobs and releases the database connections. Call it once, after
+// the HTTP server has stopped.
 func (a *App) Close() {
-	a.stopCleanup()
-	<-a.cleanupDone
+	a.stopBackground()
+	a.background.Wait()
 	a.pool.Close()
 }
 
