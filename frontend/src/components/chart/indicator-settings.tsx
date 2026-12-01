@@ -1,0 +1,175 @@
+"use client";
+
+/**
+ * Settings dialog of one indicator: its parameters and the colour and width of every line.
+ */
+import { useTranslations } from "next-intl";
+import { useState, type FormEvent } from "react";
+import { FormField } from "@/components/form-field";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { SOURCES } from "@/features/indicators/math";
+import { createIndicatorConfig, findIndicator } from "@/features/indicators/registry";
+import type { IndicatorConfig, InputDefinition, PlotStyleConfig } from "@/features/indicators/types";
+
+type IndicatorSettingsProps = {
+  config: IndicatorConfig | null;
+  onClose: () => void;
+  onSave: (config: IndicatorConfig) => void;
+};
+
+export function IndicatorSettings({ config, onClose, onSave }: IndicatorSettingsProps) {
+  return (
+    <Dialog open={config !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
+      <DialogContent className="sm:max-w-md">
+        {config ? <SettingsForm key={config.id} config={config} onClose={onClose} onSave={onSave} /> : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SettingsForm({ config, onClose, onSave }: { config: IndicatorConfig; onClose: () => void; onSave: (config: IndicatorConfig) => void }) {
+  const t = useTranslations("indicators");
+  const tFields = useTranslations("fieldErrors");
+  const definition = findIndicator(config.type);
+  const [inputs, setInputs] = useState<Record<string, string>>(() =>
+    Object.fromEntries(Object.entries(config.inputs).map(([key, value]) => [key, String(value)])),
+  );
+  const [plots, setPlots] = useState<Record<string, PlotStyleConfig>>(config.plots);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  if (!definition) {
+    return null;
+  }
+
+  function reset() {
+    const defaults = createIndicatorConfig(definition!, config.id);
+    setInputs(Object.fromEntries(Object.entries(defaults.inputs).map(([key, value]) => [key, String(value)])));
+    setPlots(defaults.plots);
+    setErrors({});
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const nextErrors: Record<string, string> = {};
+    const nextInputs: IndicatorConfig["inputs"] = {};
+    for (const input of definition!.inputs) {
+      const parsed = parseInput(input, inputs[input.key] ?? "");
+      if (parsed === null) {
+        nextErrors[input.key] = input.kind === "source" ? tFields("invalid_value") : t("range", { min: input.min, max: input.max });
+      } else {
+        nextInputs[input.key] = parsed;
+      }
+    }
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length === 0) {
+      onSave({ ...config, inputs: nextInputs, plots });
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} noValidate className="grid gap-5">
+      <DialogHeader>
+        <DialogTitle>{t(`types.${definition.type}.name`)}</DialogTitle>
+        <DialogDescription>{t("settingsDescription")}</DialogDescription>
+      </DialogHeader>
+      {definition.inputs.length > 0 ? (
+        <fieldset className="grid gap-4">
+          <legend className="eyebrow mb-3">{t("inputsHeading")}</legend>
+          {definition.inputs.map((input) =>
+            input.kind === "source" ? (
+              <div key={input.key} className="grid gap-2">
+                <label htmlFor={`input-${input.key}`} className="eyebrow">
+                  {t(`inputs.${input.key}`)}
+                </label>
+                <select
+                  id={`input-${input.key}`}
+                  value={inputs[input.key]}
+                  onChange={(event) => setInputs({ ...inputs, [input.key]: event.target.value })}
+                  className="h-11 border border-input bg-field px-3"
+                >
+                  {SOURCES.map((source) => (
+                    <option key={source} value={source}>
+                      {t(`sources.${source}`)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <FormField
+                key={input.key}
+                id={`input-${input.key}`}
+                label={t(`inputs.${input.key}`)}
+                type="number"
+                inputMode="decimal"
+                min={input.min}
+                max={input.max}
+                step={input.kind === "int" ? 1 : input.step}
+                value={inputs[input.key] ?? ""}
+                onChange={(event) => setInputs({ ...inputs, [input.key]: event.target.value })}
+                error={errors[input.key]}
+                className="h-11 font-mono"
+              />
+            ),
+          )}
+        </fieldset>
+      ) : null}
+      <fieldset className="grid gap-3">
+        <legend className="eyebrow mb-3">{t("styleHeading")}</legend>
+        {definition.plots.map((plot) => (
+          <div key={plot.key} className="flex items-center justify-between gap-3">
+            <span className="text-sm">{t(`plots.${plot.key}`)}</span>
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                aria-label={t("colorOf", { plot: t(`plots.${plot.key}`) })}
+                value={plots[plot.key]?.color ?? plot.color}
+                onChange={(event) => setPlots({ ...plots, [plot.key]: { ...plots[plot.key], color: event.target.value } })}
+                className="h-9 w-12 cursor-pointer border border-input bg-field p-1"
+              />
+              {plot.style !== "histogram" ? (
+                <select
+                  aria-label={t("widthOf", { plot: t(`plots.${plot.key}`) })}
+                  value={plots[plot.key]?.width ?? 1}
+                  onChange={(event) => setPlots({ ...plots, [plot.key]: { ...plots[plot.key], width: Number(event.target.value) } })}
+                  className="h-9 border border-input bg-field px-2 font-mono text-sm"
+                >
+                  {[1, 2, 3, 4].map((width) => (
+                    <option key={width} value={width}>
+                      {width} px
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </fieldset>
+      <DialogFooter className="gap-2 sm:justify-between">
+        <Button type="button" variant="ghost" onClick={reset}>
+          {t("reset")}
+        </Button>
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" onClick={onClose}>
+            {t("cancel")}
+          </Button>
+          <Button type="submit">{t("save")}</Button>
+        </div>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/** Parses one input field; null when it is outside the definition's bounds. */
+export function parseInput(input: InputDefinition, raw: string): number | string | null {
+  if (input.kind === "source") {
+    return (SOURCES as readonly string[]).includes(raw) ? raw : null;
+  }
+  const value = Number(raw.replace(",", "."));
+  if (raw.trim() === "" || !Number.isFinite(value) || value < input.min || value > input.max) {
+    return null;
+  }
+  if (input.kind === "int" && !Number.isInteger(value)) {
+    return null;
+  }
+  return value;
+}

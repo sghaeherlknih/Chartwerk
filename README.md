@@ -134,4 +134,5 @@ Containernamen verwendet, beendet es auch einen laufenden lokalen Test-Stack.
 ## Lizenzhinweis
 
 Die Chart-Darstellung nutzt [Lightweight Charts](https://github.com/tradingview/lightweight-charts) von
-TradingView (Apache-2.0). Das kleine Logo mit Link im Chart ist der von der Lizenz verlangte Hinweis.
+TradingView (Apache-2.0). Die Lizenz verlangt den Hinweis aus `frontend/NOTICE` und einen sichtbaren Link auf
+tradingview.com. Diesen Link zeigt der Chart links unten.

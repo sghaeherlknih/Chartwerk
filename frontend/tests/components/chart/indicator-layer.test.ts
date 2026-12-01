@@ -1,0 +1,171 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { barTimes, IndicatorLayer } from "@/components/chart/indicator-layer";
+import type { Candle } from "@/features/chart/types";
+import { createIndicatorConfig, findIndicator } from "@/features/indicators/registry";
+import type { RenderedIndicator } from "@/features/indicators/types";
+
+vi.mock("lightweight-charts", () => ({
+  LineSeries: { kind: "Line" },
+  HistogramSeries: { kind: "Histogram" },
+  LineStyle: { Dashed: 2 },
+}));
+
+type FakeSeries = {
+  kind: string;
+  pane: number;
+  options: Record<string, unknown>;
+  setData: ReturnType<typeof vi.fn>;
+  update: ReturnType<typeof vi.fn>;
+  createPriceLine: ReturnType<typeof vi.fn>;
+  removePriceLine: ReturnType<typeof vi.fn>;
+  attachPrimitive: ReturnType<typeof vi.fn>;
+  detachPrimitive: ReturnType<typeof vi.fn>;
+};
+
+function fakeChart() {
+  const series: FakeSeries[] = [];
+  const removed: FakeSeries[] = [];
+  const stretch = vi.fn();
+  const removePane = vi.fn();
+  const chart = {
+    addSeries: (definition: { kind: string }, options: Record<string, unknown>, pane: number) => {
+      const created: FakeSeries = {
+        kind: definition.kind,
+        pane,
+        options,
+        setData: vi.fn(),
+        update: vi.fn(),
+        createPriceLine: vi.fn((line: unknown) => line),
+        removePriceLine: vi.fn(),
+        attachPrimitive: vi.fn(),
+        detachPrimitive: vi.fn(),
+      };
+      series.push(created);
+      return created;
+    },
+    removeSeries: (target: FakeSeries) => {
+      removed.push(target);
+      series.splice(series.indexOf(target), 1);
+    },
+    panes: () => {
+      const count = Math.max(1, ...series.map((s) => s.pane + 1));
+      return Array.from({ length: count }, (_, index) => ({
+        setStretchFactor: stretch,
+        getSeries: () => series.filter((s) => s.pane === index),
+      }));
+    },
+    removePane,
+  };
+  return { chart, series, removed, stretch, removePane };
+}
+
+function bars(count: number): Candle[] {
+  return Array.from({ length: count }, (_, i) => ({ time: 1000 + i * 60, open: 100 + i, high: 102 + i, low: 98 + i, close: 101 + i, volume: 5 }));
+}
+
+function rendered(type: string, candles: Candle[], overrides: Partial<RenderedIndicator["config"]> = {}): RenderedIndicator {
+  const definition = findIndicator(type)!;
+  const config = { ...createIndicatorConfig(definition, `${type}-id`), ...overrides };
+  return { config, definition, output: definition.compute(candles, config.inputs) };
+}
+
+describe("IndicatorLayer", () => {
+  let fake: ReturnType<typeof fakeChart>;
+  let layer: IndicatorLayer;
+
+  beforeEach(() => {
+    fake = fakeChart();
+    layer = new IndicatorLayer(fake.chart as never, 2);
+  });
+
+  it("draws overlays on the price pane and each oscillator in its own pane", () => {
+    const candles = bars(60);
+
+    layer.sync([rendered("sma", candles), rendered("rsi", candles), rendered("macd", candles)], candles, false);
+
+    expect(fake.series.filter((s) => s.pane === 0)).toHaveLength(1);
+    expect(fake.series.filter((s) => s.pane === 1).map((s) => s.kind)).toEqual(["Line"]);
+    expect(fake.series.filter((s) => s.pane === 2).map((s) => s.kind)).toEqual(["Histogram", "Line", "Line"]);
+    expect(fake.stretch).toHaveBeenCalledWith(3);
+  });
+
+  it("adds guide lines and a fixed value range for bounded oscillators", () => {
+    const candles = bars(60);
+
+    layer.sync([rendered("rsi", candles)], candles, false);
+
+    const rsi = fake.series[0];
+    expect(rsi.createPriceLine.mock.calls.map(([line]) => (line as { price: number }).price)).toEqual([30, 70]);
+    const provider = rsi.options.autoscaleInfoProvider as () => { priceRange: { minValue: number; maxValue: number } };
+    expect(provider().priceRange).toEqual({ minValue: 0, maxValue: 100 });
+  });
+
+  it("fills bands between their lines", () => {
+    const candles = bars(60);
+
+    layer.sync([rendered("bollinger", candles)], candles, false);
+
+    const upper = fake.series[0];
+    expect(upper.attachPrimitive).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes whitespace for warm-up bars and values afterwards", () => {
+    const candles = bars(30);
+
+    layer.sync([rendered("sma", candles)], candles, false);
+
+    const data = fake.series[0].setData.mock.calls[0][0] as { time: number; value?: number }[];
+    expect(data).toHaveLength(30);
+    expect(data[0]).toEqual({ time: 1000 });
+    expect(data[19].value).toBeCloseTo(110.5);
+  });
+
+  it("only updates the last value on live ticks", () => {
+    const candles = bars(30);
+    layer.sync([rendered("sma", candles)], candles, false);
+    const next = [...candles.slice(0, -1), { ...candles[29], close: 200 }];
+
+    layer.sync([rendered("sma", next)], next, true);
+
+    const sma = fake.series[0];
+    expect(sma.setData).toHaveBeenCalledTimes(1);
+    expect(sma.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("redraws everything when the inputs change, even on a live tick", () => {
+    const candles = bars(30);
+    layer.sync([rendered("sma", candles)], candles, false);
+
+    layer.sync([rendered("sma", candles, { inputs: { length: 5, source: "close" } })], candles, true);
+
+    expect(fake.series[0].setData).toHaveBeenCalledTimes(2);
+  });
+
+  it("rebuilds when the style changes and skips hidden indicators", () => {
+    const candles = bars(30);
+    layer.sync([rendered("sma", candles)], candles, false);
+    const first = fake.series[0];
+
+    layer.sync([rendered("sma", candles, { visible: false })], candles, false);
+
+    expect(fake.removed).toContain(first);
+    expect(fake.series).toHaveLength(0);
+  });
+
+  it("removes all its series and empty panes on destroy", () => {
+    const candles = bars(60);
+    layer.sync([rendered("rsi", candles)], candles, false);
+
+    layer.destroy();
+
+    expect(fake.series).toHaveLength(0);
+    expect(fake.removed[0].removePriceLine).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("barTimes", () => {
+  it("continues the bar spacing into the future", () => {
+    expect(barTimes(bars(3), 2)).toEqual([1000, 1060, 1120, 1180, 1240]);
+    expect(barTimes(bars(3), 0)).toEqual([1000, 1060, 1120]);
+  });
+});

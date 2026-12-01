@@ -6,6 +6,8 @@
  * Data classification: Internal, contains no personal data.
  */
 import { useCallback, useSyncExternalStore } from "react";
+import { MAX_INDICATORS, sanitizeIndicatorConfig } from "@/features/indicators/registry";
+import type { IndicatorConfig } from "@/features/indicators/types";
 import { DEFAULT_TIMEFRAME, findTimeframe } from "./timeframes";
 import { CHART_TYPES, SCALE_MODES, type ChartType, type ScaleMode } from "./types";
 
@@ -15,6 +17,7 @@ export type ChartPreferences = {
   chartType: ChartType;
   scaleMode: ScaleMode;
   autoScale: boolean;
+  indicators: IndicatorConfig[];
 };
 
 export const DEFAULT_PREFERENCES: ChartPreferences = {
@@ -23,6 +26,7 @@ export const DEFAULT_PREFERENCES: ChartPreferences = {
   chartType: "candles",
   scaleMode: "normal",
   autoScale: true,
+  indicators: [],
 };
 
 const STORAGE_KEY = "chart-workspace:v1";
@@ -50,7 +54,25 @@ export function parsePreferences(raw: string | null): ChartPreferences {
     chartType: (CHART_TYPES as readonly unknown[]).includes(stored.chartType) ? (stored.chartType as ChartType) : DEFAULT_PREFERENCES.chartType,
     scaleMode: (SCALE_MODES as readonly unknown[]).includes(stored.scaleMode) ? (stored.scaleMode as ScaleMode) : DEFAULT_PREFERENCES.scaleMode,
     autoScale: typeof stored.autoScale === "boolean" ? stored.autoScale : DEFAULT_PREFERENCES.autoScale,
+    indicators: parseIndicators(stored.indicators),
   };
+}
+
+/** Keeps every valid stored indicator (unique ids, at most MAX_INDICATORS). */
+function parseIndicators(raw: unknown): IndicatorConfig[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const indicators: IndicatorConfig[] = [];
+  for (const entry of raw.slice(0, MAX_INDICATORS)) {
+    const config = sanitizeIndicatorConfig(entry);
+    if (config && !seen.has(config.id)) {
+      seen.add(config.id);
+      indicators.push(config);
+    }
+  }
+  return indicators;
 }
 
 function readStorage(): string | null {
@@ -85,11 +107,18 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** Returns the current settings and a function that changes some of them. */
-export function useChartPreferences(): [ChartPreferences, (patch: Partial<ChartPreferences>) => void] {
+/** A change: either the new values, or a function computing them from the latest stored settings. */
+export type PreferencesPatch = Partial<ChartPreferences> | ((current: ChartPreferences) => Partial<ChartPreferences>);
+
+/**
+ * Returns the current settings and a function that changes some of them. A function patch always
+ * sees the latest stored settings, so several quick changes in a row do not overwrite each other.
+ */
+export function useChartPreferences(): [ChartPreferences, (patch: PreferencesPatch) => void] {
   const preferences = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-  const update = useCallback((patch: Partial<ChartPreferences>) => {
-    const next = { ...getSnapshot(), ...patch };
+  const update = useCallback((patch: PreferencesPatch) => {
+    const current = getSnapshot();
+    const next = { ...current, ...(typeof patch === "function" ? patch(current) : patch) };
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     } catch (error) {

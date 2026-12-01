@@ -14,6 +14,7 @@ function renderToolbar(overrides: Partial<Parameters<typeof ChartToolbar>[0]> = 
     autoScale: true,
     connection: "live" as const,
     onOpenSearch: vi.fn(),
+    onOpenIndicators: vi.fn(),
     onIntervalChange: vi.fn(),
     onChartTypeChange: vi.fn(),
     onScaleModeChange: vi.fn(),

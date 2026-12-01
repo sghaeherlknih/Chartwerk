@@ -200,6 +200,208 @@
     "volume": "Vol",
     "loading": "Loading prices …",
     "retry": "Reload",
-    "pickOther": "Other symbol"
+    "pickOther": "Other symbol",
+    "indicators": "Indicators",
+    "attribution": "Charts: TradingView Lightweight Charts™"
+  },
+  "indicators": {
+    "pickerTitle": "Indicators",
+    "pickerDescription": "Add as many as you like. Oscillators appear in their own panes below the chart.",
+    "searchLabel": "Search indicator",
+    "searchPlaceholder": "RSI, MACD, Bollinger …",
+    "added": "{name} added.",
+    "limit": "At most {max} indicators per chart.",
+    "legend": "Indicators on the chart",
+    "show": "Show {name}",
+    "hide": "Hide {name}",
+    "settings": "Settings of {name}",
+    "remove": "Remove {name}",
+    "settingsDescription": "Adjust parameters and appearance.",
+    "inputsHeading": "Parameters",
+    "styleHeading": "Appearance",
+    "colorOf": "Colour of {plot}",
+    "widthOf": "Line width of {plot}",
+    "range": "Allowed: {min} to {max}.",
+    "reset": "Defaults",
+    "cancel": "Cancel",
+    "save": "Apply",
+    "categories": {
+      "movingAverages": "Moving averages",
+      "bands": "Bands and channels",
+      "trend": "Trend",
+      "oscillators": "Oscillators",
+      "volatility": "Volatility",
+      "volume": "Volume"
+    },
+    "types": {
+      "sma": {
+        "short": "SMA",
+        "name": "Simple moving average"
+      },
+      "ema": {
+        "short": "EMA",
+        "name": "Exponential moving average"
+      },
+      "wma": {
+        "short": "WMA",
+        "name": "Weighted moving average"
+      },
+      "hma": {
+        "short": "HMA",
+        "name": "Hull moving average"
+      },
+      "vwma": {
+        "short": "VWMA",
+        "name": "Volume-weighted moving average"
+      },
+      "vwap": {
+        "short": "VWAP",
+        "name": "Volume-weighted average price (day)"
+      },
+      "bollinger": {
+        "short": "BB",
+        "name": "Bollinger Bands"
+      },
+      "keltner": {
+        "short": "KC",
+        "name": "Keltner Channel"
+      },
+      "donchian": {
+        "short": "DC",
+        "name": "Donchian Channel"
+      },
+      "envelope": {
+        "short": "ENV",
+        "name": "Envelope"
+      },
+      "ichimoku": {
+        "short": "Ichimoku",
+        "name": "Ichimoku Cloud"
+      },
+      "psar": {
+        "short": "SAR",
+        "name": "Parabolic SAR"
+      },
+      "supertrend": {
+        "short": "Supertrend",
+        "name": "Supertrend"
+      },
+      "adx": {
+        "short": "ADX",
+        "name": "Average Directional Index with DMI"
+      },
+      "aroon": {
+        "short": "Aroon",
+        "name": "Aroon"
+      },
+      "rsi": {
+        "short": "RSI",
+        "name": "Relative Strength Index"
+      },
+      "macd": {
+        "short": "MACD",
+        "name": "Moving Average Convergence Divergence"
+      },
+      "stochastic": {
+        "short": "Stoch",
+        "name": "Stochastic"
+      },
+      "stochRsi": {
+        "short": "StochRSI",
+        "name": "Stochastic RSI"
+      },
+      "cci": {
+        "short": "CCI",
+        "name": "Commodity Channel Index"
+      },
+      "williamsR": {
+        "short": "%R",
+        "name": "Williams %R"
+      },
+      "momentum": {
+        "short": "MOM",
+        "name": "Momentum"
+      },
+      "roc": {
+        "short": "ROC",
+        "name": "Rate of Change"
+      },
+      "awesome": {
+        "short": "AO",
+        "name": "Awesome Oscillator"
+      },
+      "atr": {
+        "short": "ATR",
+        "name": "Average True Range"
+      },
+      "mfi": {
+        "short": "MFI",
+        "name": "Money Flow Index"
+      },
+      "obv": {
+        "short": "OBV",
+        "name": "On-Balance Volume"
+      },
+      "cmf": {
+        "short": "CMF",
+        "name": "Chaikin Money Flow"
+      }
+    },
+    "inputs": {
+      "length": "Length",
+      "source": "Source",
+      "multiplier": "Multiplier",
+      "atrLength": "ATR length",
+      "percent": "Offset in %",
+      "conversion": "Conversion line",
+      "base": "Base line",
+      "spanB": "Span B",
+      "displacement": "Displacement",
+      "start": "Start",
+      "increment": "Increment",
+      "maximum": "Maximum",
+      "factor": "Factor",
+      "smoothing": "Smoothing",
+      "fast": "Fast",
+      "slow": "Slow",
+      "signal": "Signal",
+      "kLength": "%K length",
+      "kSmoothing": "%K smoothing",
+      "dSmoothing": "%D smoothing",
+      "rsiLength": "RSI length",
+      "stochLength": "Stochastic length"
+    },
+    "plots": {
+      "value": "Value",
+      "upper": "Upper band",
+      "middle": "Middle line",
+      "lower": "Lower band",
+      "tenkan": "Conversion line",
+      "kijun": "Base line",
+      "spanA": "Span A",
+      "spanB": "Span B",
+      "chikou": "Lagging span",
+      "up": "Up",
+      "down": "Down",
+      "adx": "ADX",
+      "plusDI": "+DI",
+      "minusDI": "−DI",
+      "histogram": "Histogram",
+      "macd": "MACD",
+      "signal": "Signal",
+      "k": "%K",
+      "d": "%D"
+    },
+    "sources": {
+      "close": "Close",
+      "open": "Open",
+      "high": "High",
+      "low": "Low",
+      "hl2": "(H+L)/2",
+      "hlc3": "(H+L+C)/3",
+      "ohlc4": "(O+H+L+C)/4",
+      "volume": "Volume"
+    },
+    "legendToggle": "Indicators ({count})"
   }
 }

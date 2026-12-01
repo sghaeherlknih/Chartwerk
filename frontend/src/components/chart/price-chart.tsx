@@ -26,6 +26,7 @@ import {
 import { useLocale } from "next-intl";
 import { useEffect, useRef } from "react";
 import { heikinAshi } from "@/features/chart/candles";
+import { IndicatorLayer, type RenderedIndicator } from "./indicator-layer";
 import { formatCrosshairTime, formatTickMark, priceFormatter } from "@/features/chart/format";
 import type { Candle, ChartType, ScaleMode } from "@/features/chart/types";
 
@@ -36,6 +37,7 @@ const VOLUME_ALPHA = "55";
 
 type PriceChartProps = {
   candles: Candle[];
+  indicators: RenderedIndicator[];
   chartType: ChartType;
   scaleMode: ScaleMode;
   autoScale: boolean;
@@ -68,13 +70,14 @@ const SCALE_MODE: Record<ScaleMode, PriceScaleMode> = {
 };
 
 export function PriceChart(props: PriceChartProps) {
-  const { candles, chartType, scaleMode, autoScale, pricePrecision, showSeconds, onHover, onReachHistoryEdge } = props;
+  const { candles, indicators, chartType, scaleMode, autoScale, pricePrecision, showSeconds, onHover, onReachHistoryEdge } = props;
   const locale = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const colorsRef = useRef<ThemeColors | null>(null);
   const mainRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const volumeRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+  const indicatorLayerRef = useRef<IndicatorLayer | null>(null);
   const renderedRef = useRef<{ chartType: ChartType; first: number; length: number } | null>(null);
   const callbacksRef = useRef({ onHover, onReachHistoryEdge });
 
@@ -92,7 +95,14 @@ export function PriceChart(props: PriceChartProps) {
     colorsRef.current = colors;
     const chart = createChart(container, {
       autoSize: true,
-      layout: { background: { color: colors.background }, textColor: colors.text, fontFamily: "JetBrains Mono Variable, ui-monospace, monospace" },
+      layout: {
+        background: { color: colors.background },
+        textColor: colors.text,
+        fontFamily: "JetBrains Mono Variable, ui-monospace, monospace",
+        // The library's logo injects a <style> element without the CSP nonce; the workspace shows
+        // its own attribution link instead (licence: notice plus a link to tradingview.com).
+        attributionLogo: false,
+      },
       grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderColor: colors.border },
@@ -113,8 +123,11 @@ export function PriceChart(props: PriceChartProps) {
     chart.timeScale().subscribeVisibleLogicalRangeChange(handleRange);
     chartRef.current = chart;
     volumeRef.current = volume;
+    indicatorLayerRef.current = new IndicatorLayer(chart, 2);
 
     return () => {
+      indicatorLayerRef.current?.destroy();
+      indicatorLayerRef.current = null;
       chart.unsubscribeCrosshairMove(handleCrosshair);
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleRange);
       chart.remove();
@@ -187,7 +200,12 @@ export function PriceChart(props: PriceChartProps) {
       }
     }
     renderedRef.current = { chartType, first, length: candles.length };
-  }, [candles, chartType, pricePrecision]);
+    const layer = indicatorLayerRef.current;
+    if (layer) {
+      layer.setPricePrecision(pricePrecision);
+      layer.sync(indicators, candles, isLiveTick);
+    }
+  }, [candles, indicators, chartType, pricePrecision]);
 
   return <div ref={containerRef} className="h-full w-full" />;
 }

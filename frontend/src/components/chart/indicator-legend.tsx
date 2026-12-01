@@ -1,0 +1,110 @@
+"use client";
+
+/**
+ * One legend row per indicator: its label, the values at the hovered (or latest) bar in the line
+ * colours, and buttons to hide, configure or remove it.
+ */
+import { ChevronDown, Eye, EyeOff, Settings2, X } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { useState } from "react";
+import { formatVolume, priceFormatter } from "@/features/chart/format";
+import { indicatorLabel } from "@/features/indicators/registry";
+import type { RenderedIndicator, ValueFormat } from "@/features/indicators/types";
+import { cn } from "@/lib/utils";
+
+type IndicatorLegendProps = {
+  indicators: RenderedIndicator[];
+  index: number;
+  pricePrecision: number;
+  onToggle: (id: string) => void;
+  onSettings: (id: string) => void;
+  onRemove: (id: string) => void;
+};
+
+export function IndicatorLegend({ indicators, index, pricePrecision, onToggle, onSettings, onRemove }: IndicatorLegendProps) {
+  const t = useTranslations("indicators");
+  const locale = useLocale();
+  // On phones the list starts collapsed so it does not cover the chart.
+  const [expanded, setExpanded] = useState(startExpanded);
+  if (indicators.length === 0) {
+    return null;
+  }
+  const formatters: Record<ValueFormat, (value: number) => string> = {
+    price: priceFormatter(locale, pricePrecision),
+    number: priceFormatter(locale, 2),
+    volume: (value) => formatVolume(value, locale),
+  };
+
+  return (
+    <div className="grid justify-items-start gap-0.5">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls="indicator-legend"
+        onClick={() => setExpanded((open) => !open)}
+        className="pointer-events-auto flex items-center gap-1 text-muted-foreground hover:text-foreground"
+      >
+        <ChevronDown aria-hidden="true" className={cn("size-3.5 transition-transform", !expanded && "-rotate-90")} />
+        {t("legendToggle", { count: indicators.length })}
+      </button>
+      {expanded ? (
+        <ul id="indicator-legend" aria-label={t("legend")} className="grid gap-0.5">
+          {indicators.map(({ config, definition, output }) => {
+            const name = t(`types.${config.type}.short`);
+            const label = indicatorLabel(config, name);
+            return (
+              <li key={config.id} className={cn("group pointer-events-auto flex items-center gap-2", !config.visible && "opacity-50")}>
+                <span className="text-foreground">{label}</span>
+                {definition.plots.map((plot) => {
+                  const value = output.plots[plot.key]?.[index];
+                  if (value === undefined || !Number.isFinite(value)) {
+                    return null;
+                  }
+                  return (
+                    <span key={plot.key} style={{ color: config.plots[plot.key]?.color }} className="tabular-nums">
+                      {formatters[definition.format](value)}
+                    </span>
+                  );
+                })}
+                <span className="flex items-center">
+                  <LegendButton label={config.visible ? t("hide", { name }) : t("show", { name })} onClick={() => onToggle(config.id)}>
+                    {config.visible ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
+                  </LegendButton>
+                  <LegendButton label={t("settings", { name })} onClick={() => onSettings(config.id)}>
+                    <Settings2 aria-hidden="true" />
+                  </LegendButton>
+                  <LegendButton label={t("remove", { name })} onClick={() => onRemove(config.id)}>
+                    <X aria-hidden="true" />
+                  </LegendButton>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+const DESKTOP_QUERY = "(min-width: 640px)";
+
+function startExpanded(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return true;
+  }
+  return window.matchMedia(DESKTOP_QUERY).matches;
+}
+
+function LegendButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className="grid size-6 place-items-center text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:text-foreground [&_svg]:size-3.5"
+    >
+      {children}
+    </button>
+  );
+}

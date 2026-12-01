@@ -14,6 +14,22 @@ describe("parsePreferences", () => {
     );
 
     expect(parsed).toEqual({ ...DEFAULT_PREFERENCES, symbol: "ETHUSDT", interval: "4h", scaleMode: "log" });
+    expect(parsed.indicators).toEqual([]);
+  });
+
+  it("keeps valid indicators, drops broken ones and duplicates", () => {
+    const parsed = parsePreferences(
+      JSON.stringify({
+        indicators: [
+          { id: "a", type: "rsi", inputs: { length: 21 } },
+          { id: "a", type: "sma" },
+          { id: "b", type: "unknown" },
+          "garbage",
+        ],
+      }),
+    );
+
+    expect(parsed.indicators.map((i) => [i.id, i.type, i.inputs.length])).toEqual([["a", "rsi", 21]]);
   });
 
   it("rejects symbols that are not plain exchange symbols", () => {
@@ -35,6 +51,18 @@ describe("useChartPreferences", () => {
 
     expect(result.current[0]).toEqual({ ...DEFAULT_PREFERENCES, symbol: "SOLUSDT", interval: "1s" });
     expect(JSON.parse(window.localStorage.getItem("chart-workspace:v1") ?? "{}")).toMatchObject({ symbol: "SOLUSDT", interval: "1s" });
+  });
+
+  it("applies function patches to the latest stored settings", () => {
+    const { result } = renderHook(() => useChartPreferences());
+    const update = result.current[1];
+
+    act(() => {
+      update((current) => ({ interval: current.interval === "15m" ? "1h" : "1d" }));
+      update((current) => ({ interval: current.interval === "1h" ? "4h" : "1d" }));
+    });
+
+    expect(result.current[0].interval).toBe("4h");
   });
 
   it("returns the same object while nothing changes", () => {

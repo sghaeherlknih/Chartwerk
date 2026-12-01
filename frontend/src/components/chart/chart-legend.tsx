@@ -5,6 +5,7 @@
  * values of the bar under the crosshair (or the latest bar).
  */
 import { useLocale, useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import { percentChange } from "@/features/chart/candles";
 import { formatPercent, formatVolume, priceFormatter } from "@/features/chart/format";
 import type { Candle, SymbolInfo, Ticker } from "@/features/chart/types";
@@ -15,9 +16,11 @@ type ChartLegendProps = {
   intervalLabel: string;
   candle: Candle | null;
   ticker: Ticker | null;
+  /** Rows below the bar values, e.g. the indicator legend. */
+  children?: ReactNode;
 };
 
-export function ChartLegend({ symbolInfo, intervalLabel, candle, ticker }: ChartLegendProps) {
+export function ChartLegend({ symbolInfo, intervalLabel, candle, ticker, children }: ChartLegendProps) {
   const t = useTranslations("chart");
   const locale = useLocale();
   if (!symbolInfo) {
@@ -52,6 +55,7 @@ export function ChartLegend({ symbolInfo, intervalLabel, candle, ticker }: Chart
           <LegendValue label={t("volume")} value={formatVolume(candle.volume, locale)} />
         </dl>
       ) : null}
+      {children}
     </div>
   );
 }

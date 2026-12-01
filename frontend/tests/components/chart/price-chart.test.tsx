@@ -26,6 +26,8 @@ const fake = vi.hoisted(() => {
     },
     removeSeries: (series: FakeSeries) => state.removed.push(series),
     priceScale: () => ({ applyOptions: state.priceScaleOptions }),
+    panes: () => [{ setStretchFactor: vi.fn(), getSeries: () => state.series }],
+    removePane: vi.fn(),
     applyOptions: state.applyOptions,
     subscribeCrosshairMove: (handler: typeof state.crosshairHandler) => (state.crosshairHandler = handler),
     unsubscribeCrosshairMove: vi.fn(),
@@ -70,6 +72,7 @@ function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = ()
         pricePrecision={2}
         showSeconds={false}
         onHover={onHover}
+        indicators={[]}
         onReachHistoryEdge={onEdge}
       />
     </NextIntlClientProvider>

@@ -200,6 +200,208 @@
     "volume": "Vol",
     "loading": "Kurse werden geladen …",
     "retry": "Erneut laden",
-    "pickOther": "Anderes Symbol"
+    "pickOther": "Anderes Symbol",
+    "indicators": "Indikatoren",
+    "attribution": "Charts: TradingView Lightweight Charts™"
+  },
+  "indicators": {
+    "pickerTitle": "Indikatoren",
+    "pickerDescription": "Beliebig viele hinzufügen. Oszillatoren erscheinen in eigenen Fenstern unter dem Chart.",
+    "searchLabel": "Indikator suchen",
+    "searchPlaceholder": "RSI, MACD, Bollinger …",
+    "added": "{name} hinzugefügt.",
+    "limit": "Höchstens {max} Indikatoren pro Chart.",
+    "legend": "Indikatoren im Chart",
+    "show": "{name} einblenden",
+    "hide": "{name} ausblenden",
+    "settings": "Einstellungen von {name}",
+    "remove": "{name} entfernen",
+    "settingsDescription": "Parameter und Darstellung anpassen.",
+    "inputsHeading": "Parameter",
+    "styleHeading": "Darstellung",
+    "colorOf": "Farbe von {plot}",
+    "widthOf": "Linienstärke von {plot}",
+    "range": "Erlaubt: {min} bis {max}.",
+    "reset": "Standardwerte",
+    "cancel": "Abbrechen",
+    "save": "Übernehmen",
+    "categories": {
+      "movingAverages": "Gleitende Durchschnitte",
+      "bands": "Bänder und Kanäle",
+      "trend": "Trend",
+      "oscillators": "Oszillatoren",
+      "volatility": "Volatilität",
+      "volume": "Volumen"
+    },
+    "types": {
+      "sma": {
+        "short": "SMA",
+        "name": "Gleitender Durchschnitt (einfach)"
+      },
+      "ema": {
+        "short": "EMA",
+        "name": "Exponentieller gleitender Durchschnitt"
+      },
+      "wma": {
+        "short": "WMA",
+        "name": "Gewichteter gleitender Durchschnitt"
+      },
+      "hma": {
+        "short": "HMA",
+        "name": "Hull Moving Average"
+      },
+      "vwma": {
+        "short": "VWMA",
+        "name": "Volumengewichteter gleitender Durchschnitt"
+      },
+      "vwap": {
+        "short": "VWAP",
+        "name": "Volumengewichteter Durchschnittspreis (Tag)"
+      },
+      "bollinger": {
+        "short": "BB",
+        "name": "Bollinger-Bänder"
+      },
+      "keltner": {
+        "short": "KC",
+        "name": "Keltner-Kanal"
+      },
+      "donchian": {
+        "short": "DC",
+        "name": "Donchian-Kanal"
+      },
+      "envelope": {
+        "short": "ENV",
+        "name": "Envelope"
+      },
+      "ichimoku": {
+        "short": "Ichimoku",
+        "name": "Ichimoku-Wolke"
+      },
+      "psar": {
+        "short": "SAR",
+        "name": "Parabolic SAR"
+      },
+      "supertrend": {
+        "short": "Supertrend",
+        "name": "Supertrend"
+      },
+      "adx": {
+        "short": "ADX",
+        "name": "Average Directional Index mit DMI"
+      },
+      "aroon": {
+        "short": "Aroon",
+        "name": "Aroon"
+      },
+      "rsi": {
+        "short": "RSI",
+        "name": "Relative Strength Index"
+      },
+      "macd": {
+        "short": "MACD",
+        "name": "Moving Average Convergence Divergence"
+      },
+      "stochastic": {
+        "short": "Stoch",
+        "name": "Stochastik"
+      },
+      "stochRsi": {
+        "short": "StochRSI",
+        "name": "Stochastik-RSI"
+      },
+      "cci": {
+        "short": "CCI",
+        "name": "Commodity Channel Index"
+      },
+      "williamsR": {
+        "short": "%R",
+        "name": "Williams %R"
+      },
+      "momentum": {
+        "short": "MOM",
+        "name": "Momentum"
+      },
+      "roc": {
+        "short": "ROC",
+        "name": "Rate of Change"
+      },
+      "awesome": {
+        "short": "AO",
+        "name": "Awesome Oscillator"
+      },
+      "atr": {
+        "short": "ATR",
+        "name": "Average True Range"
+      },
+      "mfi": {
+        "short": "MFI",
+        "name": "Money Flow Index"
+      },
+      "obv": {
+        "short": "OBV",
+        "name": "On-Balance-Volumen"
+      },
+      "cmf": {
+        "short": "CMF",
+        "name": "Chaikin Money Flow"
+      }
+    },
+    "inputs": {
+      "length": "Länge",
+      "source": "Quelle",
+      "multiplier": "Faktor",
+      "atrLength": "ATR-Länge",
+      "percent": "Abstand in %",
+      "conversion": "Umwandlungslinie",
+      "base": "Basislinie",
+      "spanB": "Span B",
+      "displacement": "Verschiebung",
+      "start": "Start",
+      "increment": "Schrittweite",
+      "maximum": "Maximum",
+      "factor": "Faktor",
+      "smoothing": "Glättung",
+      "fast": "Schnell",
+      "slow": "Langsam",
+      "signal": "Signal",
+      "kLength": "%K-Länge",
+      "kSmoothing": "%K-Glättung",
+      "dSmoothing": "%D-Glättung",
+      "rsiLength": "RSI-Länge",
+      "stochLength": "Stochastik-Länge"
+    },
+    "plots": {
+      "value": "Wert",
+      "upper": "Oberes Band",
+      "middle": "Mittellinie",
+      "lower": "Unteres Band",
+      "tenkan": "Umwandlungslinie",
+      "kijun": "Basislinie",
+      "spanA": "Span A",
+      "spanB": "Span B",
+      "chikou": "Nachlaufende Linie",
+      "up": "Aufwärts",
+      "down": "Abwärts",
+      "adx": "ADX",
+      "plusDI": "+DI",
+      "minusDI": "−DI",
+      "histogram": "Histogramm",
+      "macd": "MACD",
+      "signal": "Signal",
+      "k": "%K",
+      "d": "%D"
+    },
+    "sources": {
+      "close": "Schluss",
+      "open": "Eröffnung",
+      "high": "Hoch",
+      "low": "Tief",
+      "hl2": "(H+T)/2",
+      "hlc3": "(H+T+S)/3",
+      "ohlc4": "(E+H+T+S)/4",
+      "volume": "Volumen"
+    },
+    "legendToggle": "Indikatoren ({count})"
   }
 }

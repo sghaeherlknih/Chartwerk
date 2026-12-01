@@ -1,0 +1,86 @@
+/**
+ * Volatility and volume indicators, each in its own pane.
+ */
+import type { Candle } from "@/features/chart/types";
+import { atr, sourceOf, sum } from "../math";
+import type { IndicatorDefinition } from "../types";
+import { COLORS, lengthInput, num } from "./shared";
+
+/** Money flow index: an RSI of price weighted by volume. */
+export function moneyFlowIndex(candles: readonly Candle[], length: number): number[] {
+  const typical = sourceOf(candles, "hlc3");
+  const positive = typical.map((t, i) => (i > 0 && t > typical[i - 1] ? t * candles[i].volume : i === 0 ? NaN : 0));
+  const negative = typical.map((t, i) => (i > 0 && t < typical[i - 1] ? t * candles[i].volume : i === 0 ? NaN : 0));
+  const positiveSum = sum(positive, length);
+  const negativeSum = sum(negative, length);
+  return positiveSum.map((p, i) => {
+    const n = negativeSum[i];
+    if (Number.isNaN(p) || Number.isNaN(n)) return NaN;
+    if (n === 0) return p === 0 ? 50 : 100;
+    return 100 - 100 / (1 + p / n);
+  });
+}
+
+/** On-balance volume: volume added on up bars, subtracted on down bars. */
+export function onBalanceVolume(candles: readonly Candle[]): number[] {
+  let total = 0;
+  return candles.map((candle, i) => {
+    if (i > 0) {
+      total += Math.sign(candle.close - candles[i - 1].close) * candle.volume;
+    }
+    return total;
+  });
+}
+
+/** Chaikin money flow. */
+export function chaikinMoneyFlow(candles: readonly Candle[], length: number): number[] {
+  const flow = candles.map((c) => {
+    const range = c.high - c.low;
+    return range === 0 ? 0 : (((c.close - c.low) - (c.high - c.close)) / range) * c.volume;
+  });
+  const flowSum = sum(flow, length);
+  const volumeSum = sum(sourceOf(candles, "volume"), length);
+  return flowSum.map((f, i) => (volumeSum[i] === 0 ? 0 : f / volumeSum[i]));
+}
+
+export const volumeIndicators: IndicatorDefinition[] = [
+  {
+    type: "atr",
+    category: "volatility",
+    placement: "pane",
+    format: "price",
+    inputs: [lengthInput("length", 14)],
+    plots: [{ key: "value", style: "line", color: COLORS.down, width: 2 }],
+    compute: (candles, inputs) => ({ plots: { value: atr(candles, num(inputs, "length")) } }),
+  },
+  {
+    type: "mfi",
+    category: "volume",
+    placement: "pane",
+    format: "number",
+    inputs: [lengthInput("length", 14)],
+    plots: [{ key: "value", style: "line", color: COLORS.violet, width: 2 }],
+    levels: [20, 80],
+    range: { min: 0, max: 100 },
+    compute: (candles, inputs) => ({ plots: { value: moneyFlowIndex(candles, num(inputs, "length")) } }),
+  },
+  {
+    type: "obv",
+    category: "volume",
+    placement: "pane",
+    format: "volume",
+    inputs: [],
+    plots: [{ key: "value", style: "line", color: COLORS.sky, width: 2 }],
+    compute: (candles) => ({ plots: { value: onBalanceVolume(candles) } }),
+  },
+  {
+    type: "cmf",
+    category: "volume",
+    placement: "pane",
+    format: "number",
+    inputs: [lengthInput("length", 20)],
+    plots: [{ key: "value", style: "line", color: COLORS.teal, width: 2 }],
+    levels: [0],
+    compute: (candles, inputs) => ({ plots: { value: chaikinMoneyFlow(candles, num(inputs, "length")) } }),
+  },
+];

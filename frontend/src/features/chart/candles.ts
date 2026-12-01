@@ -69,21 +69,27 @@ function trimToLimit(candles: Candle[]): Candle[] {
   return candles.length > MAX_CANDLES ? candles.slice(candles.length - MAX_CANDLES) : candles;
 }
 
-/** Finds the bar with the given open time by binary search, or undefined. */
-export function findCandle(candles: readonly Candle[], time: number): Candle | undefined {
+/** Index of the bar with the given open time (binary search), or -1. */
+export function findCandleIndex(candles: readonly Candle[], time: number): number {
   let low = 0;
   let high = candles.length - 1;
   while (low <= high) {
     const middle = Math.floor((low + high) / 2);
-    const candidate = candles[middle];
-    if (candidate.time === time) {
-      return candidate;
+    const candidate = candles[middle].time;
+    if (candidate === time) {
+      return middle;
     }
-    if (candidate.time < time) {
+    if (candidate < time) {
       low = middle + 1;
     } else {
       high = middle - 1;
     }
   }
-  return undefined;
+  return -1;
+}
+
+/** Finds the bar with the given open time, or undefined. */
+export function findCandle(candles: readonly Candle[], time: number): Candle | undefined {
+  const index = findCandleIndex(candles, time);
+  return index === -1 ? undefined : candles[index];
 }

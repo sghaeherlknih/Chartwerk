@@ -1,0 +1,102 @@
+/**
+ * All available indicators, plus creating, validating and computing indicator configurations.
+ */
+import type { Candle } from "@/features/chart/types";
+import { bandIndicators } from "./definitions/bands";
+import { movingAverageIndicators } from "./definitions/moving-averages";
+import { oscillatorIndicators } from "./definitions/oscillators";
+import { trendIndicators } from "./definitions/trend";
+import { volumeIndicators } from "./definitions/volume";
+import { SOURCES, type Source } from "./math";
+import type { IndicatorCategory, IndicatorConfig, IndicatorDefinition, IndicatorOutput, InputValues, PlotStyleConfig } from "./types";
+
+export const INDICATORS: readonly IndicatorDefinition[] = [
+  ...movingAverageIndicators,
+  ...bandIndicators,
+  ...trendIndicators,
+  ...oscillatorIndicators,
+  ...volumeIndicators,
+];
+
+export const CATEGORIES: readonly IndicatorCategory[] = ["movingAverages", "bands", "trend", "oscillators", "volatility", "volume"];
+
+/** Upper bound of indicators per chart; protects rendering and stored settings from runaway growth. */
+export const MAX_INDICATORS = 50;
+
+const BY_TYPE = new Map(INDICATORS.map((definition) => [definition.type, definition]));
+const ID_PATTERN = /^[A-Za-z0-9-]{1,40}$/;
+const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+const MIN_WIDTH = 1;
+const MAX_WIDTH = 4;
+
+export function findIndicator(type: string): IndicatorDefinition | undefined {
+  return BY_TYPE.get(type);
+}
+
+/** A new indicator with default inputs and colours. */
+export function createIndicatorConfig(definition: IndicatorDefinition, id: string): IndicatorConfig {
+  const inputs: InputValues = {};
+  for (const input of definition.inputs) {
+    inputs[input.key] = input.default;
+  }
+  const plots: Record<string, PlotStyleConfig> = {};
+  for (const plot of definition.plots) {
+    plots[plot.key] = { color: plot.color, width: plot.width ?? 1 };
+  }
+  return { id, type: definition.type, inputs, plots, visible: true };
+}
+
+/**
+ * Checks a stored configuration against its definition. Unknown indicators and malformed ids are
+ * dropped; every input and style is replaced by its default when missing or out of range.
+ */
+export function sanitizeIndicatorConfig(raw: unknown): IndicatorConfig | null {
+  if (typeof raw !== "object" || raw === null) {
+    return null;
+  }
+  const candidate = raw as Partial<Record<keyof IndicatorConfig, unknown>>;
+  const definition = typeof candidate.type === "string" ? findIndicator(candidate.type) : undefined;
+  if (!definition || typeof candidate.id !== "string" || !ID_PATTERN.test(candidate.id)) {
+    return null;
+  }
+  const config = createIndicatorConfig(definition, candidate.id);
+  const storedInputs = (candidate.inputs ?? {}) as Record<string, unknown>;
+  for (const input of definition.inputs) {
+    config.inputs[input.key] = sanitizeInput(input, storedInputs[input.key]);
+  }
+  const storedPlots = (candidate.plots ?? {}) as Record<string, Partial<PlotStyleConfig> | undefined>;
+  for (const plot of definition.plots) {
+    const stored = storedPlots[plot.key];
+    if (stored && typeof stored.color === "string" && COLOR_PATTERN.test(stored.color)) {
+      config.plots[plot.key].color = stored.color.toLowerCase();
+    }
+    if (stored && Number.isInteger(stored.width) && Number(stored.width) >= MIN_WIDTH && Number(stored.width) <= MAX_WIDTH) {
+      config.plots[plot.key].width = Number(stored.width);
+    }
+  }
+  config.visible = candidate.visible !== false;
+  return config;
+}
+
+function sanitizeInput(input: IndicatorDefinition["inputs"][number], value: unknown): number | string {
+  if (input.kind === "source") {
+    return typeof value === "string" && (SOURCES as readonly string[]).includes(value) ? (value as Source) : input.default;
+  }
+  const number = typeof value === "number" ? value : Number.NaN;
+  if (!Number.isFinite(number) || number < input.min || number > input.max) {
+    return input.default;
+  }
+  return input.kind === "int" ? Math.round(number) : number;
+}
+
+/** Computes an indicator; returns null for unknown types. */
+export function computeIndicator(config: IndicatorConfig, candles: readonly Candle[]): IndicatorOutput | null {
+  const definition = findIndicator(config.type);
+  return definition ? definition.compute(candles, config.inputs) : null;
+}
+
+/** Short legend label such as "SMA 20 close" or "MACD 12 26 9". */
+export function indicatorLabel(config: IndicatorConfig, shortName: string): string {
+  const values = Object.values(config.inputs).map(String);
+  return [shortName, ...values].join(" ");
+}

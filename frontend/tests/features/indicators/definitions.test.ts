@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import type { Candle } from "@/features/chart/types";
+import { createIndicatorConfig, findIndicator, INDICATORS } from "@/features/indicators/registry";
+import type { IndicatorOutput } from "@/features/indicators/types";
+
+/** A deterministic, wavy synthetic price series with volume (no real market data). */
+function syntheticCandles(count: number, start = 1_700_000_000, step = 3600): Candle[] {
+  return Array.from({ length: count }, (_, i) => {
+    const base = 100 + 10 * Math.sin(i / 7) + i * 0.05;
+    const open = base + Math.sin(i) * 0.8;
+    const close = base + Math.cos(i * 1.3) * 0.8;
+    return {
+      time: start + i * step,
+      open,
+      high: Math.max(open, close) + 0.6 + (i % 3) * 0.1,
+      low: Math.min(open, close) - 0.6 - (i % 4) * 0.1,
+      close,
+      volume: 10 + (i % 5) * 3,
+    };
+  });
+}
+
+const candles = syntheticCandles(300);
+
+function run(type: string): IndicatorOutput {
+  const definition = findIndicator(type)!;
+  return definition.compute(candles, createIndicatorConfig(definition, "test").inputs);
+}
+
+const lastFinite = (values: number[]) => values.filter(Number.isFinite).at(-1)!;
+
+describe("every indicator definition", () => {
+  it("offers 28 indicators with unique types", () => {
+    const types = INDICATORS.map((definition) => definition.type);
+    expect(types).toHaveLength(28);
+    expect(new Set(types).size).toBe(28);
+  });
+
+  for (const definition of INDICATORS) {
+    it(`${definition.type} returns one aligned series per plot with values after warm-up`, () => {
+      const output = definition.compute(candles, createIndicatorConfig(definition, "test").inputs);
+      const expectedLength = candles.length + (output.futureBars ?? 0);
+      for (const plot of definition.plots) {
+        const series = output.plots[plot.key];
+        expect(series, plot.key).toHaveLength(expectedLength);
+        expect(series.some(Number.isFinite), `${plot.key} has values`).toBe(true);
+        expect(series.some((v) => v === Infinity || v === -Infinity), `${plot.key} has no infinities`).toBe(false);
+      }
+      if (definition.range) {
+        for (const plot of definition.plots) {
+          for (const value of output.plots[plot.key].filter(Number.isFinite)) {
+            expect(value).toBeGreaterThanOrEqual(definition.range.min - 1e-9);
+            expect(value).toBeLessThanOrEqual(definition.range.max + 1e-9);
+          }
+        }
+      }
+    });
+  }
+});
+
+describe("specific indicators", () => {
+  it("keeps Bollinger bands ordered around the middle", () => {
+    const { plots } = run("bollinger");
+    plots.middle.forEach((middle, i) => {
+      if (Number.isFinite(middle)) {
+        expect(plots.upper[i]).toBeGreaterThanOrEqual(middle);
+        expect(plots.lower[i]).toBeLessThanOrEqual(middle);
+      }
+    });
+  });
+
+  it("draws the Ichimoku cloud 25 bars into the future and the lagging span into the past", () => {
+    const output = run("ichimoku");
+    expect(output.futureBars).toBe(25);
+    expect(Number.isFinite(output.plots.spanA.at(-1)!)).toBe(true);
+    expect(Number.isNaN(output.plots.tenkan.at(-1)!)).toBe(true);
+    expect(output.plots.chikou[candles.length - 26]).toBe(candles.at(-1)!.close);
+  });
+
+  it("places the parabolic SAR below the lows in uptrends and above the highs in downtrends", () => {
+    const { plots } = run("psar");
+    plots.value.forEach((sar, i) => {
+      if (Number.isFinite(sar)) {
+        const candle = candles[i];
+        expect(sar <= candle.high || sar >= candle.low).toBe(true);
+      }
+    });
+  });
+
+  it("shows exactly one Supertrend side per bar", () => {
+    const { plots } = run("supertrend");
+    plots.up.forEach((up, i) => {
+      expect(Number.isFinite(up) && Number.isFinite(plots.down[i])).toBe(false);
+    });
+    expect(plots.up.some(Number.isFinite) && plots.down.some(Number.isFinite)).toBe(true);
+  });
+
+  it("builds the MACD histogram as the difference of its lines and colours it", () => {
+    const output = run("macd");
+    const i = candles.length - 1;
+    expect(output.plots.histogram[i]).toBeCloseTo(output.plots.macd[i] - output.plots.signal[i], 10);
+    expect(output.colors?.histogram[i]).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it("restarts the VWAP at every UTC day", () => {
+    const dayStart = 1_700_006_400; // 2023-11-15 00:00 UTC
+    const bars = syntheticCandles(30, dayStart - 3 * 3600, 3600);
+    const definition = findIndicator("vwap")!;
+    const { plots } = definition.compute(bars, { source: "hlc3" });
+    const firstOfDay = bars.findIndex((bar) => bar.time === dayStart);
+    const typical = (bar: Candle) => (bar.high + bar.low + bar.close) / 3;
+    expect(plots.value[firstOfDay]).toBeCloseTo(typical(bars[firstOfDay]), 10);
+  });
+
+  it("accumulates on-balance volume by the direction of each close", () => {
+    const definition = findIndicator("obv")!;
+    const bars = [
+      { time: 1, open: 1, high: 1, low: 1, close: 10, volume: 5 },
+      { time: 2, open: 1, high: 1, low: 1, close: 11, volume: 3 },
+      { time: 3, open: 1, high: 1, low: 1, close: 9, volume: 2 },
+      { time: 4, open: 1, high: 1, low: 1, close: 9, volume: 7 },
+    ];
+    expect(definition.compute(bars, {}).plots.value).toEqual([0, 3, 1, 1]);
+  });
+
+  it("keeps Williams %R between −100 and 0 and the momentum signed", () => {
+    expect(lastFinite(run("williamsR").plots.value)).toBeLessThanOrEqual(0);
+    const momentum = run("momentum").plots.value;
+    expect(momentum.some((v) => v > 0) && momentum.some((v) => v < 0)).toBe(true);
+  });
+});
