@@ -41,6 +41,7 @@ type RouterConfig struct {
 	Drawings     *handlers.DrawingsHandler
 	Alerts       *handlers.AlertsHandler
 	Watchlists   *handlers.WatchlistsHandler
+	Settings     *handlers.SettingsHandler
 }
 
 // NewRouter returns the backend router with the shared middleware chain and all routes.
@@ -89,6 +90,8 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 		api.Delete("/drawings", cfg.Drawings.Clear)
 		api.Put("/drawings/{"+handlers.URLParamDrawingID+"}", cfg.Drawings.Put)
 		api.Delete("/drawings/{"+handlers.URLParamDrawingID+"}", cfg.Drawings.Delete)
+		api.Get("/settings/chart", cfg.Settings.GetChart)
+		api.Put("/settings/chart", cfg.Settings.PutChart)
 		api.Route("/watchlists", func(watchlistRoutes chi.Router) {
 			watchlistRoutes.Get("/", cfg.Watchlists.List)
 			watchlistRoutes.Post("/", cfg.Watchlists.Create)

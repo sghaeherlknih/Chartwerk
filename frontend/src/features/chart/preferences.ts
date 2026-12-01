@@ -143,15 +143,36 @@ export function useChartPreferences(): [ChartPreferences, (patch: PreferencesPat
   const preferences = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const update = useCallback((patch: PreferencesPatch) => {
     const current = getSnapshot();
-    const next = { ...current, ...(typeof patch === "function" ? patch(current) : patch) };
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch (error) {
-      console.warn("Chart settings could not be saved", error);
-      cachedRaw = JSON.stringify(next);
-      cachedValue = next;
-    }
-    listeners.forEach((listener) => listener());
+    writePreferences({ ...current, ...(typeof patch === "function" ? patch(current) : patch) });
   }, []);
   return [preferences, update];
+}
+
+function writePreferences(next: ChartPreferences): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  } catch (error) {
+    console.warn("Chart settings could not be saved", error);
+    cachedRaw = JSON.stringify(next);
+    cachedValue = next;
+  }
+  listeners.forEach((listener) => listener());
+}
+
+/** The current settings (outside React). */
+export function currentPreferences(): ChartPreferences {
+  return getSnapshot();
+}
+
+/** Replaces the settings with ones from elsewhere (the server), checked like stored ones. */
+export function replacePreferences(raw: unknown): void {
+  writePreferences(parsePreferences(JSON.stringify(raw)));
+}
+
+/** Calls listener after every change of the settings in this tab. */
+export function subscribePreferences(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }

@@ -16,6 +16,8 @@
   {"method": "DELETE", "path": "/api/v1/drawings"},
   {"method": "PUT", "path": "/api/v1/drawings/{drawingID}"},
   {"method": "DELETE", "path": "/api/v1/drawings/{drawingID}"},
+  {"method": "GET", "path": "/api/v1/settings/chart"},
+  {"method": "PUT", "path": "/api/v1/settings/chart"},
   {"method": "GET", "path": "/api/v1/watchlists"},
   {"method": "POST", "path": "/api/v1/watchlists"},
   {"method": "PATCH", "path": "/api/v1/watchlists/{watchlistID}"},
