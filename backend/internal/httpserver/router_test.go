@@ -53,6 +53,7 @@ func newTestRouter(t *testing.T) *chi.Mux {
 		Alerts:       handlers.NewAlertsHandler(nil, nil, nil, nil, logger),
 		Watchlists:   handlers.NewWatchlistsHandler(nil, nil, logger),
 		Settings:     handlers.NewSettingsHandler(nil, logger),
+		Paper:        handlers.NewPaperHandler(nil, nil, logger),
 	})
 }
 

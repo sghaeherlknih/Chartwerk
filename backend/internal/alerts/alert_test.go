@@ -65,39 +65,10 @@ func TestUpdateInputChangesStatusLikeEditingAnAlert(t *testing.T) {
 	assert.Equal(t, StatusPaused, *(&UpdateInput{Price: &price, Active: &no}).Changes().Status)
 }
 
-func bar(minute int64, close, high, low float64) market.Candle {
-	return market.Candle{Time: minute, Open: close, High: high, Low: low, Close: close}
-}
-
-func TestPriceTrackerReportsThePathBetweenUpdates(t *testing.T) {
-	var tracker priceTracker
-
-	_, hasPrev, current := tracker.advance(bar(60, 100, 101, 99))
-	assert.False(t, hasPrev)
-	assert.True(t, current)
-
-	// Same minute, the high rose to 104 in between although the price is back at 100.5.
-	segment, hasPrev, _ := tracker.advance(bar(60, 100.5, 104, 99))
-	assert.True(t, hasPrev)
-	assert.Equal(t, Segment{Prev: 100, Last: 100.5, Low: 100, High: 104}, segment)
-
-	// Same minute, an old low (99) is not part of the new segment.
-	segment, _, _ = tracker.advance(bar(60, 101, 104, 99))
-	assert.Equal(t, Segment{Prev: 100.5, Last: 101, Low: 100.5, High: 101}, segment)
-
-	// New minute: its whole range happened since the previous update.
-	segment, _, _ = tracker.advance(bar(120, 102, 103, 97))
-	assert.Equal(t, Segment{Prev: 101, Last: 102, Low: 97, High: 103}, segment)
-
-	// A late update of an older minute is ignored.
-	_, _, current = tracker.advance(bar(60, 50, 50, 50))
-	assert.False(t, current)
-}
-
 func TestFiresForEachCondition(t *testing.T) {
-	spikeUp := Segment{Prev: 99, Last: 99.5, Low: 99, High: 100.2}
-	dropDown := Segment{Prev: 101, Last: 100.5, Low: 99.8, High: 101}
-	flat := Segment{Prev: 101, Last: 101, Low: 101, High: 101}
+	spikeUp := market.Segment{Prev: 99, Last: 99.5, Low: 99, High: 100.2}
+	dropDown := market.Segment{Prev: 101, Last: 100.5, Low: 99.8, High: 101}
+	flat := market.Segment{Prev: 101, Last: 101, Low: 101, High: 101}
 
 	assert.True(t, Fires(ConditionCrossingUp, 100, spikeUp, true), "a spike through the level counts")
 	assert.False(t, Fires(ConditionCrossingUp, 100, dropDown, true))

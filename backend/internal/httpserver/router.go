@@ -42,6 +42,7 @@ type RouterConfig struct {
 	Alerts       *handlers.AlertsHandler
 	Watchlists   *handlers.WatchlistsHandler
 	Settings     *handlers.SettingsHandler
+	Paper        *handlers.PaperHandler
 }
 
 // NewRouter returns the backend router with the shared middleware chain and all routes.
@@ -90,6 +91,16 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 		api.Delete("/drawings", cfg.Drawings.Clear)
 		api.Put("/drawings/{"+handlers.URLParamDrawingID+"}", cfg.Drawings.Put)
 		api.Delete("/drawings/{"+handlers.URLParamDrawingID+"}", cfg.Drawings.Delete)
+		api.Route("/paper", func(paperRoutes chi.Router) {
+			paperRoutes.Get("/account", cfg.Paper.Account)
+			paperRoutes.Get("/history", cfg.Paper.History)
+			paperRoutes.Get("/stream", cfg.Paper.Stream)
+			paperRoutes.Post("/orders", cfg.Paper.PlaceOrder)
+			paperRoutes.Delete("/orders/{"+handlers.URLParamPaperOrderID+"}", cfg.Paper.CancelOrder)
+			paperRoutes.Post("/positions/{"+handlers.URLParamPaperSymbol+"}/close", cfg.Paper.ClosePosition)
+			paperRoutes.Put("/positions/{"+handlers.URLParamPaperSymbol+"}/brackets", cfg.Paper.SetBrackets)
+			paperRoutes.Post("/reset", cfg.Paper.Reset)
+		})
 		api.Get("/settings/chart", cfg.Settings.GetChart)
 		api.Put("/settings/chart", cfg.Settings.PutChart)
 		api.Route("/watchlists", func(watchlistRoutes chi.Router) {

@@ -48,6 +48,12 @@ const (
 	CodeWatchlistNotFound = "watchlists.not_found"
 	CodeWatchlistLimit    = "watchlists.limit_reached"
 
+	CodePaperNotFound          = "paper.not_found"
+	CodePaperInsufficientFunds = "paper.insufficient_funds"
+	CodePaperTooManyOrders     = "paper.too_many_orders"
+	CodePaperUnsupportedSymbol = "paper.unsupported_symbol"
+	CodePaperTooManyStreams    = "paper.too_many_streams"
+
 	CodeUserNotFound      = "users.not_found"
 	CodeUsernameTaken     = "users.username_taken"
 	CodeSelfModification  = "users.self_modification"

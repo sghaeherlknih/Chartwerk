@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"sync"
 	"time"
 
 	"backend/internal/logging"
@@ -17,11 +16,7 @@ const (
 	// DefaultReloadInterval is how often active alerts are reloaded besides explicit refreshes,
 	// so changes from elsewhere (e.g. a disabled account) are picked up.
 	DefaultReloadInterval = time.Minute
-	// alertStream is the provider interval watched for every symbol: its forming bar carries the
-	// high and low of the minute, which reveal spikes between two updates.
-	alertStream    = "1m"
-	maxLoadAlerts  = 20000
-	tickBufferSize = 256
+	maxLoadAlerts         = 20000
 
 	eventAlertFired      = "alerts.fired"
 	eventLoadFailed      = "alerts.load_failed"
@@ -62,34 +57,12 @@ func (e *Engine) Refresh() {
 	}
 }
 
-type tick struct {
-	symbol string
-	bar    market.Candle
-}
-
-type feed struct {
-	subscription *market.Subscription
-	cancel       context.CancelFunc
-}
-
-func (f *feed) stop() {
-	f.cancel()
-	f.subscription.Close()
-}
-
 // Run checks alerts until ctx ends.
 func (e *Engine) Run(ctx context.Context) {
-	ticks := make(chan tick, tickBufferSize)
-	feeds := make(map[string]*feed)
-	trackers := make(map[string]*priceTracker)
+	watcher := market.NewWatcher(e.hub)
+	defer watcher.Close()
+	trackers := make(map[string]*market.PriceTracker)
 	bySymbol := make(map[string][]store.AlertRow)
-	var forwarders sync.WaitGroup
-	defer func() {
-		for _, f := range feeds {
-			f.stop()
-		}
-		forwarders.Wait()
-	}()
 
 	reload := func() {
 		rows, err := e.store.Queries().ActiveAlerts(ctx, maxLoadAlerts)
@@ -100,27 +73,19 @@ func (e *Engine) Run(ctx context.Context) {
 			return
 		}
 		next := make(map[string][]store.AlertRow)
+		symbols := make(map[string]bool)
 		for _, row := range rows {
 			next[row.Symbol] = append(next[row.Symbol], row)
+			symbols[row.Symbol] = true
 		}
-		for symbol, f := range feeds {
-			if _, wanted := next[symbol]; !wanted {
-				f.stop()
-				delete(feeds, symbol)
+		for symbol, err := range watcher.Watch(ctx, symbols) {
+			e.logger.Warn(ctx, eventSubscribeFailed, "live prices for alerts could not be subscribed; retrying with the next reload",
+				slog.String("symbol", symbol), slog.String("error", err.Error()))
+		}
+		for symbol := range trackers {
+			if !symbols[symbol] {
 				delete(trackers, symbol)
 			}
-		}
-		for symbol := range next {
-			if feeds[symbol] != nil {
-				continue
-			}
-			f, err := e.startFeed(ctx, symbol, ticks, &forwarders)
-			if err != nil {
-				e.logger.Warn(ctx, eventSubscribeFailed, "live prices for alerts could not be subscribed; retrying with the next reload",
-					slog.String("symbol", symbol), slog.String("error", err.Error()))
-				continue
-			}
-			feeds[symbol] = f
 		}
 		bySymbol = next
 	}
@@ -136,22 +101,22 @@ func (e *Engine) Run(ctx context.Context) {
 			reload()
 		case <-reloadTicker.C:
 			reload()
-		case t := <-ticks:
-			tracker := trackers[t.symbol]
+		case t := <-watcher.Ticks():
+			tracker := trackers[t.Symbol]
 			if tracker == nil {
-				tracker = &priceTracker{}
-				trackers[t.symbol] = tracker
+				tracker = &market.PriceTracker{}
+				trackers[t.Symbol] = tracker
 			}
-			segment, hasPrev, current := tracker.advance(t.bar)
+			segment, hasPrev, current := tracker.Advance(t.Bar)
 			if current {
-				bySymbol[t.symbol] = e.check(ctx, bySymbol[t.symbol], segment, hasPrev)
+				bySymbol[t.Symbol] = e.check(ctx, bySymbol[t.Symbol], segment, hasPrev)
 			}
 		}
 	}
 }
 
 // check fires the alerts that the segment meets and returns the ones still to watch.
-func (e *Engine) check(ctx context.Context, watched []store.AlertRow, segment Segment, hasPrev bool) []store.AlertRow {
+func (e *Engine) check(ctx context.Context, watched []store.AlertRow, segment market.Segment, hasPrev bool) []store.AlertRow {
 	kept := watched[:0]
 	for _, alert := range watched {
 		if !Fires(alert.Condition, alert.Price, segment, hasPrev) || e.coolingDown(alert) {
@@ -194,31 +159,4 @@ func (e *Engine) fire(ctx context.Context, alert store.AlertRow, price float64) 
 		slog.String("alert_id", fired.ID), slog.String("symbol", fired.Symbol), slog.String("condition", fired.Condition))
 	e.broker.Publish(fired.UserID, Notification{Event: EventFromRow(event), Alert: FromRow(fired)})
 	return fired, nil
-}
-
-// startFeed subscribes the minute bars of a symbol and forwards their updates to ticks.
-func (e *Engine) startFeed(ctx context.Context, symbol string, ticks chan<- tick, forwarders *sync.WaitGroup) (*feed, error) {
-	subscription, err := e.hub.Subscribe(market.CandleStream(symbol, alertStream))
-	if err != nil {
-		return nil, err
-	}
-	feedCtx, cancel := context.WithCancel(ctx)
-	forwarders.Go(func() {
-		for {
-			select {
-			case <-feedCtx.Done():
-				return
-			case event := <-subscription.Events():
-				if event.Kind != market.EventCandle {
-					continue
-				}
-				select {
-				case ticks <- tick{symbol: symbol, bar: event.Candle.Candle}:
-				case <-feedCtx.Done():
-					return
-				}
-			}
-		}
-	})
-	return &feed{subscription: subscription, cancel: cancel}, nil
 }

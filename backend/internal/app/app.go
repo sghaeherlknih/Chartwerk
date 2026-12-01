@@ -21,6 +21,7 @@ import (
 	"backend/internal/httpserver"
 	"backend/internal/logging"
 	"backend/internal/market"
+	"backend/internal/paper"
 	"backend/internal/security"
 	"backend/internal/store"
 	"backend/migrations"
@@ -68,6 +69,9 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	hub := market.NewHub(cfg.Market.StreamURL, logger)
 	broker := alerts.NewBroker()
 	alertEngine := alerts.NewEngine(st, hub, broker, logger, alerts.DefaultReloadInterval)
+	paperBroker := paper.NewBroker()
+	paperService := paper.NewService(st, marketService, paperBroker, logger)
+	paperEngine := paper.NewEngine(paperService, st, hub, logger, paper.DefaultReloadInterval)
 	router := httpserver.NewRouter(httpserver.RouterConfig{
 		Logger:       logger,
 		MaxBodyBytes: cfg.HTTP.MaxBodyBytes,
@@ -81,6 +85,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 		Alerts:       handlers.NewAlertsHandler(st, marketService, alertEngine, broker, logger),
 		Watchlists:   handlers.NewWatchlistsHandler(st, marketService, logger),
 		Settings:     handlers.NewSettingsHandler(st, logger),
+		Paper:        handlers.NewPaperHandler(paperService, paperBroker, logger),
 	})
 
 	// Background jobs outlive the start-up context and stop only through Close.
@@ -89,6 +94,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	background.Go(func() { service.RunSessionCleanup(backgroundCtx, sessionCleanupInterval) })
 	background.Go(func() { hub.Run(backgroundCtx) })
 	background.Go(func() { alertEngine.Run(backgroundCtx) })
+	background.Go(func() { paperEngine.Run(backgroundCtx) })
 
 	return &App{pool: pool, handler: router, stopBackground: stopBackground, background: &background}, nil
 }
