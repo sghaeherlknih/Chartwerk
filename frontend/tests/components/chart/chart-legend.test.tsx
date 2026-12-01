@@ -1,0 +1,33 @@
+import { screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { ChartLegend } from "@/components/chart/chart-legend";
+import { renderWithIntl } from "../../support/render";
+
+const SYMBOL = { symbol: "BTCUSDT", base: "BTC", quote: "USDT", pricePrecision: 2 };
+
+describe("ChartLegend", () => {
+  it("shows pair, interval, live price with 24h change and the bar's values", () => {
+    renderWithIntl(
+      <ChartLegend
+        symbolInfo={SYMBOL}
+        intervalLabel="15m"
+        candle={{ time: 60, open: 60000, high: 61000.5, low: 59500, close: 60500.25, volume: 12345 }}
+        ticker={{ symbol: "BTCUSDT", lastPrice: 60524.01, openPrice: 0, highPrice: 0, lowPrice: 0, volume: 0, quoteVolume: 0, changePercent: -1.25 }}
+      />,
+    );
+
+    expect(screen.getByText("BTC/USDT")).toBeInTheDocument();
+    expect(screen.getByText("15m")).toBeInTheDocument();
+    expect(screen.getByText("60.524,01")).toBeInTheDocument();
+    expect(screen.getByText(/-1,25\s%/)).toHaveClass("text-market-down");
+    expect(screen.getByText("61.000,50")).toBeInTheDocument();
+    expect(screen.getByText("60.500,25")).toHaveClass("text-market-up");
+    expect(screen.getByText("12.345")).toBeInTheDocument();
+  });
+
+  it("renders nothing until the symbol is known", () => {
+    const { container } = renderWithIntl(<ChartLegend symbolInfo={null} intervalLabel="15m" candle={null} ticker={null} />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+});

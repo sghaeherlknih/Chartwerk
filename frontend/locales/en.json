@@ -57,13 +57,6 @@
     "roleAdmin": "Admin",
     "roleUser": "User"
   },
-  "workspace": {
-    "eyebrow": "Workspace",
-    "title": "Welcome, {username}",
-    "body": "Sign-in and user management are done. The live chart follows in the next step.",
-    "statusLabel": "Status",
-    "statusValue": "Signed in"
-  },
   "users": {
     "eyebrow": "Administration",
     "title": "Users",
@@ -158,6 +151,55 @@
     "unexpected": "Something went wrong. Try again.",
     "pageTitle": "Server unreachable",
     "pageBody": "The page could not be loaded because the server does not respond.",
-    "pageRetry": "Try again"
+    "pageRetry": "Try again",
+    "market": {
+      "unknown_symbol": "This symbol is not traded.",
+      "unavailable": "Market data is unavailable right now. Try again shortly.",
+      "too_many_streams": "Too many live charts are open. Close some tabs."
+    }
+  },
+  "chart": {
+    "toolbar": "Chart tools",
+    "changeSymbol": "Change symbol, currently {symbol}",
+    "timeframes": "Timeframes",
+    "timeframe": "Timeframe {label}",
+    "moreTimeframes": "More timeframes",
+    "chartType": "Style",
+    "chartTypes": {
+      "candles": "Candles",
+      "hollow": "Hollow candles",
+      "bars": "Bars",
+      "heikinAshi": "Heikin Ashi",
+      "line": "Line",
+      "step": "Step line",
+      "area": "Area",
+      "baseline": "Baseline"
+    },
+    "priceScale": "Price scale",
+    "autoScale": "Auto scale",
+    "logScale": "Logarithmic scale",
+    "percentScale": "Percentage scale",
+    "connection": {
+      "live": "Live",
+      "connecting": "Connecting",
+      "reconnecting": "Connection lost",
+      "offline": "Offline"
+    },
+    "chartRegion": "Chart {symbol}",
+    "searchTitle": "Search symbol",
+    "searchDescription": "Type a coin or trading pair, for example BTC or ETHUSDT.",
+    "searchLabel": "Symbol",
+    "searchPlaceholder": "BTC, ETH, SOL …",
+    "searchResults": "Search results",
+    "searchEmpty": "No matching symbols.",
+    "change24h": "24h",
+    "open": "O",
+    "high": "H",
+    "low": "L",
+    "close": "C",
+    "volume": "Vol",
+    "loading": "Loading prices …",
+    "retry": "Reload",
+    "pickOther": "Other symbol"
   }
 }

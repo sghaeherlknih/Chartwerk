@@ -51,7 +51,7 @@ export function AppHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-20 border-b bg-background/95 px-[max(1rem,env(safe-area-inset-left))] backdrop-blur">
+    <header className="z-20 shrink-0 border-b bg-background px-[max(1rem,env(safe-area-inset-left))]">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 sm:gap-8">
         <Link href={ROUTES.home} className="shrink-0">
           <BrandMark />

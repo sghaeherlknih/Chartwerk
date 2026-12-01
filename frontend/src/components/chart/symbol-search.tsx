@@ -1,0 +1,132 @@
+"use client";
+
+/**
+ * Symbol search dialog: type a coin or pair, pick a result with the mouse or the keyboard.
+ */
+import { Search } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useEffect, useState, type KeyboardEvent } from "react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import type { SymbolInfo } from "@/features/chart/types";
+import { apiRequest } from "@/lib/api";
+import { useErrorMessage } from "@/lib/use-error-message";
+import { cn } from "@/lib/utils";
+
+const SEARCH_DELAY_MS = 200;
+const MAX_QUERY_LENGTH = 20;
+const RESULT_LIMIT = 30;
+
+type SymbolSearchProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSelect: (symbol: SymbolInfo) => void;
+};
+
+export function SymbolSearch({ open, onOpenChange, onSelect }: SymbolSearchProps) {
+  const t = useTranslations("chart");
+  const errorMessage = useErrorMessage();
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SymbolInfo[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [active, setActive] = useState(0);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams({ query, limit: String(RESULT_LIMIT) });
+      apiRequest<{ items: SymbolInfo[] }>("GET", `/api/v1/market/symbols?${params.toString()}`).then(
+        (response) => {
+          if (!cancelled) {
+            setResults(response.items);
+            setActive(0);
+            setError(null);
+          }
+        },
+        (failure: unknown) => {
+          if (!cancelled) {
+            setError(errorMessage(failure));
+          }
+        },
+      );
+    }, SEARCH_DELAY_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, query, errorMessage]);
+
+  function choose(symbol: SymbolInfo) {
+    onSelect(symbol);
+    onOpenChange(false);
+    setQuery("");
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActive((index) => Math.min(index + 1, results.length - 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActive((index) => Math.max(index - 1, 0));
+    } else if (event.key === "Enter" && results[active]) {
+      event.preventDefault();
+      choose(results[active]);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="top-[10%] translate-y-0 gap-4 p-0 sm:max-w-lg">
+        <DialogHeader className="px-5 pt-5">
+          <DialogTitle>{t("searchTitle")}</DialogTitle>
+          <DialogDescription>{t("searchDescription")}</DialogDescription>
+        </DialogHeader>
+        <div className="relative px-5">
+          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-8 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            autoFocus
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="symbol-results"
+            aria-activedescendant={results[active] ? `symbol-${results[active].symbol}` : undefined}
+            aria-label={t("searchLabel")}
+            placeholder={t("searchPlaceholder")}
+            value={query}
+            maxLength={MAX_QUERY_LENGTH}
+            onChange={(event) => setQuery(event.target.value.replace(/[^A-Za-z0-9]/g, ""))}
+            onKeyDown={onKeyDown}
+            className="h-12 bg-field pl-10 font-mono text-base uppercase md:text-base"
+          />
+        </div>
+        {error ? <p className="px-5 text-sm text-destructive">{error}</p> : null}
+        <ul id="symbol-results" role="listbox" aria-label={t("searchResults")} className="max-h-[50vh] overflow-y-auto border-t pb-2">
+          {results.map((symbol, index) => (
+            <li key={symbol.symbol} id={`symbol-${symbol.symbol}`} role="option" aria-selected={index === active}>
+              <button
+                type="button"
+                onClick={() => choose(symbol)}
+                onMouseEnter={() => setActive(index)}
+                className={cn(
+                  "flex w-full items-center justify-between px-5 py-3 text-left transition-colors",
+                  index === active ? "bg-accent" : "hover:bg-accent/60",
+                )}
+              >
+                <span className="font-mono font-semibold">{symbol.symbol}</span>
+                <span className="text-sm text-muted-foreground">
+                  {symbol.base} / {symbol.quote}
+                </span>
+              </button>
+            </li>
+          ))}
+          {results.length === 0 && !error ? (
+            <li className="px-5 py-6 text-sm text-muted-foreground">{t("searchEmpty")}</li>
+          ) : null}
+        </ul>
+      </DialogContent>
+    </Dialog>
+  );
+}

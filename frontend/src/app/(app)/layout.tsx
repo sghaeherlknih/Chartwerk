@@ -1,6 +1,9 @@
 /**
  * Layout of the signed-in app. It renders only for a valid session whose start password has been
  * replaced; everybody else is redirected. (The backend enforces the same rules on every request.)
+ *
+ * The app fills the viewport: the header stays on top and each page decides how to use the space
+ * below (the chart fills it, other pages scroll inside it).
  */
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -19,11 +22,9 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   }
   return (
     <SessionProvider session={session}>
-      <div className="flex min-h-full flex-col">
+      <div className="flex h-full flex-col">
         <AppHeader />
-        <main className="flex-1 px-[max(1rem,env(safe-area-inset-left))] py-8">
-          <div className="mx-auto max-w-7xl">{children}</div>
-        </main>
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
       </div>
     </SessionProvider>
   );

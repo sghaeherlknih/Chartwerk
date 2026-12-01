@@ -14,5 +14,9 @@ export default async function AdminUsersPage() {
   if (session.user.role !== ROLE_ADMIN) {
     redirect(ROUTES.home);
   }
-  return <UserManagement currentUserId={session.user.id} />;
+  return (
+    <div className="mx-auto w-full max-w-7xl px-[max(1rem,env(safe-area-inset-left))] py-8">
+      <UserManagement currentUserId={session.user.id} />
+    </div>
+  );
 }

@@ -1,0 +1,158 @@
+"use client";
+
+/**
+ * Chart toolbar: symbol, timeframes, chart style, price scale options and connection state.
+ * On narrow screens it scrolls horizontally instead of wrapping.
+ */
+import { ChevronDown, Search } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { TIMEFRAMES } from "@/features/chart/timeframes";
+import { CHART_TYPES, type ChartType, type ConnectionState, type ScaleMode } from "@/features/chart/types";
+import { cn } from "@/lib/utils";
+
+type ChartToolbarProps = {
+  symbol: string;
+  interval: string;
+  chartType: ChartType;
+  scaleMode: ScaleMode;
+  autoScale: boolean;
+  connection: ConnectionState;
+  onOpenSearch: () => void;
+  onIntervalChange: (interval: string) => void;
+  onChartTypeChange: (chartType: ChartType) => void;
+  onScaleModeChange: (mode: ScaleMode) => void;
+  onAutoScaleChange: (autoScale: boolean) => void;
+};
+
+export function ChartToolbar(props: ChartToolbarProps) {
+  const t = useTranslations("chart");
+  const secondary = TIMEFRAMES.filter((timeframe) => !timeframe.primary);
+  const secondaryActive = secondary.find((timeframe) => timeframe.value === props.interval);
+
+  return (
+    <div role="toolbar" aria-label={t("toolbar")} className="flex items-center gap-1 overflow-x-auto border-b px-2 py-1.5 [scrollbar-width:none]">
+      <Button variant="ghost" onClick={props.onOpenSearch} className="shrink-0 gap-2 font-mono font-semibold" aria-label={t("changeSymbol", { symbol: props.symbol })}>
+        <Search aria-hidden="true" className="size-4 text-muted-foreground" />
+        {props.symbol}
+      </Button>
+      <Separator />
+      <div role="group" aria-label={t("timeframes")} className="flex shrink-0 items-center">
+        {TIMEFRAMES.filter((timeframe) => timeframe.primary).map((timeframe) => (
+          <ToolbarToggle
+            key={timeframe.value}
+            pressed={props.interval === timeframe.value}
+            onClick={() => props.onIntervalChange(timeframe.value)}
+            label={t("timeframe", { label: timeframe.label })}
+          >
+            {timeframe.label}
+          </ToolbarToggle>
+        ))}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" className={cn("font-mono", secondaryActive && "text-primary")} aria-label={t("moreTimeframes")}>
+              {secondaryActive?.label ?? ""}
+              <ChevronDown aria-hidden="true" className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuRadioGroup value={props.interval} onValueChange={props.onIntervalChange}>
+              {secondary.map((timeframe) => (
+                <DropdownMenuRadioItem key={timeframe.value} value={timeframe.value} className="font-mono">
+                  {timeframe.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <Separator />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="sm" className="shrink-0">
+            {t(`chartTypes.${props.chartType}`)}
+            <ChevronDown aria-hidden="true" className="size-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuLabel className="eyebrow">{t("chartType")}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={props.chartType} onValueChange={(value) => props.onChartTypeChange(value as ChartType)}>
+            {CHART_TYPES.map((chartType) => (
+              <DropdownMenuRadioItem key={chartType} value={chartType}>
+                {t(`chartTypes.${chartType}`)}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Separator />
+      <div role="group" aria-label={t("priceScale")} className="flex shrink-0 items-center">
+        <ToolbarToggle pressed={props.autoScale} onClick={() => props.onAutoScaleChange(!props.autoScale)} label={t("autoScale")}>
+          A
+        </ToolbarToggle>
+        <ToolbarToggle
+          pressed={props.scaleMode === "log"}
+          onClick={() => props.onScaleModeChange(props.scaleMode === "log" ? "normal" : "log")}
+          label={t("logScale")}
+        >
+          L
+        </ToolbarToggle>
+        <ToolbarToggle
+          pressed={props.scaleMode === "percent"}
+          onClick={() => props.onScaleModeChange(props.scaleMode === "percent" ? "normal" : "percent")}
+          label={t("percentScale")}
+        >
+          %
+        </ToolbarToggle>
+      </div>
+      <div className="ml-auto shrink-0 pl-2">
+        <ConnectionBadge state={props.connection} />
+      </div>
+    </div>
+  );
+}
+
+function ToolbarToggle({ pressed, onClick, label, children }: { pressed: boolean; onClick: () => void; label: string; children: string }) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-pressed={pressed}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={cn("min-w-9 px-2 font-mono", pressed ? "text-primary" : "text-muted-foreground")}
+    >
+      {children}
+    </Button>
+  );
+}
+
+function Separator() {
+  return <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-border" />;
+}
+
+const CONNECTION_STYLE: Record<ConnectionState, string> = {
+  live: "bg-market-up",
+  connecting: "bg-muted-foreground",
+  reconnecting: "bg-primary animate-pulse",
+  offline: "bg-market-down",
+};
+
+export function ConnectionBadge({ state }: { state: ConnectionState }) {
+  const t = useTranslations("chart");
+  return (
+    <span role="status" className="flex items-center gap-2 font-mono text-xs text-muted-foreground uppercase tracking-widest">
+      <span aria-hidden="true" className={cn("size-2", CONNECTION_STYLE[state])} />
+      {t(`connection.${state}`)}
+    </span>
+  );
+}

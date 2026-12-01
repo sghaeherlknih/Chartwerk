@@ -1,0 +1,74 @@
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import de from "../../../locales/de.json";
+import { ChartToolbar } from "@/components/chart/chart-toolbar";
+import { renderWithIntl } from "../../support/render";
+
+function renderToolbar(overrides: Partial<Parameters<typeof ChartToolbar>[0]> = {}) {
+  const props = {
+    symbol: "BTCUSDT",
+    interval: "15m",
+    chartType: "candles" as const,
+    scaleMode: "normal" as const,
+    autoScale: true,
+    connection: "live" as const,
+    onOpenSearch: vi.fn(),
+    onIntervalChange: vi.fn(),
+    onChartTypeChange: vi.fn(),
+    onScaleModeChange: vi.fn(),
+    onAutoScaleChange: vi.fn(),
+    ...overrides,
+  };
+  renderWithIntl(<ChartToolbar {...props} />);
+  return props;
+}
+
+describe("ChartToolbar", () => {
+  it("marks the active timeframe and switches on click", async () => {
+    const props = renderToolbar();
+
+    expect(screen.getByRole("button", { name: "Zeitrahmen 15m" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Zeitrahmen 1s" }));
+
+    expect(props.onIntervalChange).toHaveBeenCalledWith("1s");
+  });
+
+  it("opens the symbol search", async () => {
+    const props = renderToolbar();
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Symbol wechseln, aktuell BTCUSDT" }));
+
+    expect(props.onOpenSearch).toHaveBeenCalled();
+  });
+
+  it("toggles log and percentage scales", async () => {
+    const props = renderToolbar({ scaleMode: "log" });
+    const user = userEvent.setup();
+
+    expect(screen.getByRole("button", { name: de.chart.logScale })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: de.chart.logScale }));
+    await user.click(screen.getByRole("button", { name: de.chart.percentScale }));
+    await user.click(screen.getByRole("button", { name: de.chart.autoScale }));
+
+    expect(props.onScaleModeChange).toHaveBeenNthCalledWith(1, "normal");
+    expect(props.onScaleModeChange).toHaveBeenNthCalledWith(2, "percent");
+    expect(props.onAutoScaleChange).toHaveBeenCalledWith(false);
+  });
+
+  it("changes the chart style through the menu", async () => {
+    const props = renderToolbar();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: de.chart.chartTypes.candles }));
+    await user.click(await screen.findByRole("menuitemradio", { name: de.chart.chartTypes.heikinAshi }));
+
+    expect(props.onChartTypeChange).toHaveBeenCalledWith("heikinAshi");
+  });
+
+  it("shows the connection state in words, not only colour", () => {
+    renderToolbar({ connection: "reconnecting" });
+
+    expect(screen.getByRole("status")).toHaveTextContent(de.chart.connection.reconnecting);
+  });
+});

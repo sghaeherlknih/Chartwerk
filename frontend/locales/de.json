@@ -57,13 +57,6 @@
     "roleAdmin": "Admin",
     "roleUser": "Nutzer"
   },
-  "workspace": {
-    "eyebrow": "Arbeitsbereich",
-    "title": "Willkommen, {username}",
-    "body": "Anmeldung und Nutzerverwaltung sind fertig. Der Live-Chart folgt im nächsten Schritt.",
-    "statusLabel": "Status",
-    "statusValue": "Angemeldet"
-  },
   "users": {
     "eyebrow": "Verwaltung",
     "title": "Nutzer",
@@ -158,6 +151,55 @@
     "unexpected": "Etwas ist schiefgelaufen. Versuche es erneut.",
     "pageTitle": "Server nicht erreichbar",
     "pageBody": "Die Seite konnte nicht geladen werden, weil der Server nicht antwortet.",
-    "pageRetry": "Erneut versuchen"
+    "pageRetry": "Erneut versuchen",
+    "market": {
+      "unknown_symbol": "Dieses Symbol wird nicht gehandelt.",
+      "unavailable": "Die Kursdaten sind gerade nicht erreichbar. Versuche es gleich erneut.",
+      "too_many_streams": "Zu viele Live-Charts gleichzeitig geöffnet. Schließe einige Tabs."
+    }
+  },
+  "chart": {
+    "toolbar": "Chart-Werkzeuge",
+    "changeSymbol": "Symbol wechseln, aktuell {symbol}",
+    "timeframes": "Zeitrahmen",
+    "timeframe": "Zeitrahmen {label}",
+    "moreTimeframes": "Weitere Zeitrahmen",
+    "chartType": "Darstellung",
+    "chartTypes": {
+      "candles": "Kerzen",
+      "hollow": "Hohlkerzen",
+      "bars": "Balken",
+      "heikinAshi": "Heikin Ashi",
+      "line": "Linie",
+      "step": "Stufenlinie",
+      "area": "Fläche",
+      "baseline": "Baseline"
+    },
+    "priceScale": "Preisskala",
+    "autoScale": "Automatisch skalieren",
+    "logScale": "Logarithmische Skala",
+    "percentScale": "Prozentskala",
+    "connection": {
+      "live": "Live",
+      "connecting": "Verbinde",
+      "reconnecting": "Verbindung unterbrochen",
+      "offline": "Offline"
+    },
+    "chartRegion": "Chart {symbol}",
+    "searchTitle": "Symbol suchen",
+    "searchDescription": "Coin oder Handelspaar eingeben, zum Beispiel BTC oder ETHUSDT.",
+    "searchLabel": "Symbol",
+    "searchPlaceholder": "BTC, ETH, SOL …",
+    "searchResults": "Suchergebnisse",
+    "searchEmpty": "Keine passenden Symbole.",
+    "change24h": "24 h",
+    "open": "E",
+    "high": "H",
+    "low": "T",
+    "close": "S",
+    "volume": "Vol",
+    "loading": "Kurse werden geladen …",
+    "retry": "Erneut laden",
+    "pickOther": "Anderes Symbol"
   }
 }

@@ -1,0 +1,235 @@
+"use client";
+
+/**
+ * Canvas price chart built on lightweight-charts: one main series in the chosen style, a volume
+ * histogram in the lower fifth, crosshair, live updates and history paging at the left edge.
+ * Colours come from the page's CSS variables so the chart matches the design tokens.
+ */
+import {
+  AreaSeries,
+  BarSeries,
+  BaselineSeries,
+  CandlestickSeries,
+  createChart,
+  CrosshairMode,
+  HistogramSeries,
+  LineSeries,
+  LineType,
+  PriceScaleMode,
+  type IChartApi,
+  type ISeriesApi,
+  type MouseEventParams,
+  type SeriesType,
+  type Time,
+  type UTCTimestamp,
+} from "lightweight-charts";
+import { useLocale } from "next-intl";
+import { useEffect, useRef } from "react";
+import { heikinAshi } from "@/features/chart/candles";
+import { formatCrosshairTime, formatTickMark, priceFormatter } from "@/features/chart/format";
+import type { Candle, ChartType, ScaleMode } from "@/features/chart/types";
+
+/** Logical index below which older history is requested while scrolling left. */
+const HISTORY_EDGE = 20;
+const VOLUME_SCALE_ID = "volume";
+const VOLUME_ALPHA = "55";
+
+type PriceChartProps = {
+  candles: Candle[];
+  chartType: ChartType;
+  scaleMode: ScaleMode;
+  autoScale: boolean;
+  pricePrecision: number;
+  showSeconds: boolean;
+  onHover: (time: number | null) => void;
+  onReachHistoryEdge: () => void;
+};
+
+type ThemeColors = { text: string; grid: string; border: string; up: string; down: string; accent: string; background: string };
+
+function readThemeColors(element: HTMLElement): ThemeColors {
+  const styles = getComputedStyle(element);
+  const token = (name: string) => styles.getPropertyValue(name).trim();
+  return {
+    text: token("--muted-foreground"),
+    grid: token("--border"),
+    border: token("--border"),
+    up: token("--market-up"),
+    down: token("--market-down"),
+    accent: token("--primary"),
+    background: token("--background"),
+  };
+}
+
+const SCALE_MODE: Record<ScaleMode, PriceScaleMode> = {
+  normal: PriceScaleMode.Normal,
+  log: PriceScaleMode.Logarithmic,
+  percent: PriceScaleMode.Percentage,
+};
+
+export function PriceChart(props: PriceChartProps) {
+  const { candles, chartType, scaleMode, autoScale, pricePrecision, showSeconds, onHover, onReachHistoryEdge } = props;
+  const locale = useLocale();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const colorsRef = useRef<ThemeColors | null>(null);
+  const mainRef = useRef<ISeriesApi<SeriesType> | null>(null);
+  const volumeRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+  const renderedRef = useRef<{ chartType: ChartType; first: number; length: number } | null>(null);
+  const callbacksRef = useRef({ onHover, onReachHistoryEdge });
+
+  useEffect(() => {
+    callbacksRef.current = { onHover, onReachHistoryEdge };
+  }, [onHover, onReachHistoryEdge]);
+
+  // Create the chart once per mount.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+    const colors = readThemeColors(container);
+    colorsRef.current = colors;
+    const chart = createChart(container, {
+      autoSize: true,
+      layout: { background: { color: colors.background }, textColor: colors.text, fontFamily: "JetBrains Mono Variable, ui-monospace, monospace" },
+      grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
+      crosshair: { mode: CrosshairMode.Normal },
+      rightPriceScale: { borderColor: colors.border },
+      timeScale: { borderColor: colors.border, rightOffset: 8 },
+    });
+    const volume = chart.addSeries(HistogramSeries, { priceScaleId: VOLUME_SCALE_ID, priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
+    chart.priceScale(VOLUME_SCALE_ID).applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+
+    const handleCrosshair = (param: MouseEventParams<Time>) => {
+      callbacksRef.current.onHover(typeof param.time === "number" ? param.time : null);
+    };
+    const handleRange = (range: { from: number; to: number } | null) => {
+      if (range && range.from < HISTORY_EDGE) {
+        callbacksRef.current.onReachHistoryEdge();
+      }
+    };
+    chart.subscribeCrosshairMove(handleCrosshair);
+    chart.timeScale().subscribeVisibleLogicalRangeChange(handleRange);
+    chartRef.current = chart;
+    volumeRef.current = volume;
+
+    return () => {
+      chart.unsubscribeCrosshairMove(handleCrosshair);
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleRange);
+      chart.remove();
+      chartRef.current = null;
+      mainRef.current = null;
+      volumeRef.current = null;
+      renderedRef.current = null;
+    };
+  }, []);
+
+  // Locale-dependent formatting and time axis details.
+  useEffect(() => {
+    chartRef.current?.applyOptions({
+      localization: {
+        locale,
+        priceFormatter: priceFormatter(locale, pricePrecision),
+        timeFormatter: (time: Time) => formatCrosshairTime(Number(time), showSeconds, locale),
+      },
+      timeScale: {
+        timeVisible: true,
+        secondsVisible: showSeconds,
+        tickMarkFormatter: (time: Time, tickMarkType: number) => formatTickMark(Number(time), tickMarkType, locale),
+      },
+    });
+  }, [locale, pricePrecision, showSeconds]);
+
+  // Price scale mode and auto scaling.
+  useEffect(() => {
+    chartRef.current?.priceScale("right").applyOptions({ mode: SCALE_MODE[scaleMode], autoScale });
+  }, [scaleMode, autoScale]);
+
+  // Data: full redraw when the series changes shape, cheap update for live ticks.
+  useEffect(() => {
+    const chart = chartRef.current;
+    const colors = colorsRef.current;
+    const volume = volumeRef.current;
+    if (!chart || !colors || !volume) {
+      return;
+    }
+    const rendered = renderedRef.current;
+    if (!mainRef.current || rendered?.chartType !== chartType) {
+      if (mainRef.current) {
+        chart.removeSeries(mainRef.current);
+      }
+      mainRef.current = addMainSeries(chart, chartType, colors, pricePrecision);
+      renderedRef.current = null;
+    }
+    const main = mainRef.current;
+    const data = chartType === "heikinAshi" ? heikinAshi(candles) : candles;
+    const first = candles[0]?.time ?? 0;
+    const previous = renderedRef.current;
+    const isLiveTick = previous !== null && previous.first === first && candles.length - previous.length <= 1 && candles.length > 0;
+
+    if (isLiveTick && chartType !== "heikinAshi") {
+      const last = candles[candles.length - 1];
+      main.update(toPoint(last, chartType));
+      volume.update(toVolumePoint(last, colors));
+    } else {
+      const visible = chart.timeScale().getVisibleLogicalRange();
+      if (chartType === "baseline" && candles.length > 0) {
+        // The baseline splits gains and losses relative to the first loaded close.
+        main.applyOptions({ baseValue: { type: "price", price: candles[0].close } });
+      }
+      main.setData(data.map((candle) => toPoint(candle, chartType)));
+      volume.setData(candles.map((candle) => toVolumePoint(candle, colors)));
+      // Prepended history shifts every logical index; keep the viewer looking at the same bars.
+      const prepended = previous && first < previous.first ? candles.length - previous.length : 0;
+      if (visible && prepended > 0) {
+        chart.timeScale().setVisibleLogicalRange({ from: visible.from + prepended, to: visible.to + prepended });
+      }
+    }
+    renderedRef.current = { chartType, first, length: candles.length };
+  }, [candles, chartType, pricePrecision]);
+
+  return <div ref={containerRef} className="h-full w-full" />;
+}
+
+function addMainSeries(chart: IChartApi, chartType: ChartType, colors: ThemeColors, precision: number): ISeriesApi<SeriesType> {
+  const priceFormat = { type: "price" as const, precision, minMove: 1 / 10 ** precision };
+  const candleColors = { upColor: colors.up, downColor: colors.down, borderUpColor: colors.up, borderDownColor: colors.down, wickUpColor: colors.up, wickDownColor: colors.down };
+  switch (chartType) {
+    case "hollow":
+      return chart.addSeries(CandlestickSeries, { ...candleColors, upColor: "rgba(0,0,0,0)", priceFormat });
+    case "bars":
+      return chart.addSeries(BarSeries, { upColor: colors.up, downColor: colors.down, priceFormat });
+    case "line":
+      return chart.addSeries(LineSeries, { color: colors.accent, lineWidth: 2, priceFormat });
+    case "step":
+      return chart.addSeries(LineSeries, { color: colors.accent, lineWidth: 2, lineType: LineType.WithSteps, priceFormat });
+    case "area":
+      return chart.addSeries(AreaSeries, { lineColor: colors.accent, topColor: `${colors.accent}55`, bottomColor: `${colors.accent}05`, lineWidth: 2, priceFormat });
+    case "baseline":
+      return chart.addSeries(BaselineSeries, {
+        topLineColor: colors.up,
+        topFillColor1: `${colors.up}44`,
+        topFillColor2: `${colors.up}08`,
+        bottomLineColor: colors.down,
+        bottomFillColor1: `${colors.down}08`,
+        bottomFillColor2: `${colors.down}44`,
+        priceFormat,
+      });
+    default:
+      return chart.addSeries(CandlestickSeries, { ...candleColors, priceFormat });
+  }
+}
+
+function toPoint(candle: Candle, chartType: ChartType) {
+  const time = candle.time as UTCTimestamp;
+  if (chartType === "line" || chartType === "step" || chartType === "area" || chartType === "baseline") {
+    return { time, value: candle.close };
+  }
+  return { time, open: candle.open, high: candle.high, low: candle.low, close: candle.close };
+}
+
+function toVolumePoint(candle: Candle, colors: ThemeColors) {
+  const color = candle.close >= candle.open ? colors.up : colors.down;
+  return { time: candle.time as UTCTimestamp, value: candle.volume, color: `${color}${VOLUME_ALPHA}` };
+}

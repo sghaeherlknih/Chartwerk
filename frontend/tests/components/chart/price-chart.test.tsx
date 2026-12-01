@@ -1,0 +1,183 @@
+import { render } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PriceChart } from "@/components/chart/price-chart";
+import type { Candle, ChartType, ScaleMode } from "@/features/chart/types";
+
+// lightweight-charts draws on canvas, which jsdom lacks; the fake records what the component asks of it.
+const fake = vi.hoisted(() => {
+  type FakeSeries = { kind: string; options: Record<string, unknown>; setData: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn>; applyOptions: ReturnType<typeof vi.fn> };
+  const state = {
+    series: [] as FakeSeries[],
+    removed: [] as FakeSeries[],
+    visibleRange: { from: 5, to: 50 } as { from: number; to: number } | null,
+    setVisibleLogicalRange: vi.fn(),
+    priceScaleOptions: vi.fn(),
+    applyOptions: vi.fn(),
+    remove: vi.fn(),
+    rangeHandler: null as ((range: { from: number; to: number } | null) => void) | null,
+    crosshairHandler: null as ((param: { time?: number }) => void) | null,
+  };
+  const chart = {
+    addSeries: (definition: { kind: string }, options: Record<string, unknown> = {}) => {
+      const series = { kind: definition.kind, options, setData: vi.fn(), update: vi.fn(), applyOptions: vi.fn() };
+      state.series.push(series);
+      return series;
+    },
+    removeSeries: (series: FakeSeries) => state.removed.push(series),
+    priceScale: () => ({ applyOptions: state.priceScaleOptions }),
+    applyOptions: state.applyOptions,
+    subscribeCrosshairMove: (handler: typeof state.crosshairHandler) => (state.crosshairHandler = handler),
+    unsubscribeCrosshairMove: vi.fn(),
+    timeScale: () => ({
+      subscribeVisibleLogicalRangeChange: (handler: typeof state.rangeHandler) => (state.rangeHandler = handler),
+      unsubscribeVisibleLogicalRangeChange: vi.fn(),
+      getVisibleLogicalRange: () => state.visibleRange,
+      setVisibleLogicalRange: state.setVisibleLogicalRange,
+    }),
+    remove: state.remove,
+  };
+  return { state, chart };
+});
+
+vi.mock("lightweight-charts", () => ({
+  createChart: () => fake.chart,
+  CandlestickSeries: { kind: "Candlestick" },
+  BarSeries: { kind: "Bar" },
+  LineSeries: { kind: "Line" },
+  AreaSeries: { kind: "Area" },
+  BaselineSeries: { kind: "Baseline" },
+  HistogramSeries: { kind: "Histogram" },
+  CrosshairMode: { Normal: 0 },
+  LineType: { WithSteps: 1 },
+  PriceScaleMode: { Normal: 0, Logarithmic: 1, Percentage: 2 },
+}));
+
+function bar(time: number, close = 100): Candle {
+  return { time, open: 100, high: 110, low: 90, close, volume: 3 };
+}
+
+type Props = { candles: Candle[]; chartType?: ChartType; scaleMode?: ScaleMode; onHover?: (t: number | null) => void; onEdge?: () => void };
+
+function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = () => {}, onEdge = () => {} }: Props) {
+  return (
+    <NextIntlClientProvider locale="de" messages={{}}>
+      <PriceChart
+        candles={candles}
+        chartType={chartType}
+        scaleMode={scaleMode}
+        autoScale
+        pricePrecision={2}
+        showSeconds={false}
+        onHover={onHover}
+        onReachHistoryEdge={onEdge}
+      />
+    </NextIntlClientProvider>
+  );
+}
+
+const mainSeries = () => fake.state.series.filter((series) => series.kind !== "Histogram").at(-1)!;
+const volumeSeries = () => fake.state.series.find((series) => series.kind === "Histogram")!;
+
+// jsdom does not resolve the page's CSS variables, so the design tokens are supplied here.
+const TOKENS: Record<string, string> = {
+  "--market-up": "#26a69a",
+  "--market-down": "#ef5350",
+  "--primary": "#f9ad2b",
+  "--border": "#1c2430",
+  "--muted-foreground": "#8a94a4",
+  "--background": "#07090d",
+};
+
+describe("PriceChart", () => {
+  beforeEach(() => {
+    fake.state.series = [];
+    fake.state.removed = [];
+    fake.state.visibleRange = { from: 5, to: 50 };
+    vi.clearAllMocks();
+    vi.spyOn(window, "getComputedStyle").mockReturnValue({
+      getPropertyValue: (name: string) => TOKENS[name] ?? "",
+    } as CSSStyleDeclaration);
+  });
+
+  it("draws candles and volume with the full series first", () => {
+    render(ui({ candles: [bar(60), bar(120, 95)] }));
+
+    expect(mainSeries().kind).toBe("Candlestick");
+    expect(mainSeries().setData).toHaveBeenCalledWith([
+      { time: 60, open: 100, high: 110, low: 90, close: 100 },
+      { time: 120, open: 100, high: 110, low: 90, close: 95 },
+    ]);
+    const volumes = volumeSeries().setData.mock.calls[0][0] as { value: number; color: string }[];
+    expect(volumes.map((point) => point.value)).toEqual([3, 3]);
+    expect(volumes[0].color).toBe("#26a69a55");
+    expect(volumes[1].color).toBe("#ef535055");
+  });
+
+  it("updates only the last bar for live ticks", () => {
+    const { rerender } = render(ui({ candles: [bar(60), bar(120)] }));
+
+    rerender(ui({ candles: [bar(60), bar(120, 105)] }));
+    rerender(ui({ candles: [bar(60), bar(120, 105), bar(180, 106)] }));
+
+    expect(mainSeries().setData).toHaveBeenCalledTimes(1);
+    expect(mainSeries().update).toHaveBeenNthCalledWith(1, { time: 120, open: 100, high: 110, low: 90, close: 105 });
+    expect(mainSeries().update).toHaveBeenNthCalledWith(2, { time: 180, open: 100, high: 110, low: 90, close: 106 });
+  });
+
+  it("keeps the view on the same bars when older history is prepended", () => {
+    const { rerender } = render(ui({ candles: [bar(120), bar(180)] }));
+
+    rerender(ui({ candles: [bar(0), bar(60), bar(120), bar(180)] }));
+
+    expect(mainSeries().setData).toHaveBeenCalledTimes(2);
+    expect(fake.state.setVisibleLogicalRange).toHaveBeenCalledWith({ from: 7, to: 52 });
+  });
+
+  it("swaps the series when the chart style changes", () => {
+    const { rerender } = render(ui({ candles: [bar(60)] }));
+    const candles = mainSeries();
+
+    rerender(ui({ candles: [bar(60)], chartType: "line" }));
+
+    expect(fake.state.removed).toContain(candles);
+    expect(mainSeries().kind).toBe("Line");
+    expect(mainSeries().setData).toHaveBeenCalledWith([{ time: 60, value: 100 }]);
+  });
+
+  it("draws Heikin Ashi bars instead of raw candles", () => {
+    render(ui({ candles: [bar(60, 110)], chartType: "heikinAshi" }));
+
+    const [point] = mainSeries().setData.mock.calls[0][0] as { close: number }[];
+    expect(point.close).toBe((100 + 110 + 90 + 110) / 4);
+  });
+
+  it("applies the price scale mode", () => {
+    render(ui({ candles: [bar(60)], scaleMode: "log" }));
+
+    expect(fake.state.priceScaleOptions).toHaveBeenCalledWith({ mode: 1, autoScale: true });
+  });
+
+  it("reports hover times and the history edge", () => {
+    const onHover = vi.fn();
+    const onEdge = vi.fn();
+    render(ui({ candles: [bar(60)], onHover, onEdge }));
+
+    fake.state.crosshairHandler?.({ time: 60 });
+    fake.state.crosshairHandler?.({});
+    fake.state.rangeHandler?.({ from: 100, to: 200 });
+    fake.state.rangeHandler?.({ from: 3, to: 80 });
+
+    expect(onHover).toHaveBeenNthCalledWith(1, 60);
+    expect(onHover).toHaveBeenNthCalledWith(2, null);
+    expect(onEdge).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes the chart on unmount", () => {
+    const { unmount } = render(ui({ candles: [bar(60)] }));
+
+    unmount();
+
+    expect(fake.state.remove).toHaveBeenCalled();
+  });
+});

@@ -1,0 +1,48 @@
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { DEFAULT_PREFERENCES, parsePreferences, useChartPreferences } from "@/features/chart/preferences";
+
+describe("parsePreferences", () => {
+  it("uses defaults for missing or unreadable settings", () => {
+    expect(parsePreferences(null)).toEqual(DEFAULT_PREFERENCES);
+    expect(parsePreferences("{broken")).toEqual(DEFAULT_PREFERENCES);
+  });
+
+  it("keeps valid values and replaces invalid ones individually", () => {
+    const parsed = parsePreferences(
+      JSON.stringify({ symbol: "ETHUSDT", interval: "4h", chartType: "evil", scaleMode: "log", autoScale: "yes" }),
+    );
+
+    expect(parsed).toEqual({ ...DEFAULT_PREFERENCES, symbol: "ETHUSDT", interval: "4h", scaleMode: "log" });
+  });
+
+  it("rejects symbols that are not plain exchange symbols", () => {
+    expect(parsePreferences(JSON.stringify({ symbol: "<img src=x>" })).symbol).toBe(DEFAULT_PREFERENCES.symbol);
+    expect(parsePreferences(JSON.stringify({ symbol: "btcusdt" })).symbol).toBe(DEFAULT_PREFERENCES.symbol);
+  });
+});
+
+describe("useChartPreferences", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("stores changes and keeps unchanged settings", () => {
+    const { result } = renderHook(() => useChartPreferences());
+
+    act(() => result.current[1]({ symbol: "SOLUSDT" }));
+    act(() => result.current[1]({ interval: "1s" }));
+
+    expect(result.current[0]).toEqual({ ...DEFAULT_PREFERENCES, symbol: "SOLUSDT", interval: "1s" });
+    expect(JSON.parse(window.localStorage.getItem("chart-workspace:v1") ?? "{}")).toMatchObject({ symbol: "SOLUSDT", interval: "1s" });
+  });
+
+  it("returns the same object while nothing changes", () => {
+    const { result, rerender } = renderHook(() => useChartPreferences());
+    const first = result.current[0];
+
+    rerender();
+
+    expect(result.current[0]).toBe(first);
+  });
+});

@@ -1,0 +1,66 @@
+"use client";
+
+/**
+ * Overlay in the chart's top-left corner: symbol, last price with 24h change, and the OHLCV
+ * values of the bar under the crosshair (or the latest bar).
+ */
+import { useLocale, useTranslations } from "next-intl";
+import { percentChange } from "@/features/chart/candles";
+import { formatPercent, formatVolume, priceFormatter } from "@/features/chart/format";
+import type { Candle, SymbolInfo, Ticker } from "@/features/chart/types";
+import { cn } from "@/lib/utils";
+
+type ChartLegendProps = {
+  symbolInfo: SymbolInfo | null;
+  intervalLabel: string;
+  candle: Candle | null;
+  ticker: Ticker | null;
+};
+
+export function ChartLegend({ symbolInfo, intervalLabel, candle, ticker }: ChartLegendProps) {
+  const t = useTranslations("chart");
+  const locale = useLocale();
+  if (!symbolInfo) {
+    return null;
+  }
+  const formatPrice = priceFormatter(locale, symbolInfo.pricePrecision);
+  const barChange = candle ? percentChange(candle.open, candle.close) : 0;
+  const rising = (value: number) => (value >= 0 ? "text-market-up" : "text-market-down");
+
+  return (
+    <div className="pointer-events-none absolute top-2 left-3 z-10 grid gap-1 font-mono text-xs">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <span className="text-sm font-semibold text-foreground">
+          {symbolInfo.base}/{symbolInfo.quote}
+        </span>
+        <span className="text-muted-foreground">{intervalLabel}</span>
+        {ticker ? (
+          <>
+            <span className="text-sm text-foreground tabular-nums">{formatPrice(ticker.lastPrice)}</span>
+            <span className={cn("tabular-nums", rising(ticker.changePercent))}>
+              {formatPercent(ticker.changePercent, locale)} {t("change24h")}
+            </span>
+          </>
+        ) : null}
+      </div>
+      {candle ? (
+        <dl className="flex flex-wrap gap-x-3 tabular-nums">
+          <LegendValue label={t("open")} value={formatPrice(candle.open)} />
+          <LegendValue label={t("high")} value={formatPrice(candle.high)} />
+          <LegendValue label={t("low")} value={formatPrice(candle.low)} />
+          <LegendValue label={t("close")} value={formatPrice(candle.close)} className={rising(barChange)} />
+          <LegendValue label={t("volume")} value={formatVolume(candle.volume, locale)} />
+        </dl>
+      ) : null}
+    </div>
+  );
+}
+
+function LegendValue({ label, value, className }: { label: string; value: string; className?: string }) {
+  return (
+    <div className="flex gap-1">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className={cn("text-foreground", className)}>{value}</dd>
+    </div>
+  );
+}
