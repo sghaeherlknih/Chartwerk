@@ -160,6 +160,11 @@
     "drawings": {
       "not_found": "Diese Zeichnung gibt es nicht mehr.",
       "limit_reached": "Zu viele Zeichnungen. Lösche alte, bevor du neue anlegst."
+    },
+    "alerts": {
+      "not_found": "Diesen Alarm gibt es nicht mehr.",
+      "limit_reached": "Du hast die Höchstzahl von 100 Alarmen erreicht. Lösche alte Alarme.",
+      "too_many_streams": "Chartwerk ist in zu vielen Tabs geöffnet. Schließe einige."
     }
   },
   "chart": {
@@ -229,7 +234,10 @@
     "retry": "Erneut laden",
     "pickOther": "Anderes Symbol",
     "indicators": "Indikatoren",
-    "attribution": "Charts: TradingView Lightweight Charts™"
+    "attribution": "Charts: TradingView Lightweight Charts™",
+    "alerts": "Alarme, {count} neu",
+    "alertsShort": "Alarme",
+    "alertLine": "Alarm"
   },
   "indicators": {
     "pickerTitle": "Indikatoren",
@@ -504,6 +512,61 @@
       "hours": "Std",
       "minutes": "Min",
       "seconds": "s"
-    }
+    },
+    "createAlert": "Alarm auf diesem Preis"
+  },
+  "alerts": {
+    "panel": "Alarme",
+    "new": "Neuer Alarm",
+    "closePanel": "Alarme schließen",
+    "tabAlerts": "Alarme ({count})",
+    "tabLog": "Protokoll",
+    "listLabel": "Deine Alarme",
+    "empty": "Noch keine Alarme. Lege einen an, dann meldet Chartwerk sich, sobald der Kurs ihn erreicht.",
+    "logEmpty": "Noch kein Alarm ausgelöst.",
+    "clearLog": "Protokoll leeren",
+    "unseen": "Neu",
+    "changeFailed": "Die Änderung hat nicht geklappt. Versuche es erneut.",
+    "pause": "{alert} pausieren",
+    "resume": "{alert} fortsetzen",
+    "edit": "{alert} bearbeiten",
+    "delete": "{alert} löschen",
+    "createTitle": "Neuer Alarm",
+    "editTitle": "Alarm bearbeiten",
+    "dialogDescription": "Der Server prüft den Alarm laufend, auch wenn Chartwerk geschlossen ist.",
+    "symbol": "Symbol",
+    "condition": "Bedingung",
+    "price": "Preis",
+    "frequency": "Auslösen",
+    "message": "Notiz (optional)",
+    "invalidSymbol": "Dieses Symbol gibt es nicht.",
+    "invalidPrice": "Gib einen Preis größer 0 ein.",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "create": "Alarm anlegen",
+    "conditions": {
+      "crossing": "kreuzt",
+      "crossingUp": "kreuzt nach oben",
+      "crossingDown": "kreuzt nach unten",
+      "above": "über",
+      "below": "unter"
+    },
+    "frequencies": {
+      "once": "Einmalig",
+      "everyTime": "Jedes Mal (höchstens einmal pro Minute)"
+    },
+    "statuses": {
+      "active": "Aktiv",
+      "paused": "Pausiert",
+      "triggered": "Ausgelöst"
+    },
+    "toastRegion": "Alarmmeldungen",
+    "toastTitle": "{symbol} {condition} {level}",
+    "toastPrice": "Kurs {price}",
+    "dismiss": "Meldung schließen",
+    "sound": "Ton abspielen",
+    "desktop": "Systembenachrichtigung, wenn Chartwerk im Hintergrund ist",
+    "desktopDenied": "Der Browser blockiert Benachrichtigungen für diese Seite. Du kannst sie in den Website-Einstellungen erlauben.",
+    "backgroundHint": "Bei geschlossenem Chartwerk landen ausgelöste Alarme im Protokoll."
   }
 }

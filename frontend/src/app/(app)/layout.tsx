@@ -7,8 +7,10 @@
  */
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { AlertToasts } from "@/components/alerts/alert-toasts";
 import { AppHeader } from "@/components/app/app-header";
 import { SessionProvider } from "@/components/session-provider";
+import { AlertsProvider } from "@/features/alerts/alerts-provider";
 import { getSession } from "@/lib/api.server";
 import { ROUTES } from "@/lib/constants";
 
@@ -22,10 +24,13 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   }
   return (
     <SessionProvider session={session}>
-      <div className="flex h-full flex-col">
-        <AppHeader />
-        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
-      </div>
+      <AlertsProvider>
+        <div className="flex h-full flex-col">
+          <AppHeader />
+          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
+        </div>
+        <AlertToasts />
+      </AlertsProvider>
     </SessionProvider>
   );
 }

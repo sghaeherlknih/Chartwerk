@@ -39,6 +39,7 @@ type RouterConfig struct {
 	Users        *handlers.UsersHandler
 	Market       *handlers.MarketHandler
 	Drawings     *handlers.DrawingsHandler
+	Alerts       *handlers.AlertsHandler
 }
 
 // NewRouter returns the backend router with the shared middleware chain and all routes.
@@ -86,6 +87,16 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 		api.Delete("/drawings", cfg.Drawings.Clear)
 		api.Put("/drawings/{"+handlers.URLParamDrawingID+"}", cfg.Drawings.Put)
 		api.Delete("/drawings/{"+handlers.URLParamDrawingID+"}", cfg.Drawings.Delete)
+		api.Route("/alerts", func(alertRoutes chi.Router) {
+			alertRoutes.Get("/", cfg.Alerts.List)
+			alertRoutes.Post("/", cfg.Alerts.Create)
+			alertRoutes.Get("/events", cfg.Alerts.Events)
+			alertRoutes.Delete("/events", cfg.Alerts.ClearEvents)
+			alertRoutes.Post("/events/seen", cfg.Alerts.MarkSeen)
+			alertRoutes.Get("/stream", cfg.Alerts.Stream)
+			alertRoutes.Patch("/{"+handlers.URLParamAlertID+"}", cfg.Alerts.Update)
+			alertRoutes.Delete("/{"+handlers.URLParamAlertID+"}", cfg.Alerts.Delete)
+		})
 		api.Route("/admin", func(admin chi.Router) {
 			admin.Use(security.RequireAdmin(cfg.Logger))
 			admin.Get("/users", cfg.Users.List)

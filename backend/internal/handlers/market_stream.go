@@ -32,19 +32,25 @@ const (
 
 // streamLimiter bounds how many live streams are open per user and in total.
 type streamLimiter struct {
-	mu      sync.Mutex
-	perUser map[string]int
-	total   int
+	mu         sync.Mutex
+	perUser    map[string]int
+	total      int
+	maxPerUser int
+	maxTotal   int
 }
 
 func newStreamLimiter() *streamLimiter {
-	return &streamLimiter{perUser: make(map[string]int)}
+	return newStreamLimiterWith(maxStreamsPerUser, maxStreamsTotal)
+}
+
+func newStreamLimiterWith(maxPerUser, maxTotal int) *streamLimiter {
+	return &streamLimiter{perUser: make(map[string]int), maxPerUser: maxPerUser, maxTotal: maxTotal}
 }
 
 func (l *streamLimiter) acquire(userID string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.total >= maxStreamsTotal || l.perUser[userID] >= maxStreamsPerUser {
+	if l.total >= l.maxTotal || l.perUser[userID] >= l.maxPerUser {
 		return false
 	}
 	l.perUser[userID]++

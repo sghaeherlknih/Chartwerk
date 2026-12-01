@@ -17,6 +17,8 @@ const fake = vi.hoisted(() => {
     detachPrimitive: Mock;
     priceToCoordinate: Mock;
     coordinateToPrice: Mock;
+    createPriceLine: Mock;
+    removePriceLine: Mock;
   };
   const state = {
     series: [] as FakeSeries[],
@@ -41,6 +43,8 @@ const fake = vi.hoisted(() => {
         detachPrimitive: vi.fn(),
         priceToCoordinate: vi.fn(() => 0),
         coordinateToPrice: vi.fn(() => 0),
+        createPriceLine: vi.fn((options: Record<string, unknown>) => ({ options })),
+        removePriceLine: vi.fn(),
       };
       state.series.push(series);
       return series;
@@ -76,6 +80,7 @@ vi.mock("lightweight-charts", () => ({
   HistogramSeries: { kind: "Histogram" },
   CrosshairMode: { Normal: 0 },
   LineType: { WithSteps: 1 },
+  LineStyle: { Dashed: 2 },
   PriceScaleMode: { Normal: 0, Logarithmic: 1, Percentage: 2 },
 }));
 
@@ -83,7 +88,14 @@ function bar(time: number, close = 100): Candle {
   return { time, open: 100, high: 110, low: 90, close, volume: 3 };
 }
 
-type Props = { candles: Candle[]; chartType?: ChartType; scaleMode?: ScaleMode; onHover?: (t: number | null) => void; onEdge?: () => void };
+type Props = {
+  candles: Candle[];
+  chartType?: ChartType;
+  scaleMode?: ScaleMode;
+  onHover?: (t: number | null) => void;
+  onEdge?: () => void;
+  alertLevels?: { id: string; price: number }[];
+};
 
 const DRAWINGS: ChartDrawings = {
   symbol: "BTCUSDT",
@@ -99,12 +111,14 @@ const DRAWINGS: ChartDrawings = {
   onSelect: () => {},
 };
 
-function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = () => {}, onEdge = () => {} }: Props) {
+function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = () => {}, onEdge = () => {}, alertLevels }: Props) {
   return (
     <NextIntlClientProvider locale="de" messages={{}}>
       <PriceChart
         candles={candles}
         drawings={DRAWINGS}
+        alertLevels={alertLevels}
+        alertLabel="Alarm"
         chartType={chartType}
         scaleMode={scaleMode}
         autoScale
@@ -199,6 +213,21 @@ describe("PriceChart", () => {
     expect(candles.detachPrimitive.mock.calls.map(([primitive]) => primitive)).toEqual(expect.arrayContaining(primitives));
     expect(mainSeries().attachPrimitive.mock.calls.map(([primitive]) => primitive)).toEqual(primitives);
     expect(volumeSeries().attachPrimitive).not.toHaveBeenCalled();
+  });
+
+  it("draws active alerts as dashed price lines and keeps them on a new series", () => {
+    const levels = [{ id: "a", price: 105 }];
+    const { rerender } = render(ui({ candles: [bar(60)], alertLevels: levels }));
+    const candles = mainSeries();
+    expect(candles.createPriceLine).toHaveBeenCalledWith({ price: 105, color: "#f9ad2b", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Alarm" });
+
+    rerender(ui({ candles: [bar(60)], chartType: "line", alertLevels: levels }));
+    expect(mainSeries().createPriceLine).toHaveBeenCalledTimes(1);
+    expect(candles.removePriceLine).not.toHaveBeenCalled();
+
+    const line = mainSeries().createPriceLine.mock.results[0].value;
+    rerender(ui({ candles: [bar(60)], chartType: "line", alertLevels: [] }));
+    expect(mainSeries().removePriceLine).toHaveBeenCalledWith(line);
   });
 
   it("draws Heikin Ashi bars instead of raw candles", () => {

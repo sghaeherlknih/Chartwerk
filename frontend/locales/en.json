@@ -160,6 +160,11 @@
     "drawings": {
       "not_found": "This drawing no longer exists.",
       "limit_reached": "Too many drawings. Delete old ones before adding new ones."
+    },
+    "alerts": {
+      "not_found": "This alert no longer exists.",
+      "limit_reached": "You have reached the maximum of 100 alerts. Delete old ones.",
+      "too_many_streams": "Chartwerk is open in too many tabs. Close some of them."
     }
   },
   "chart": {
@@ -229,7 +234,10 @@
     "retry": "Reload",
     "pickOther": "Other symbol",
     "indicators": "Indicators",
-    "attribution": "Charts: TradingView Lightweight Charts™"
+    "attribution": "Charts: TradingView Lightweight Charts™",
+    "alerts": "Alerts, {count} new",
+    "alertsShort": "Alerts",
+    "alertLine": "Alert"
   },
   "indicators": {
     "pickerTitle": "Indicators",
@@ -504,6 +512,61 @@
       "hours": "h",
       "minutes": "m",
       "seconds": "s"
-    }
+    },
+    "createAlert": "Alert at this price"
+  },
+  "alerts": {
+    "panel": "Alerts",
+    "new": "New alert",
+    "closePanel": "Close alerts",
+    "tabAlerts": "Alerts ({count})",
+    "tabLog": "Log",
+    "listLabel": "Your alerts",
+    "empty": "No alerts yet. Create one and Chartwerk lets you know as soon as the price reaches it.",
+    "logEmpty": "No alert has fired yet.",
+    "clearLog": "Clear log",
+    "unseen": "New",
+    "changeFailed": "The change did not work. Please try again.",
+    "pause": "Pause {alert}",
+    "resume": "Resume {alert}",
+    "edit": "Edit {alert}",
+    "delete": "Delete {alert}",
+    "createTitle": "New alert",
+    "editTitle": "Edit alert",
+    "dialogDescription": "The server checks the alert all the time, even while Chartwerk is closed.",
+    "symbol": "Symbol",
+    "condition": "Condition",
+    "price": "Price",
+    "frequency": "Fire",
+    "message": "Note (optional)",
+    "invalidSymbol": "This symbol does not exist.",
+    "invalidPrice": "Enter a price above 0.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "create": "Create alert",
+    "conditions": {
+      "crossing": "crosses",
+      "crossingUp": "crosses up",
+      "crossingDown": "crosses down",
+      "above": "above",
+      "below": "below"
+    },
+    "frequencies": {
+      "once": "Once",
+      "everyTime": "Every time (at most once a minute)"
+    },
+    "statuses": {
+      "active": "Active",
+      "paused": "Paused",
+      "triggered": "Fired"
+    },
+    "toastRegion": "Alert notifications",
+    "toastTitle": "{symbol} {condition} {level}",
+    "toastPrice": "Price {price}",
+    "dismiss": "Dismiss notification",
+    "sound": "Play a sound",
+    "desktop": "System notification while Chartwerk is in the background",
+    "desktopDenied": "The browser blocks notifications for this site. You can allow them in the site settings.",
+    "backgroundHint": "While Chartwerk is closed, fired alerts go to the log."
   }
 }

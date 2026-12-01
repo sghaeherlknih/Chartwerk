@@ -4,7 +4,7 @@
  * Floating bar for the selected drawing: colour, line width and style, text, lock, duplicate and
  * delete.
  */
-import { Copy, Lock, Trash2, Type, Unlock } from "lucide-react";
+import { BellPlus, Copy, Lock, Trash2, Type, Unlock } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, type ReactNode } from "react";
 import type { Drawing, LineStyleName } from "@/features/drawings/types";
@@ -16,11 +16,13 @@ type DrawingPropertiesProps = {
   onEditText: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  /** Creates a price alert at this drawing's level (horizontal lines). */
+  onCreateAlert?: () => void;
 };
 
 const LINE_STYLES: LineStyleName[] = ["solid", "dashed", "dotted"];
 
-export function DrawingProperties({ drawing, onChange, onEditText, onDuplicate, onDelete }: DrawingPropertiesProps) {
+export function DrawingProperties({ drawing, onChange, onEditText, onDuplicate, onDelete, onCreateAlert }: DrawingPropertiesProps) {
   const t = useTranslations("drawings");
   const name = t(`tools.${drawing.kind}`);
   const setStyle = (patch: Partial<Drawing["style"]>) => onChange({ ...drawing, style: { ...drawing.style, ...patch } });
@@ -65,6 +67,11 @@ export function DrawingProperties({ drawing, onChange, onEditText, onDuplicate, 
       <PropertyButton label={drawing.locked ? t("unlock") : t("lock")} pressed={drawing.locked} onClick={() => onChange({ ...drawing, locked: !drawing.locked })}>
         {drawing.locked ? <Lock /> : <Unlock />}
       </PropertyButton>
+      {onCreateAlert ? (
+        <PropertyButton label={t("createAlert")} onClick={onCreateAlert}>
+          <BellPlus />
+        </PropertyButton>
+      ) : null}
       <PropertyButton label={t("duplicate")} onClick={onDuplicate}>
         <Copy />
       </PropertyButton>

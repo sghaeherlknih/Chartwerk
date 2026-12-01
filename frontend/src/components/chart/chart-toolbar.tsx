@@ -4,7 +4,7 @@
  * Chart toolbar: symbol, timeframes, chart style, price scale options and connection state.
  * On narrow screens it scrolls horizontally instead of wrapping.
  */
-import { Activity, ChevronDown, Search } from "lucide-react";
+import { Activity, Bell, ChevronDown, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,6 +37,10 @@ type ChartToolbarProps = {
   onChartTypeChange: (chartType: ChartType) => void;
   onScaleModeChange: (mode: ScaleMode) => void;
   onAutoScaleChange: (autoScale: boolean) => void;
+  /** Opens the alerts panel; without it the toolbar shows no alerts button. */
+  onOpenAlerts?: () => void;
+  /** Fired alerts not yet looked at. */
+  unseenAlerts?: number;
 };
 
 export function ChartToolbar(props: ChartToolbarProps) {
@@ -130,6 +134,20 @@ export function ChartToolbar(props: ChartToolbarProps) {
           %
         </ToolbarToggle>
       </div>
+      {props.onOpenAlerts ? (
+        <>
+          <Separator />
+          <Button variant="ghost" size="sm" className="relative shrink-0" onClick={props.onOpenAlerts} aria-label={t("alerts", { count: props.unseenAlerts ?? 0 })}>
+            <Bell aria-hidden="true" className="size-4" />
+            <span className="hidden sm:inline">{t("alertsShort")}</span>
+            {props.unseenAlerts ? (
+              <span aria-hidden="true" className="absolute top-0.5 right-0.5 min-w-4 bg-primary px-1 font-mono text-[0.625rem] leading-4 text-primary-foreground">
+                {props.unseenAlerts}
+              </span>
+            ) : null}
+          </Button>
+        </>
+      ) : null}
       <div className="ml-auto shrink-0 pl-2">
         <ConnectionBadge state={props.connection} />
       </div>

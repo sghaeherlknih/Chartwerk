@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"backend/internal/accounts"
+	"backend/internal/alerts"
 	"backend/internal/config"
 	"backend/internal/database"
 	"backend/internal/handlers"
@@ -65,6 +66,8 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	clientIP := security.NewClientIPResolver(cfg.Auth.ClientIPHeader, logger)
 	marketService := market.NewService(cfg.Market.RESTURL, cfg.Market.RequestTimeout, logger)
 	hub := market.NewHub(cfg.Market.StreamURL, logger)
+	broker := alerts.NewBroker()
+	alertEngine := alerts.NewEngine(st, hub, broker, logger, alerts.DefaultReloadInterval)
 	router := httpserver.NewRouter(httpserver.RouterConfig{
 		Logger:       logger,
 		MaxBodyBytes: cfg.HTTP.MaxBodyBytes,
@@ -75,6 +78,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 		Users:        handlers.NewUsersHandler(service, logger),
 		Market:       handlers.NewMarketHandler(marketService, hub, logger),
 		Drawings:     handlers.NewDrawingsHandler(st, logger),
+		Alerts:       handlers.NewAlertsHandler(st, marketService, alertEngine, broker, logger),
 	})
 
 	// Background jobs outlive the start-up context and stop only through Close.
@@ -82,6 +86,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	var background sync.WaitGroup
 	background.Go(func() { service.RunSessionCleanup(backgroundCtx, sessionCleanupInterval) })
 	background.Go(func() { hub.Run(backgroundCtx) })
+	background.Go(func() { alertEngine.Run(backgroundCtx) })
 
 	return &App{pool: pool, handler: router, stopBackground: stopBackground, background: &background}, nil
 }

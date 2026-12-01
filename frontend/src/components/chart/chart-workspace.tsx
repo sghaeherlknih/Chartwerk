@@ -5,12 +5,16 @@
  * symbol search, dialogs and the states for loading, errors and the connection.
  */
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertDialog, type AlertDefaults } from "@/components/alerts/alert-dialog";
+import { AlertsPanel } from "@/components/alerts/alerts-panel";
 import { Button } from "@/components/ui/button";
 import { findCandleIndex } from "@/features/chart/candles";
 import { rememberInterval, useChartPreferences, type ChartPreferences, type PreferencesPatch } from "@/features/chart/preferences";
 import { findTimeframe } from "@/features/chart/timeframes";
 import { useMarketData } from "@/features/chart/use-market-data";
+import { useOptionalAlerts } from "@/features/alerts/alerts-provider";
+import type { Alert } from "@/features/alerts/types";
 import { useDrawingSession, type DrawingSession } from "@/features/drawings/use-drawing-session";
 import { createIndicatorConfig, MAX_INDICATORS } from "@/features/indicators/registry";
 import type { IndicatorConfig, IndicatorDefinition } from "@/features/indicators/types";
@@ -57,11 +61,27 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
   const drawing = useDrawingSession(preferences.symbol, barSeconds);
   const drawingLabels = useDrawingLabels();
   useDrawingShortcuts(drawing);
+  const alerts = useOptionalAlerts();
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alertDialog, setAlertDialog] = useState<{ alert?: Alert; defaults?: AlertDefaults } | null>(null);
+  const lastPrice = data.candles.at(-1)?.close;
+  const alertLevels = useMemo(
+    () => (alerts?.alerts ?? []).filter((alert) => alert.symbol === preferences.symbol && alert.status === "active").map((alert) => ({ id: alert.id, price: alert.price })),
+    [alerts?.alerts, preferences.symbol],
+  );
   const hoverIndex = hoverTime === null ? -1 : findCandleIndex(data.candles, hoverTime);
   const legendIndex = hoverIndex === -1 ? data.candles.length - 1 : hoverIndex;
   const legendCandle = data.candles[legendIndex] ?? null;
   const pricePrecision = data.symbolInfo?.pricePrecision ?? 2;
   const { loadOlder } = data;
+  const openNewAlert = useCallback(
+    (price?: number) => {
+      const level = price ?? lastPrice;
+      setAlertDialog({ defaults: { symbol: preferences.symbol, price: level ?? 0, precision: data.symbolInfo?.pricePrecision ?? 2 } });
+    },
+    [lastPrice, preferences.symbol, data.symbolInfo?.pricePrecision],
+  );
+  useAlertShortcut(alerts !== null, openNewAlert);
   const onReachHistoryEdge = useCallback(() => loadOlder(), [loadOlder]);
 
   // Every change starts from the latest stored list, so quick successive clicks are all kept.
@@ -91,8 +111,10 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
         onChartTypeChange={(chartType) => update({ chartType })}
         onScaleModeChange={(scaleMode) => update({ scaleMode })}
         onAutoScaleChange={(autoScale) => update({ autoScale })}
+        onOpenAlerts={alerts ? () => setAlertsOpen((open) => !open) : undefined}
+        unseenAlerts={alerts?.unseen}
       />
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         <DrawingToolbar
           tool={drawing.tool}
           magnet={drawing.magnet}
@@ -141,6 +163,8 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
             showSeconds={barSeconds < 60}
             onHover={setHoverTime}
             onReachHistoryEdge={onReachHistoryEdge}
+            alertLevels={alertLevels}
+            alertLabel={t("alertLine")}
           />
           <a
             href="https://www.tradingview.com/"
@@ -157,6 +181,11 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
               onEditText={() => drawing.selected && drawing.editText(drawing.selected)}
               onDuplicate={() => drawing.selected && drawing.duplicate(drawing.selected)}
               onDelete={drawing.deleteSelected}
+              onCreateAlert={
+                alerts && (drawing.selected.kind === "horizontalLine" || drawing.selected.kind === "horizontalRay")
+                  ? () => drawing.selected && openNewAlert(drawing.selected.points[0].price)
+                  : undefined
+              }
             />
           ) : null}
           {drawing.error && !data.error ? (
@@ -181,9 +210,20 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
             </div>
           ) : null}
         </section>
+        {alerts && alertsOpen ? (
+          <AlertsPanel onClose={() => setAlertsOpen(false)} onCreate={() => openNewAlert()} onEdit={(alert) => setAlertDialog({ alert })} />
+        ) : null}
       </div>
       <SymbolSearch open={searchOpen} onOpenChange={setSearchOpen} onSelect={(symbol) => update({ symbol: symbol.symbol })} />
       <IndicatorPicker open={pickerOpen} onOpenChange={setPickerOpen} activeCount={preferences.indicators.length} onAdd={addIndicator} />
+      {alerts ? (
+        <AlertDialog
+          open={alertDialog !== null}
+          onOpenChange={(open) => (open ? undefined : setAlertDialog(null))}
+          alert={alertDialog?.alert}
+          defaults={alertDialog?.defaults}
+        />
+      ) : null}
       <CustomTimeframeDialog
         open={customOpen}
         onOpenChange={setCustomOpen}
@@ -248,4 +288,26 @@ function useDrawingShortcuts({ dismiss, deleteSelected, undo, redo }: DrawingSes
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [dismiss, deleteSelected, undo, redo]);
+}
+
+/** Alt+A opens a new alert at the last price (outside fields and dialogs). */
+function useAlertShortcut(enabled: boolean, open: () => void) {
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (event.defaultPrevented || !event.altKey || event.key.toLowerCase() !== "a") {
+        return;
+      }
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [role='dialog']"))) {
+        return;
+      }
+      event.preventDefault();
+      open();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [enabled, open]);
 }

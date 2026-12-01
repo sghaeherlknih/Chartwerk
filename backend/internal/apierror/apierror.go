@@ -41,6 +41,10 @@ const (
 	CodeDrawingNotFound = "drawings.not_found"
 	CodeDrawingLimit    = "drawings.limit_reached"
 
+	CodeAlertNotFound       = "alerts.not_found"
+	CodeAlertLimit          = "alerts.limit_reached"
+	CodeAlertTooManyStreams = "alerts.too_many_streams"
+
 	CodeUserNotFound      = "users.not_found"
 	CodeUsernameTaken     = "users.username_taken"
 	CodeSelfModification  = "users.self_modification"
