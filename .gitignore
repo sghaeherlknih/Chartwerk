@@ -1,0 +1,25 @@
+# Dependencies
+node_modules
+
+# Build output
+dist
+.next
+
+# Environment files (secrets)
+.env
+.env.*
+!.env.example
+!.example.env
+
+# Database
+*.db
+
+# ClaudeRails (local only — never committed; MEM.md and project.md ARE committed)
+.claude
+CLAUDE.md
+
+# IDE / tooling
+.vscode
+
+# Auth
+.authfiles

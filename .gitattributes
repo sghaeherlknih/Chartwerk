@@ -1,0 +1,40 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# TEMPLATE shipped by the ClaudeRails repo. Named with the "REMOVE_PREFIX."
+# prefix ON PURPOSE so it is NOT active in this repo and so it IS published to
+# GitHub. After pulling ClaudeRails into your project, rename this file to
+# ".gitattributes" to activate it. It enforces LF line endings so shell scripts
+# and entrypoints are not corrupted by CRLF on Windows dev hosts
+# (see .claude/rules/deployment.md → Linux Compatibility).
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Normalize all text files to LF in the repository.
+* text=auto eol=lf
+
+# Files that MUST be LF (they break under CRLF on Linux).
+*.sh        text eol=lf
+*.go        text eol=lf
+*.ts        text eol=lf
+*.tsx       text eol=lf
+*.js        text eol=lf
+*.json      text eol=lf
+*.yaml      text eol=lf
+*.yml       text eol=lf
+*.md        text eol=lf
+Dockerfile  text eol=lf
+
+# Windows-only helper scripts keep CRLF.
+*.ps1       text eol=crlf
+*.cmd       text eol=crlf
+*.bat       text eol=crlf
+
+# Binary assets — never normalize line endings.
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.ico       binary
+*.webp      binary
+*.woff      binary
+*.woff2     binary
+*.pdf       binary
+*.tar.gz    binary
