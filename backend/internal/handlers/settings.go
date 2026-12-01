@@ -14,9 +14,9 @@ import (
 
 const (
 	chartSettingsName = "chart"
-	// maxSettingsBytes bounds a settings document; the chart settings with 50 indicators stay
-	// far below.
-	maxSettingsBytes = 32 * 1024
+	// maxSettingsBytes bounds a settings document; the chart settings of four panes with many
+	// indicators stay below (the database allows 64 KiB).
+	maxSettingsBytes = 60 * 1024
 	fieldData        = "data"
 )
 

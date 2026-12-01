@@ -4,7 +4,7 @@
  * Chart toolbar: symbol, timeframes, chart style, price scale options and connection state.
  * On narrow screens it scrolls horizontally instead of wrapping.
  */
-import { Activity, Bell, ChevronDown, Download, History, ListOrdered, Search } from "lucide-react";
+import { Activity, Bell, ChevronDown, Columns2, Download, History, LayoutGrid, ListOrdered, Rows2, Search, Square } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { CHART_LAYOUTS, type ChartLayout } from "@/features/chart/preferences";
 import { findTimeframe, TIMEFRAMES, type Timeframe } from "@/features/chart/timeframes";
 import { CHART_TYPES, type ChartType, type ConnectionState, type ScaleMode } from "@/features/chart/types";
 import { cn } from "@/lib/utils";
@@ -47,6 +48,9 @@ type ChartToolbarProps = {
   onOpenExport?: () => void;
   replayActive?: boolean;
   onToggleReplay?: () => void;
+  /** Number and arrangement of charts; without onLayoutChange the toolbar shows no layout menu. */
+  layout?: ChartLayout;
+  onLayoutChange?: (layout: ChartLayout) => void;
 };
 
 export function ChartToolbar(props: ChartToolbarProps) {
@@ -120,6 +124,26 @@ export function ChartToolbar(props: ChartToolbarProps) {
         <Activity aria-hidden="true" className="size-4" />
         {t("indicators")}
       </Button>
+      {props.onLayoutChange && props.layout ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" className="shrink-0" aria-label={t("layout")} title={t("layout")}>
+              <LayoutIcon layout={props.layout} />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuLabel className="eyebrow">{t("layout")}</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={props.layout} onValueChange={(value) => props.onLayoutChange?.(value as ChartLayout)}>
+              {CHART_LAYOUTS.map((layout) => (
+                <DropdownMenuRadioItem key={layout} value={layout} className="gap-2">
+                  <LayoutIcon layout={layout} />
+                  {t(`layouts.${layout}`)}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
       {props.onToggleReplay ? (
         <Button
           variant="ghost"
@@ -225,6 +249,13 @@ function TimeframeGroup({ label, items }: { label: string; items: Timeframe[] })
       ))}
     </>
   );
+}
+
+const LAYOUT_ICONS = { "1": Square, "2h": Columns2, "2v": Rows2, "4": LayoutGrid } as const;
+
+function LayoutIcon({ layout }: { layout: ChartLayout }) {
+  const Icon = LAYOUT_ICONS[layout];
+  return <Icon aria-hidden="true" className="size-4" />;
 }
 
 function ToolbarToggle({ pressed, onClick, label, children }: { pressed: boolean; onClick: () => void; label: string; children: string }) {

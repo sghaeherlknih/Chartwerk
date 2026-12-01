@@ -1,8 +1,10 @@
 "use client";
 
 /**
- * Chart settings remembered per browser (symbol, timeframe, style, scale). They are a
- * convenience only; layouts shared across devices come from the backend later.
+ * Chart settings: symbol, timeframe, style, scale and indicators of every chart pane, the layout
+ * (1, 2 or 4 charts) and the custom timeframes. Kept in the browser and synchronised with the
+ * server (preferences-sync). The fields at the top level describe the first pane, so settings
+ * saved before multi-chart layouts existed stay valid.
  * Data classification: Internal, contains no personal data.
  */
 import { useCallback, useSyncExternalStore } from "react";
@@ -11,29 +13,86 @@ import type { IndicatorConfig } from "@/features/indicators/types";
 import { DEFAULT_TIMEFRAME, findTimeframe, isPreset } from "./timeframes";
 import { CHART_TYPES, SCALE_MODES, type ChartType, type ScaleMode } from "./types";
 
-export type ChartPreferences = {
+/** Chart layouts: one chart, two side by side, two stacked, or a 2×2 grid. */
+export const CHART_LAYOUTS = ["1", "2h", "2v", "4"] as const;
+export type ChartLayout = (typeof CHART_LAYOUTS)[number];
+export const LAYOUT_PANES: Record<ChartLayout, number> = { "1": 1, "2h": 2, "2v": 2, "4": 4 };
+export const MAX_PANES = 4;
+
+/** Settings of one chart pane. */
+export type PaneSettings = {
   symbol: string;
   interval: string;
   chartType: ChartType;
   scaleMode: ScaleMode;
   autoScale: boolean;
   indicators: IndicatorConfig[];
-  /** Recently used custom timeframes, newest first. */
+};
+
+const PANE_KEYS = ["symbol", "interval", "chartType", "scaleMode", "autoScale", "indicators"] as const satisfies readonly (keyof PaneSettings)[];
+
+export type ChartPreferences = PaneSettings & {
+  /** Recently used custom timeframes, newest first (shared by all panes). */
   customIntervals: string[];
+  layout: ChartLayout;
+  /** Index of the pane the toolbar, keyboard shortcuts and side panels act on. */
+  activePane: number;
+  /** Settings of panes 2 to 4 (pane 1 is the top level). */
+  extraPanes: PaneSettings[];
 };
 
 /** Custom timeframes kept in the menu. */
 export const MAX_CUSTOM_INTERVALS = 6;
 
-export const DEFAULT_PREFERENCES: ChartPreferences = {
+const DEFAULT_PANE: PaneSettings = {
   symbol: "BTCUSDT",
   interval: DEFAULT_TIMEFRAME,
   chartType: "candles",
   scaleMode: "normal",
   autoScale: true,
   indicators: [],
-  customIntervals: [],
 };
+
+/** Symbols of panes 2 to 4 until the user picks others. */
+const EXTRA_PANE_SYMBOLS = ["ETHUSDT", "SOLUSDT", "BNBUSDT"];
+const DEFAULT_EXTRA_PANES: PaneSettings[] = EXTRA_PANE_SYMBOLS.map((symbol) => ({ ...DEFAULT_PANE, symbol }));
+
+export const DEFAULT_PREFERENCES: ChartPreferences = {
+  ...DEFAULT_PANE,
+  customIntervals: [],
+  layout: "1",
+  activePane: 0,
+  extraPanes: DEFAULT_EXTRA_PANES,
+};
+
+/** The settings as one pane sees them: its own pane fields plus the shared ones. */
+export function paneView(preferences: ChartPreferences, index: number): ChartPreferences {
+  if (index === 0) {
+    return preferences;
+  }
+  return { ...preferences, ...(preferences.extraPanes[index - 1] ?? DEFAULT_EXTRA_PANES[index - 1]) };
+}
+
+/** Turns a change made by one pane into a change of the whole settings. */
+export function panePatch(current: ChartPreferences, index: number, patch: Partial<ChartPreferences>): Partial<ChartPreferences> {
+  if (index === 0) {
+    return patch;
+  }
+  const shared: Partial<ChartPreferences> = {};
+  const pane: Partial<PaneSettings> = {};
+  for (const [key, value] of Object.entries(patch) as [keyof ChartPreferences, unknown][]) {
+    if ((PANE_KEYS as readonly string[]).includes(key)) {
+      (pane as Record<string, unknown>)[key] = value;
+    } else {
+      (shared as Record<string, unknown>)[key] = value;
+    }
+  }
+  if (Object.keys(pane).length === 0) {
+    return shared;
+  }
+  const extraPanes = current.extraPanes.map((entry, i) => (i === index - 1 ? { ...entry, ...pane } : entry));
+  return { ...shared, extraPanes };
+}
 
 const STORAGE_KEY = "chart-workspace:v1";
 const SYMBOL_PATTERN = /^[A-Z0-9]{2,20}$/;
@@ -54,14 +113,30 @@ export function parsePreferences(raw: string | null): ChartPreferences {
     console.warn("Stored chart settings are unreadable; using defaults", error);
     return DEFAULT_PREFERENCES;
   }
+  const layout = (CHART_LAYOUTS as readonly unknown[]).includes(stored.layout) ? (stored.layout as ChartLayout) : DEFAULT_PREFERENCES.layout;
+  const storedPanes = Array.isArray(stored.extraPanes) ? (stored.extraPanes as unknown[]) : [];
+  const activePane = Number.isInteger(stored.activePane) ? Number(stored.activePane) : 0;
   return {
-    symbol: typeof stored.symbol === "string" && SYMBOL_PATTERN.test(stored.symbol) ? stored.symbol : DEFAULT_PREFERENCES.symbol,
-    interval: typeof stored.interval === "string" && findTimeframe(stored.interval) ? stored.interval : DEFAULT_PREFERENCES.interval,
-    chartType: (CHART_TYPES as readonly unknown[]).includes(stored.chartType) ? (stored.chartType as ChartType) : DEFAULT_PREFERENCES.chartType,
-    scaleMode: (SCALE_MODES as readonly unknown[]).includes(stored.scaleMode) ? (stored.scaleMode as ScaleMode) : DEFAULT_PREFERENCES.scaleMode,
-    autoScale: typeof stored.autoScale === "boolean" ? stored.autoScale : DEFAULT_PREFERENCES.autoScale,
-    indicators: parseIndicators(stored.indicators),
+    ...parsePane(stored, DEFAULT_PANE),
     customIntervals: parseCustomIntervals(stored.customIntervals),
+    layout,
+    activePane: activePane >= 0 && activePane < LAYOUT_PANES[layout] ? activePane : 0,
+    extraPanes: DEFAULT_EXTRA_PANES.map((defaults, i) => parsePane((storedPanes[i] ?? {}) as Record<string, unknown>, defaults)),
+  };
+}
+
+/** Checks the settings of one pane field by field, using the defaults for anything invalid. */
+function parsePane(stored: Record<string, unknown>, defaults: PaneSettings): PaneSettings {
+  if (typeof stored !== "object" || stored === null) {
+    return defaults;
+  }
+  return {
+    symbol: typeof stored.symbol === "string" && SYMBOL_PATTERN.test(stored.symbol) ? stored.symbol : defaults.symbol,
+    interval: typeof stored.interval === "string" && findTimeframe(stored.interval) ? stored.interval : defaults.interval,
+    chartType: (CHART_TYPES as readonly unknown[]).includes(stored.chartType) ? (stored.chartType as ChartType) : defaults.chartType,
+    scaleMode: (SCALE_MODES as readonly unknown[]).includes(stored.scaleMode) ? (stored.scaleMode as ScaleMode) : defaults.scaleMode,
+    autoScale: typeof stored.autoScale === "boolean" ? stored.autoScale : defaults.autoScale,
+    indicators: parseIndicators(stored.indicators),
   };
 }
 

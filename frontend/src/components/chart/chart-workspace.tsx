@@ -1,17 +1,29 @@
 "use client";
 
 /**
- * The chart screen: toolbar, drawing tools, live price chart with legend, indicators and drawings,
- * symbol search, dialogs and the states for loading, errors and the connection.
+ * The chart screen: one to four chart panes (each with toolbar, drawing tools, live price chart
+ * with legend, indicators and drawings, dialogs and the states for loading, errors and the
+ * connection), plus the side panels (watchlist, alerts) shared by all panes. Toolbar actions,
+ * keyboard shortcuts and side panels act on the active pane; on phones only that pane is shown.
  */
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AlertDialog, type AlertDefaults } from "@/components/alerts/alert-dialog";
 import { AlertsPanel } from "@/components/alerts/alerts-panel";
 import { WatchlistPanel } from "@/components/watchlist/watchlist-panel";
 import { Button } from "@/components/ui/button";
 import { findCandleIndex } from "@/features/chart/candles";
-import { rememberInterval, useChartPreferences, type ChartPreferences, type PreferencesPatch } from "@/features/chart/preferences";
+import {
+  LAYOUT_PANES,
+  MAX_PANES,
+  paneView,
+  panePatch,
+  rememberInterval,
+  useChartPreferences,
+  type ChartLayout,
+  type ChartPreferences,
+  type PreferencesPatch,
+} from "@/features/chart/preferences";
 import { findTimeframe } from "@/features/chart/timeframes";
 import { useMarketData } from "@/features/chart/use-market-data";
 import { useReplay } from "@/features/chart/use-replay";
@@ -22,6 +34,7 @@ import { createIndicatorConfig, MAX_INDICATORS } from "@/features/indicators/reg
 import type { IndicatorConfig, IndicatorDefinition } from "@/features/indicators/types";
 import { useRenderedIndicators } from "@/features/indicators/use-indicators";
 import { useErrorMessage } from "@/lib/use-error-message";
+import { cn } from "@/lib/utils";
 import { ChartLegend } from "./chart-legend";
 import { ChartToolbar } from "./chart-toolbar";
 import { CustomTimeframeDialog } from "./custom-timeframe-dialog";
@@ -37,19 +50,166 @@ import { IndicatorSettings } from "./indicator-settings";
 import { PriceChart } from "./price-chart";
 import { SymbolSearch } from "./symbol-search";
 
+type SidePanel = "watchlist" | "alerts";
+
+/** Controls that exist once for the whole screen; the active pane shows them in its toolbar. */
+type SharedControls = {
+  sidePanel: SidePanel | null;
+  onToggleSidePanel: (panel: SidePanel) => void;
+  alertsAvailable: boolean;
+  unseenAlerts?: number;
+  layout: ChartLayout;
+  onLayoutChange: (layout: ChartLayout) => void;
+};
+
+const GRID: Record<ChartLayout, string> = {
+  "1": "grid-cols-1 grid-rows-1",
+  "2h": "grid-cols-2 grid-rows-1",
+  "2v": "grid-cols-1 grid-rows-2",
+  "4": "grid-cols-2 grid-rows-2",
+};
+
+const NARROW_QUERY = "(max-width: 767px)";
+
+/** True on phone-sized screens, where only the active pane is shown. */
+function useIsNarrow(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      const query = typeof window.matchMedia === "function" ? window.matchMedia(NARROW_QUERY) : null;
+      query?.addEventListener("change", listener);
+      return () => query?.removeEventListener("change", listener);
+    },
+    () => (typeof window.matchMedia === "function" ? window.matchMedia(NARROW_QUERY).matches : false),
+    () => false,
+  );
+}
+
 export function ChartWorkspace() {
-  const [preferences, updatePreferences] = useChartPreferences();
-  const [reloadCount, setReloadCount] = useState(0);
-  return <ChartScreen key={reloadCount} preferences={preferences} update={updatePreferences} onRetry={() => setReloadCount((n) => n + 1)} />;
+  const t = useTranslations("chart");
+  const [preferences, update] = useChartPreferences();
+  const [reloads, setReloads] = useState<number[]>(() => Array.from({ length: MAX_PANES }, () => 0));
+  const alerts = useOptionalAlerts();
+  const narrow = useIsNarrow();
+  const [sidePanel, setSidePanel] = useState<SidePanel | null>(null);
+  const [alertDialog, setAlertDialog] = useState<{ alert?: Alert; defaults?: AlertDefaults } | null>(null);
+  const paneInfo = useRef<(AlertDefaults | undefined)[]>([]);
+  const count = LAYOUT_PANES[preferences.layout];
+  const active = Math.min(preferences.activePane, count - 1);
+  const activeView = paneView(preferences, active);
+
+  // One stable update function per pane; a function patch sees that pane's latest settings.
+  const updaters = useMemo(
+    () =>
+      Array.from(
+        { length: MAX_PANES },
+        (_, index) => (patch: PreferencesPatch) =>
+          update((current) => panePatch(current, index, typeof patch === "function" ? patch(paneView(current, index)) : patch)),
+      ),
+    [update],
+  );
+  const activate = (index: number) => {
+    if (index !== active) update({ activePane: index });
+  };
+  const shared: SharedControls = {
+    sidePanel,
+    onToggleSidePanel: (panel) => setSidePanel((open) => (open === panel ? null : panel)),
+    alertsAvailable: alerts !== null,
+    unseenAlerts: alerts?.unseen,
+    layout: preferences.layout,
+    onLayoutChange: (layout) => update({ layout, activePane: Math.min(active, LAYOUT_PANES[layout] - 1) }),
+  };
+  const visible = narrow ? [active] : Array.from({ length: count }, (_, index) => index);
+  const multi = count > 1;
+
+  return (
+    <div className="relative flex h-full min-h-0">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {narrow && multi ? (
+          <div role="tablist" aria-label={t("panes")} className="flex border-b text-xs">
+            {Array.from({ length: count }, (_, index) => (
+              <button
+                key={index}
+                type="button"
+                role="tab"
+                aria-selected={index === active}
+                onClick={() => activate(index)}
+                className={cn("flex-1 truncate px-2 py-1.5 font-mono text-muted-foreground", index === active && "border-b-2 border-primary text-foreground")}
+              >
+                {index + 1} · {paneView(preferences, index).symbol}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div className={cn("grid min-h-0 flex-1 gap-px bg-border", GRID[narrow ? "1" : preferences.layout])}>
+          {visible.map((index) => (
+            <div
+              key={index}
+              data-pane={index}
+              className={cn("relative flex min-h-0 min-w-0 flex-col bg-background", multi && !narrow && index === active && "outline outline-1 -outline-offset-1 outline-primary/60")}
+              onPointerDownCapture={() => activate(index)}
+              onFocusCapture={() => activate(index)}
+            >
+              <ChartScreen
+                key={`${index}-${reloads[index]}`}
+                preferences={paneView(preferences, index)}
+                update={updaters[index]}
+                active={index === active}
+                shared={index === active ? shared : undefined}
+                onRetry={() => setReloads((current) => current.map((value, i) => (i === index ? value + 1 : value)))}
+                onNewAlert={(defaults) => setAlertDialog({ defaults })}
+                onInfo={(info) => {
+                  paneInfo.current[index] = info;
+                }}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+      {alerts && sidePanel === "alerts" ? (
+        <AlertsPanel
+          onClose={() => setSidePanel(null)}
+          onCreate={() => setAlertDialog({ defaults: paneInfo.current[active] ?? { symbol: activeView.symbol, price: 0 } })}
+          onEdit={(alert) => setAlertDialog({ alert })}
+        />
+      ) : null}
+      {sidePanel === "watchlist" ? (
+        <WatchlistPanel
+          activeSymbol={activeView.symbol}
+          onSelectSymbol={(symbol) => {
+            updaters[active]({ symbol });
+            // On phones the panel covers the chart; close it to show the chosen symbol.
+            if (narrow) setSidePanel(null);
+          }}
+          onClose={() => setSidePanel(null)}
+        />
+      ) : null}
+      {alerts ? (
+        <AlertDialog
+          open={alertDialog !== null}
+          onOpenChange={(open) => (open ? undefined : setAlertDialog(null))}
+          alert={alertDialog?.alert}
+          defaults={alertDialog?.defaults}
+        />
+      ) : null}
+    </div>
+  );
 }
 
 type ChartScreenProps = {
   preferences: ChartPreferences;
   update: (patch: PreferencesPatch) => void;
   onRetry: () => void;
+  /** The pane the keyboard shortcuts act on. */
+  active: boolean;
+  /** Screen-wide controls, given to the active pane only. */
+  shared?: SharedControls;
+  /** Opens the alert dialog with defaults from this pane. */
+  onNewAlert: (defaults: AlertDefaults) => void;
+  /** Reports symbol, last price and precision, used for new alerts from the alerts panel. */
+  onInfo: (info: AlertDefaults) => void;
 };
 
-function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
+function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert, onInfo }: ChartScreenProps) {
   const t = useTranslations("chart");
   const errorMessage = useErrorMessage();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -68,12 +228,10 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
   const barSeconds = timeframe?.seconds ?? 60;
   const drawing = useDrawingSession(preferences.symbol, barSeconds);
   const drawingLabels = useDrawingLabels();
-  useDrawingShortcuts(drawing);
+  useDrawingShortcuts(drawing, active);
   const alerts = useOptionalAlerts();
-  const [sidePanel, setSidePanel] = useState<"watchlist" | "alerts" | null>(null);
-  const togglePanel = (panel: "watchlist" | "alerts") => setSidePanel((open) => (open === panel ? null : panel));
-  const [alertDialog, setAlertDialog] = useState<{ alert?: Alert; defaults?: AlertDefaults } | null>(null);
   const lastPrice = candles.at(-1)?.close;
+  const pricePrecision = data.symbolInfo?.pricePrecision ?? 2;
   const alertLevels = useMemo(
     () => (alerts?.alerts ?? []).filter((alert) => alert.symbol === preferences.symbol && alert.status === "active").map((alert) => ({ id: alert.id, price: alert.price })),
     [alerts?.alerts, preferences.symbol],
@@ -81,16 +239,15 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
   const hoverIndex = hoverTime === null ? -1 : findCandleIndex(candles, hoverTime);
   const legendIndex = hoverIndex === -1 ? candles.length - 1 : hoverIndex;
   const legendCandle = candles[legendIndex] ?? null;
-  const pricePrecision = data.symbolInfo?.pricePrecision ?? 2;
   const { loadOlder } = data;
   const openNewAlert = useCallback(
-    (price?: number) => {
-      const level = price ?? lastPrice;
-      setAlertDialog({ defaults: { symbol: preferences.symbol, price: level ?? 0, precision: data.symbolInfo?.pricePrecision ?? 2 } });
-    },
-    [lastPrice, preferences.symbol, data.symbolInfo?.pricePrecision],
+    (price?: number) => onNewAlert({ symbol: preferences.symbol, price: price ?? lastPrice ?? 0, precision: pricePrecision }),
+    [onNewAlert, lastPrice, preferences.symbol, pricePrecision],
   );
-  useAlertShortcut(alerts !== null, openNewAlert);
+  useAlertShortcut(alerts !== null && active, openNewAlert);
+  useEffect(() => {
+    onInfo({ symbol: preferences.symbol, price: lastPrice ?? 0, precision: pricePrecision });
+  }, [onInfo, preferences.symbol, lastPrice, pricePrecision]);
   const onReachHistoryEdge = useCallback(() => loadOlder(), [loadOlder]);
 
   // Every change starts from the latest stored list, so quick successive clicks are all kept.
@@ -120,10 +277,12 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
         onChartTypeChange={(chartType) => update({ chartType })}
         onScaleModeChange={(scaleMode) => update({ scaleMode })}
         onAutoScaleChange={(autoScale) => update({ autoScale })}
-        onOpenAlerts={alerts ? () => togglePanel("alerts") : undefined}
-        unseenAlerts={alerts?.unseen}
-        sidePanel={sidePanel}
-        onOpenWatchlist={() => togglePanel("watchlist")}
+        onOpenAlerts={shared?.alertsAvailable ? () => shared.onToggleSidePanel("alerts") : undefined}
+        unseenAlerts={shared?.unseenAlerts}
+        sidePanel={shared?.sidePanel}
+        onOpenWatchlist={shared ? () => shared.onToggleSidePanel("watchlist") : undefined}
+        layout={shared?.layout}
+        onLayoutChange={shared?.onLayoutChange}
         onOpenExport={() => setExportOpen(true)}
         replayActive={replay.active}
         onToggleReplay={replay.active ? replay.stop : replay.start}
@@ -225,32 +384,10 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
             </div>
           ) : null}
         </section>
-        {alerts && sidePanel === "alerts" ? (
-          <AlertsPanel onClose={() => setSidePanel(null)} onCreate={() => openNewAlert()} onEdit={(alert) => setAlertDialog({ alert })} />
-        ) : null}
-        {sidePanel === "watchlist" ? (
-          <WatchlistPanel
-            activeSymbol={preferences.symbol}
-            onSelectSymbol={(symbol) => {
-              update({ symbol });
-              // On phones the panel covers the chart; close it to show the chosen symbol.
-              if (window.matchMedia?.("(max-width: 767px)").matches) setSidePanel(null);
-            }}
-            onClose={() => setSidePanel(null)}
-          />
-        ) : null}
       </div>
       {replay.active ? <ReplayBar replay={replay} showSeconds={barSeconds < 60} /> : null}
       <SymbolSearch open={searchOpen} onOpenChange={setSearchOpen} onSelect={(symbol) => update({ symbol: symbol.symbol })} />
       <IndicatorPicker open={pickerOpen} onOpenChange={setPickerOpen} activeCount={preferences.indicators.length} onAdd={addIndicator} />
-      {alerts ? (
-        <AlertDialog
-          open={alertDialog !== null}
-          onOpenChange={(open) => (open ? undefined : setAlertDialog(null))}
-          alert={alertDialog?.alert}
-          defaults={alertDialog?.defaults}
-        />
-      ) : null}
       <ExportDialog
         open={exportOpen}
         onOpenChange={setExportOpen}
@@ -295,8 +432,11 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
  * Delete/Backspace removes the selected drawing, Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes.
  * Ignored while the user types in a field or a dialog or menu is open.
  */
-function useDrawingShortcuts({ dismiss, deleteSelected, undo, redo }: DrawingSession) {
+function useDrawingShortcuts({ dismiss, deleteSelected, undo, redo }: DrawingSession, enabled: boolean) {
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target;
       if (
@@ -322,7 +462,7 @@ function useDrawingShortcuts({ dismiss, deleteSelected, undo, redo }: DrawingSes
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [dismiss, deleteSelected, undo, redo]);
+  }, [dismiss, deleteSelected, undo, redo, enabled]);
 }
 
 /** Alt+A opens a new alert at the last price (outside fields and dialogs). */

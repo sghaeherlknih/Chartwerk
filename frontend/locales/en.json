@@ -245,7 +245,15 @@
     "watchlist": "Watchlist",
     "export": "Export chart data as CSV",
     "replay": "Bar replay",
-    "replayShort": "Replay"
+    "replayShort": "Replay",
+    "layout": "Chart layout",
+    "layouts": {
+      "1": "One chart",
+      "2h": "Two side by side",
+      "2v": "Two stacked",
+      "4": "Four charts (2 × 2)"
+    },
+    "panes": "Charts"
   },
   "indicators": {
     "pickerTitle": "Indicators",

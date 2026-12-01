@@ -38,7 +38,7 @@ func TestChartSettingsMustBeABoundedObject(t *testing.T) {
 		"array":   map[string]any{"data": []int{1, 2}},
 		"string":  map[string]any{"data": "x"},
 		"missing": map[string]any{},
-		"huge":    map[string]any{"data": map[string]any{"x": strings.Repeat("a", 40*1024)}},
+		"huge":    map[string]any{"data": map[string]any{"x": strings.Repeat("a", 70*1024)}},
 	} {
 		response := admin.Do(http.MethodPut, "/api/v1/settings/chart", body)
 		assert.Equal(t, http.StatusBadRequest, response.Status, name)
