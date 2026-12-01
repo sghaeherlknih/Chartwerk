@@ -8,7 +8,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { findCandleIndex } from "@/features/chart/candles";
-import { useChartPreferences, type ChartPreferences, type PreferencesPatch } from "@/features/chart/preferences";
+import { rememberInterval, useChartPreferences, type ChartPreferences, type PreferencesPatch } from "@/features/chart/preferences";
 import { findTimeframe } from "@/features/chart/timeframes";
 import { useMarketData } from "@/features/chart/use-market-data";
 import { useDrawingSession, type DrawingSession } from "@/features/drawings/use-drawing-session";
@@ -18,6 +18,7 @@ import { useRenderedIndicators } from "@/features/indicators/use-indicators";
 import { useErrorMessage } from "@/lib/use-error-message";
 import { ChartLegend } from "./chart-legend";
 import { ChartToolbar } from "./chart-toolbar";
+import { CustomTimeframeDialog } from "./custom-timeframe-dialog";
 import { ClearDrawingsDialog, DrawingTextDialog } from "./drawing-dialogs";
 import { useDrawingLabels } from "./drawing-labels";
 import { DrawingProperties } from "./drawing-properties";
@@ -48,6 +49,7 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
+  const [customOpen, setCustomOpen] = useState(false);
   const data = useMarketData(preferences.symbol, preferences.interval);
   const indicators = useRenderedIndicators(data.candles, preferences.indicators);
   const timeframe = findTimeframe(preferences.interval);
@@ -70,19 +72,22 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
       current.length < MAX_INDICATORS ? [...current, createIndicatorConfig(definition, crypto.randomUUID())] : current,
     );
   const editing = preferences.indicators.find((config) => config.id === editingId) ?? null;
+  const changeInterval = (interval: string) => update((current) => ({ interval, customIntervals: rememberInterval(current.customIntervals, interval) }));
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <ChartToolbar
         symbol={preferences.symbol}
         interval={preferences.interval}
+        customIntervals={preferences.customIntervals}
         chartType={preferences.chartType}
         scaleMode={preferences.scaleMode}
         autoScale={preferences.autoScale}
         connection={data.connection}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenIndicators={() => setPickerOpen(true)}
-        onIntervalChange={(interval) => update({ interval })}
+        onIntervalChange={changeInterval}
+        onOpenCustomInterval={() => setCustomOpen(true)}
         onChartTypeChange={(chartType) => update({ chartType })}
         onScaleModeChange={(scaleMode) => update({ scaleMode })}
         onAutoScaleChange={(autoScale) => update({ autoScale })}
@@ -133,7 +138,7 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
             scaleMode={preferences.scaleMode}
             autoScale={preferences.autoScale}
             pricePrecision={pricePrecision}
-            showSeconds={preferences.interval === "1s"}
+            showSeconds={barSeconds < 60}
             onHover={setHoverTime}
             onReachHistoryEdge={onReachHistoryEdge}
           />
@@ -179,6 +184,14 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
       </div>
       <SymbolSearch open={searchOpen} onOpenChange={setSearchOpen} onSelect={(symbol) => update({ symbol: symbol.symbol })} />
       <IndicatorPicker open={pickerOpen} onOpenChange={setPickerOpen} activeCount={preferences.indicators.length} onAdd={addIndicator} />
+      <CustomTimeframeDialog
+        open={customOpen}
+        onOpenChange={setCustomOpen}
+        onSubmit={(interval) => {
+          changeInterval(interval);
+          setCustomOpen(false);
+        }}
+      />
       <DrawingTextDialog drawing={drawing.textDraft} onClose={drawing.closeText} onSave={drawing.saveText} />
       <ClearDrawingsDialog
         open={clearOpen}

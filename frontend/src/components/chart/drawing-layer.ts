@@ -204,14 +204,13 @@ export class DrawingLayer {
       }
       return;
     }
-    this.take(event);
     this.callbacks.onSelect(found.drawing.id);
-    if (!found.drawing.locked) {
-      const start = this.toChartPoint(screen, false);
-      if (start) {
-        this.interaction = { mode: "dragging", original: found.drawing, current: found.drawing, hit: found.hit, start, down: screen, moved: false };
-      }
+    const start = found.drawing.locked ? null : this.toChartPoint(screen, false);
+    if (!start) {
+      return; // a locked drawing is only selected; the chart keeps the gesture
     }
+    this.take(event);
+    this.interaction = { mode: "dragging", original: found.drawing, current: found.drawing, hit: found.hit, start, down: screen, moved: false };
   };
 
   private readonly onPointerMove = (event: PointerEvent) => {

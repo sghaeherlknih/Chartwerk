@@ -1,5 +1,6 @@
 /**
- * Volatility and volume indicators, each in its own pane.
+ * Volatility and volume indicators, each in its own pane, plus the volume profile on the price
+ * chart.
  */
 import type { Candle } from "@/features/chart/types";
 import { atr, sourceOf, sum } from "../math";
@@ -44,6 +45,25 @@ export function chaikinMoneyFlow(candles: readonly Candle[], length: number): nu
 }
 
 export const volumeIndicators: IndicatorDefinition[] = [
+  {
+    // Visible range volume profile: recomputed for the bars on screen whenever the view moves.
+    type: "vrvp",
+    category: "volume",
+    placement: "overlay",
+    render: "profile",
+    format: "volume",
+    inputs: [
+      { key: "rows", kind: "int", default: 24, min: 6, max: 200 },
+      { key: "valueArea", kind: "int", default: 70, min: 10, max: 100 },
+      { key: "width", kind: "int", default: 30, min: 5, max: 80 },
+    ],
+    plots: [
+      { key: "up", style: "histogram", color: COLORS.up },
+      { key: "down", style: "histogram", color: COLORS.down },
+      { key: "poc", style: "line", color: COLORS.amber, width: 1 },
+    ],
+    compute: () => ({ plots: {} }),
+  },
   {
     type: "atr",
     category: "volatility",

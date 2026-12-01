@@ -107,6 +107,31 @@ describe("useMarketData", () => {
     expect(calls).toHaveLength(2);
   });
 
+  it("reloads the latest page when the backend's exchange connection comes back", async () => {
+    const calls = mockFetch(jsonResponse(200, page([bar(60)])), jsonResponse(200, page([bar(60), bar(120)])));
+    const { result } = renderHook(() => useMarketData("BTCUSDT", "1m"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const source = FakeEventSource.latest();
+
+    act(() => source.emit("status", { state: "live" }));
+    expect(calls).toHaveLength(1);
+    act(() => source.emit("status", { state: "reconnecting" }));
+    expect(result.current.connection).toBe("reconnecting");
+    act(() => source.emit("status", { state: "live" }));
+
+    await waitFor(() => expect(result.current.candles.map((c) => c.time)).toEqual([60, 120]));
+    expect(calls).toHaveLength(2);
+  });
+
+  it("trusts the backend's hasMore for short pages of custom timeframes", async () => {
+    mockFetch(jsonResponse(200, { ...page([bar(600), bar(1200)]), interval: "10m", hasMore: true }));
+    const { result } = renderHook(() => useMarketData("BTCUSDT", "10m"));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.hasMoreHistory).toBe(true);
+  });
+
   it("pages older history ending just before the oldest bar", async () => {
     const full = Array.from({ length: CANDLE_PAGE_SIZE }, (_, i) => bar(100_000 + i * 60));
     const older = [bar(1_000), bar(1_060)];

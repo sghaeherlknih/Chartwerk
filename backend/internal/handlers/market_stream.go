@@ -27,6 +27,7 @@ const (
 	streamRetryMillis  = 3000
 
 	eventStreamWriteFailed = "market.client_stream_write_failed"
+	eventStreamSeedFailed  = "market.stream_seed_failed"
 )
 
 // streamLimiter bounds how many live streams are open per user and in total.
@@ -87,22 +88,66 @@ func (h *MarketHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	}
 	defer h.streams.release(principal.UserID)
 
-	subscription, err := h.hub.Subscribe(market.CandleStream(symbol, interval), market.TickerStream(symbol))
+	parsed, _ := market.ParseInterval(interval) // validated above
+	subscription, err := h.hub.Subscribe(market.CandleStream(symbol, parsed.Base), market.TickerStream(symbol))
 	if err != nil {
 		h.writeMarketError(w, r, "subscribe stream", err)
 		return
 	}
 	defer subscription.Close()
 
-	if err := h.pump(w, r, subscription); err != nil {
+	filter := passThrough
+	if parsed.Aggregated() {
+		// Seeded after subscribing, so no base update between seed and stream is lost.
+		filter = h.aggregatingFilter(r, symbol, parsed)
+	}
+	if err := h.pump(w, r, subscription, filter); err != nil {
 		h.logger.Info(r.Context(), eventStreamWriteFailed, "live stream ended by a write error",
 			slog.String("error", err.Error()))
 	}
 }
 
+// eventFilter turns a hub event into the event sent to the client; false drops it.
+type eventFilter func(market.Event) (market.Event, bool)
+
+func passThrough(event market.Event) (market.Event, bool) { return event, true }
+
+// aggregatingFilter builds bars of an aggregated interval from the base interval's updates. It
+// loads the base bars of the forming bar at the start and again after the provider connection
+// was lost, since updates missed meanwhile would leave the bar incomplete.
+func (h *MarketHandler) aggregatingFilter(r *http.Request, symbol string, interval market.Interval) eventFilter {
+	seed := func() *market.Aggregator {
+		bars, err := h.market.CurrentBars(r.Context(), symbol, interval)
+		if err != nil {
+			h.logger.Warn(r.Context(), eventStreamSeedFailed, "forming bar could not be loaded; live updates start with the next bar",
+				slog.String("error", err.Error()))
+			return market.NewAggregator(interval, nil, false)
+		}
+		return market.NewAggregator(interval, bars, true)
+	}
+	aggregator := seed()
+	status := h.hub.Status()
+	return func(event market.Event) (market.Event, bool) {
+		switch event.Kind {
+		case market.EventStatus:
+			if event.Status == market.StatusLive && status != market.StatusLive {
+				aggregator = seed()
+			}
+			status = event.Status
+		case market.EventCandle:
+			update, ok := aggregator.Update(event.Candle)
+			if !ok {
+				return event, false
+			}
+			event.Candle = update
+		}
+		return event, true
+	}
+}
+
 // pump writes events to the client until it disconnects, the maximum duration passes, or a
 // write fails.
-func (h *MarketHandler) pump(w http.ResponseWriter, r *http.Request, subscription *market.Subscription) error {
+func (h *MarketHandler) pump(w http.ResponseWriter, r *http.Request, subscription *market.Subscription, filter eventFilter) error {
 	controller := http.NewResponseController(w)
 	header := w.Header()
 	header.Set("Content-Type", "text/event-stream")
@@ -146,7 +191,11 @@ func (h *MarketHandler) pump(w http.ResponseWriter, r *http.Request, subscriptio
 			if err := write(func(out io.Writer) error { _, err := io.WriteString(out, ": heartbeat\n\n"); return err }); err != nil {
 				return err
 			}
-		case event := <-subscription.Events():
+		case received := <-subscription.Events():
+			event, ok := filter(received)
+			if !ok {
+				continue
+			}
 			if err := write(func(out io.Writer) error { return writeMarketEvent(out, event) }); err != nil {
 				return err
 			}

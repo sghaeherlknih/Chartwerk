@@ -168,6 +168,29 @@
     "timeframes": "Timeframes",
     "timeframe": "Timeframe {label}",
     "moreTimeframes": "More timeframes",
+    "customTimeframe": "Custom timeframe …",
+    "customTitle": "Custom timeframe",
+    "customDescription": "Chartwerk builds it from the exchange's bars, e.g. 45 minutes from 15-minute bars. Up to 60 exchange bars make one bar.",
+    "customCount": "Count",
+    "customUnit": "Unit",
+    "customApply": "Show",
+    "customCancel": "Cancel",
+    "customInvalid": "Not possible. Allowed are 1 to {max} {unit}; large values only as multiples of existing bars (e.g. 90 minutes, but not 97).",
+    "timeframeGroups": {
+      "seconds": "Seconds",
+      "minutes": "Minutes",
+      "hours": "Hours",
+      "days": "Days and longer",
+      "custom": "Custom"
+    },
+    "units": {
+      "s": "seconds",
+      "m": "minutes",
+      "h": "hours",
+      "d": "days",
+      "w": "weeks",
+      "M": "months"
+    },
     "chartType": "Style",
     "chartTypes": {
       "candles": "Candles",
@@ -349,6 +372,10 @@
       "cmf": {
         "short": "CMF",
         "name": "Chaikin Money Flow"
+      },
+      "vrvp": {
+        "short": "VRVP",
+        "name": "Volume profile (visible range)"
       }
     },
     "inputs": {
@@ -373,7 +400,10 @@
       "kSmoothing": "%K smoothing",
       "dSmoothing": "%D smoothing",
       "rsiLength": "RSI length",
-      "stochLength": "Stochastic length"
+      "stochLength": "Stochastic length",
+      "rows": "Price rows",
+      "valueArea": "Value area (%)",
+      "width": "Width (% of chart)"
     },
     "plots": {
       "value": "Value",
@@ -394,7 +424,8 @@
       "macd": "MACD",
       "signal": "Signal",
       "k": "%K",
-      "d": "%D"
+      "d": "%D",
+      "poc": "Point of control"
     },
     "sources": {
       "close": "Close",

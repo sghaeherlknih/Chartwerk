@@ -145,13 +145,14 @@ func TestCandlesAreParsedAndCached(t *testing.T) {
 	service, _ := newTestService(t, provider)
 	ctx := context.Background()
 
-	candles, err := service.Candles(ctx, "BTCUSDT", "1m", 2, time.Time{})
+	page, err := service.Candles(ctx, "BTCUSDT", "1m", 2, time.Time{})
 	require.NoError(t, err)
 	_, err = service.Candles(ctx, "BTCUSDT", "1m", 2, time.Time{})
 	require.NoError(t, err)
 
-	require.Len(t, candles, 2)
-	assert.Equal(t, Candle{Time: 1700000000, Open: 100.5, High: 110, Low: 95, Close: 105.25, Volume: 12.5}, candles[0])
+	require.Len(t, page.Candles, 2)
+	assert.True(t, page.HasMore, "a full page means older bars may exist")
+	assert.Equal(t, Candle{Time: 1700000000, Open: 100.5, High: 110, Low: 95, Close: 105.25, Volume: 12.5}, page.Candles[0])
 	assert.EqualValues(t, 1, provider.klineCalls.Load(), "identical requests within the cache time hit the provider once")
 	assert.Contains(t, provider.lastQuery.Load(), "symbol=BTCUSDT")
 	assert.Contains(t, provider.lastQuery.Load(), "interval=1m")
@@ -276,10 +277,10 @@ func TestDecimalsOf(t *testing.T) {
 }
 
 func TestIntervalAndSymbolValidation(t *testing.T) {
-	for _, valid := range []string{"1s", "1m", "15m", "4h", "1d", "1w", "1M"} {
+	for _, valid := range []string{"1s", "1m", "15m", "4h", "1d", "1w", "1M", "2m", "10s", "3M"} {
 		assert.True(t, ValidInterval(valid), valid)
 	}
-	for _, invalid := range []string{"", "2m", "1y", "1S", "60", "1m&x=1"} {
+	for _, invalid := range []string{"", "97m", "1y", "1S", "60", "1m&x=1"} {
 		assert.False(t, ValidInterval(invalid), invalid)
 	}
 	assert.True(t, ValidSymbolFormat("BTCUSDT"))

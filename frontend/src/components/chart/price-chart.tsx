@@ -3,7 +3,7 @@
 /**
  * Canvas price chart built on lightweight-charts: one main series in the chosen style, a volume
  * histogram in the lower fifth, crosshair, live updates, history paging at the left edge, the
- * indicator panes and the drawing layer.
+ * indicator panes, volume profiles and the drawing layer.
  * Colours come from the page's CSS variables so the chart matches the design tokens.
  */
 import {
@@ -33,6 +33,7 @@ import type { RenderLabels } from "@/features/drawings/render";
 import type { Drawing, DrawingKind } from "@/features/drawings/types";
 import { DrawingLayer } from "./drawing-layer";
 import { IndicatorLayer, type RenderedIndicator } from "./indicator-layer";
+import { VolumeProfileLayer } from "./volume-profile-layer";
 
 /** Logical index below which older history is requested while scrolling left. */
 const HISTORY_EDGE = 20;
@@ -100,6 +101,7 @@ export function PriceChart(props: PriceChartProps) {
   const volumeRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const indicatorLayerRef = useRef<IndicatorLayer | null>(null);
   const drawingLayerRef = useRef<DrawingLayer | null>(null);
+  const profileLayerRef = useRef<VolumeProfileLayer | null>(null);
   const renderedRef = useRef<{ chartType: ChartType; first: number; length: number } | null>(null);
   const callbacksRef = useRef({ onHover, onReachHistoryEdge });
   const drawingCallbacksRef = useRef({ onCreate: drawings.onCreate, onChange: drawings.onChange, onSelect: drawings.onSelect });
@@ -151,6 +153,7 @@ export function PriceChart(props: PriceChartProps) {
     chartRef.current = chart;
     volumeRef.current = volume;
     indicatorLayerRef.current = new IndicatorLayer(chart, 2);
+    profileLayerRef.current = new VolumeProfileLayer(chart);
     drawingLayerRef.current = new DrawingLayer(
       chart,
       container,
@@ -165,6 +168,8 @@ export function PriceChart(props: PriceChartProps) {
     return () => {
       drawingLayerRef.current?.destroy();
       drawingLayerRef.current = null;
+      profileLayerRef.current?.destroy();
+      profileLayerRef.current = null;
       indicatorLayerRef.current?.destroy();
       indicatorLayerRef.current = null;
       chart.unsubscribeCrosshairMove(handleCrosshair);
@@ -210,9 +215,11 @@ export function PriceChart(props: PriceChartProps) {
     if (!mainRef.current || rendered?.chartType !== chartType) {
       if (mainRef.current) {
         drawingLayerRef.current?.detach();
+        profileLayerRef.current?.detach();
         chart.removeSeries(mainRef.current);
       }
       mainRef.current = addMainSeries(chart, chartType, colors, pricePrecision);
+      profileLayerRef.current?.attachTo(mainRef.current);
       drawingLayerRef.current?.attachTo(mainRef.current);
       renderedRef.current = null;
     }
@@ -246,6 +253,7 @@ export function PriceChart(props: PriceChartProps) {
       layer.setPricePrecision(pricePrecision);
       layer.sync(indicators, candles, isLiveTick);
     }
+    profileLayerRef.current?.update(indicators, candles);
   }, [candles, indicators, chartType, pricePrecision]);
 
   // Drawings: repainted on every change of the drawings, the tool state or the bars.

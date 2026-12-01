@@ -9,6 +9,7 @@ function renderToolbar(overrides: Partial<Parameters<typeof ChartToolbar>[0]> = 
   const props = {
     symbol: "BTCUSDT",
     interval: "15m",
+    customIntervals: [] as string[],
     chartType: "candles" as const,
     scaleMode: "normal" as const,
     autoScale: true,
@@ -16,6 +17,7 @@ function renderToolbar(overrides: Partial<Parameters<typeof ChartToolbar>[0]> = 
     onOpenSearch: vi.fn(),
     onOpenIndicators: vi.fn(),
     onIntervalChange: vi.fn(),
+    onOpenCustomInterval: vi.fn(),
     onChartTypeChange: vi.fn(),
     onScaleModeChange: vi.fn(),
     onAutoScaleChange: vi.fn(),
@@ -71,5 +73,25 @@ describe("ChartToolbar", () => {
     renderToolbar({ connection: "reconnecting" });
 
     expect(screen.getByRole("status")).toHaveTextContent(de.chart.connection.reconnecting);
+  });
+
+  it("groups more timeframes, lists custom ones and offers a custom entry", async () => {
+    const user = userEvent.setup();
+    const props = renderToolbar({ interval: "10h", customIntervals: ["10h", "90m"] });
+
+    const more = screen.getByRole("button", { name: de.chart.moreTimeframes });
+    expect(more).toHaveTextContent("10H");
+    await user.click(more);
+
+    expect(screen.getByText(de.chart.timeframeGroups.seconds)).toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: "30s" })).toBeInTheDocument();
+    expect(screen.getByText(de.chart.timeframeGroups.custom)).toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: "10H" })).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getByRole("menuitemradio", { name: "90m" }));
+    expect(props.onIntervalChange).toHaveBeenCalledWith("90m");
+
+    await user.click(more);
+    await user.click(screen.getByRole("menuitem", { name: de.chart.customTimeframe }));
+    expect(props.onOpenCustomInterval).toHaveBeenCalled();
   });
 });

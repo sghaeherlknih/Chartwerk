@@ -219,6 +219,16 @@ describe("DrawingLayer", () => {
     expect(env.callbacks.onChange).not.toHaveBeenCalled();
   });
 
+  it("leaves chart scrolling on after selecting a locked drawing", () => {
+    env.layer.update(state({ drawings: [{ ...LINE, locked: true }] }));
+
+    pointer(env.container, "pointerdown", 150, 250);
+    pointer(env.container, "pointerup", 150, 250);
+
+    expect(env.callbacks.onSelect).toHaveBeenCalledWith(LINE.id);
+    expect(env.applyOptions).not.toHaveBeenCalledWith({ handleScroll: false, handleScale: false });
+  });
+
   it("clears the selection on empty chart space and ignores the axes", () => {
     env.layer.update(state({ drawings: [LINE], selectedId: LINE.id, tool: null }));
 

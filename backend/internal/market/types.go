@@ -50,8 +50,9 @@ type SymbolInfo struct {
 	PricePrecision int    `json:"pricePrecision"`
 }
 
-// intervals lists every supported candle interval with its nominal length. Second candles are
-// offered because the exchange provides them; many charting services charge for them.
+// intervals lists the provider's native candle intervals with their nominal length. Second candles
+// are offered because the exchange provides them; many charting services charge for them. Other
+// intervals are built from these (interval.go).
 var intervals = map[string]time.Duration{
 	"1s":  time.Second,
 	"1m":  time.Minute,
@@ -81,9 +82,9 @@ const (
 	DefaultCandles = 500
 )
 
-// ValidInterval reports whether interval is one of the supported candle intervals.
+// ValidInterval reports whether interval is a native or buildable candle interval.
 func ValidInterval(interval string) bool {
-	_, ok := intervals[interval]
+	_, ok := ParseInterval(interval)
 	return ok
 }
 

@@ -56,15 +56,42 @@ func TestCandlesReturnSymbolInfoAndBars(t *testing.T) {
 	assert.JSONEq(t, `{
 		"symbol":{"symbol":"BTCUSDT","base":"BTC","quote":"USDT","pricePrecision":2},
 		"interval":"1m",
-		"candles":[{"time":1700000000,"open":100,"high":110,"low":90,"close":105,"volume":12}]
+		"candles":[{"time":1700000000,"open":100,"high":110,"low":90,"close":105,"volume":12}],
+		"hasMore":true
 	}`, string(response.Body))
+}
+
+func TestCandlesBuildCustomIntervalsFromNativeBars(t *testing.T) {
+	_, client, _ := marketServer(t)
+
+	response := client.Do(http.MethodGet, "/api/v1/market/candles?symbol=BTCUSDT&interval=45m&limit=10", nil)
+
+	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
+	// The fake provider has a single bar, so the start of data is reached.
+	assert.JSONEq(t, `{
+		"symbol":{"symbol":"BTCUSDT","base":"BTC","quote":"USDT","pricePrecision":2},
+		"interval":"45m",
+		"candles":[{"time":1699998300,"open":100,"high":110,"low":90,"close":105,"volume":12}],
+		"hasMore":false
+	}`, string(response.Body))
+}
+
+func TestCandlesRejectIntervalsThatCannotBeBuilt(t *testing.T) {
+	_, client, _ := marketServer(t)
+
+	for _, interval := range []string{"97m", "60s", "1y", "13M"} {
+		response := client.Do(http.MethodGet, "/api/v1/market/candles?symbol=BTCUSDT&interval="+interval, nil)
+
+		assert.Equal(t, http.StatusBadRequest, response.Status, interval)
+		assert.Equal(t, "request.validation_failed", response.ErrorCode(), interval)
+	}
 }
 
 func TestCandlesValidateSymbolIntervalLimitAndEndTime(t *testing.T) {
 	_, client, _ := marketServer(t)
 	cases := map[string]string{
 		"symbol=BTC/USDT&interval=1m":                       "symbol",
-		"symbol=BTCUSDT&interval=2m":                        "interval",
+		"symbol=BTCUSDT&interval=97m":                       "interval",
 		"symbol=BTCUSDT&interval=1m&limit=1001":             "limit",
 		"symbol=BTCUSDT&interval=1m&endTime=yesterday":      "endTime",
 		"symbol=BTCUSDT&interval=1m&endTime=1000":           "endTime",
@@ -167,6 +194,34 @@ func TestLiveStreamSendsStatusThenCandleUpdates(t *testing.T) {
 		}
 		assert.JSONEq(t, `{"symbol":"BTCUSDT","interval":"1m","closed":false,
 			"candle":{"time":1700000060,"open":105,"high":108,"low":104,"close":107.5,"volume":2}}`, data)
+		return
+	}
+}
+
+func TestLiveStreamAggregatesCustomIntervalsFromTheBaseStream(t *testing.T) {
+	_, client, provider := marketServer(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	response := client.OpenStream(ctx, "/api/v1/market/stream?symbol=BTCUSDT&interval=4m")
+	defer func() { _ = response.Body.Close() }()
+
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	reader := bufio.NewReader(response.Body)
+	assert.ElementsMatch(t, []string{"btcusdt@kline_1m", "btcusdt@miniTicker"}, provider.WaitForSubscribe(t))
+	// The forming four-minute bar opened at 1699999920; the provider's REST bar at 1700000000
+	// (open 100, high 110, low 90, volume 12) was loaded as its first base bar.
+	provider.Push(t, "btcusdt@kline_1m",
+		`{"e":"kline","E":1700000061000,"s":"BTCUSDT","k":{"t":1700000060000,"T":1700000119999,"s":"BTCUSDT","i":"1m",`+
+			`"f":1,"L":2,"o":"105","c":"107.5","h":"108","l":"104","v":"2","n":2,"x":false,"q":"1","V":"1","Q":"1","B":"0"}}`)
+
+	for {
+		name, data := readEvent(t, reader)
+		if name != "candle" {
+			continue
+		}
+		assert.JSONEq(t, `{"symbol":"BTCUSDT","interval":"4m","closed":false,
+			"candle":{"time":1699999920,"open":100,"high":110,"low":90,"close":107.5,"volume":14}}`, data)
 		return
 	}
 }

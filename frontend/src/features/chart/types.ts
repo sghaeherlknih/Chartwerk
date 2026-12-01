@@ -34,6 +34,8 @@ export type CandleResponse = {
   symbol: SymbolInfo;
   interval: string;
   candles: Candle[];
+  /** Whether older bars may exist (pages of custom timeframes can be shorter than requested). */
+  hasMore?: boolean;
 };
 
 export type CandleUpdate = {

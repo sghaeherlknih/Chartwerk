@@ -2,6 +2,7 @@ package market
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -105,16 +106,94 @@ func (s *Service) Symbol(ctx context.Context, symbol string) (SymbolInfo, error)
 	return info, nil
 }
 
+// CandlePage is one page of bars, oldest first. HasMore tells whether older bars may exist.
+type CandlePage struct {
+	Candles []Candle
+	HasMore bool
+}
+
 // Candles returns up to limit bars of symbol, ending at endTime (zero: the latest bars).
-func (s *Service) Candles(ctx context.Context, symbol, interval string, limit int, endTime time.Time) ([]Candle, error) {
+// Aggregated intervals read up to MaxBaseCandles native bars, so a page may hold fewer bars.
+func (s *Service) Candles(ctx context.Context, symbol, code string, limit int, endTime time.Time) (CandlePage, error) {
+	interval, ok := ParseInterval(code)
+	if !ok {
+		return CandlePage{}, fmt.Errorf("candles: unsupported interval %q", code)
+	}
 	if _, err := s.Symbol(ctx, symbol); err != nil {
+		return CandlePage{}, err
+	}
+	if !interval.Aggregated() {
+		candles, err := s.nativeCandles(ctx, symbol, code, limit, endTime)
+		return CandlePage{Candles: candles, HasMore: len(candles) == limit}, err
+	}
+	// One extra bar's worth of base bars: the oldest bar is usually cut off and dropped.
+	want := min((limit+1)*interval.Factor, MaxBaseCandles)
+	base, reachedStart, err := s.baseCandles(ctx, symbol, interval.Base, want, endTime)
+	if err != nil {
+		return CandlePage{}, err
+	}
+	bars := aggregateCandles(base, interval)
+	if !reachedStart && len(bars) > 0 && interval.BucketStart(base[0].Time) != base[0].Time {
+		bars = bars[1:] // incomplete: its first base bars lie before this page
+	}
+	if len(bars) > limit {
+		bars = bars[len(bars)-limit:]
+	}
+	return CandlePage{Candles: bars, HasMore: !reachedStart}, nil
+}
+
+// CurrentBars returns the native bars of the aggregated bar that is forming now, used to start
+// live aggregation with the complete bar.
+func (s *Service) CurrentBars(ctx context.Context, symbol string, interval Interval) ([]Candle, error) {
+	latest, err := s.nativeCandles(ctx, symbol, interval.Base, interval.Factor, time.Time{})
+	if err != nil || len(latest) == 0 {
 		return nil, err
 	}
+	current := interval.BucketStart(latest[len(latest)-1].Time)
+	first := slices.IndexFunc(latest, func(bar Candle) bool { return interval.BucketStart(bar.Time) == current })
+	return latest[first:], nil
+}
+
+// baseCandles reads up to want native bars ending at endTime, newest page first, and returns
+// them oldest first. reachedStart is true when the provider has no older bars.
+func (s *Service) baseCandles(ctx context.Context, symbol, interval string, want int, endTime time.Time) ([]Candle, bool, error) {
+	var pages [][]Candle
+	total := 0
+	end := endTime
+	for total < want {
+		size := min(MaxCandles, want-total)
+		page, err := s.nativeCandles(ctx, symbol, interval, size, end)
+		if err != nil {
+			return nil, false, err
+		}
+		if len(page) > 0 {
+			pages = append(pages, page)
+			total += len(page)
+		}
+		if len(page) < size {
+			return joinPages(pages), true, nil
+		}
+		end = time.Unix(page[0].Time, 0).Add(-time.Millisecond)
+	}
+	return joinPages(pages), false, nil
+}
+
+// joinPages concatenates pages that were read newest first into one ascending slice.
+func joinPages(pages [][]Candle) []Candle {
+	var result []Candle
+	for i := len(pages) - 1; i >= 0; i-- {
+		result = append(result, pages[i]...)
+	}
+	return result
+}
+
+// nativeCandles reads bars of a provider interval through the cache.
+func (s *Service) nativeCandles(ctx context.Context, symbol, interval string, limit int, endTime time.Time) ([]Candle, error) {
 	cache := s.candles
 	if !endTime.IsZero() {
 		cache = s.history
 	}
-	key := symbol + "|" + interval + "|" + strconv.Itoa(limit) + "|" + strconv.FormatInt(endTime.Unix(), 10)
+	key := symbol + "|" + interval + "|" + strconv.Itoa(limit) + "|" + strconv.FormatInt(endTime.UnixMilli(), 10)
 	if cached, ok := cache.get(key); ok {
 		return cached, nil
 	}

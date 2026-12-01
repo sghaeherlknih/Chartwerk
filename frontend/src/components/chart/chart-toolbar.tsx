@@ -10,18 +10,22 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { TIMEFRAMES } from "@/features/chart/timeframes";
+import { findTimeframe, TIMEFRAMES, type Timeframe } from "@/features/chart/timeframes";
 import { CHART_TYPES, type ChartType, type ConnectionState, type ScaleMode } from "@/features/chart/types";
 import { cn } from "@/lib/utils";
 
 type ChartToolbarProps = {
   symbol: string;
   interval: string;
+  /** Recently used custom timeframes. */
+  customIntervals: string[];
   chartType: ChartType;
   scaleMode: ScaleMode;
   autoScale: boolean;
@@ -29,6 +33,7 @@ type ChartToolbarProps = {
   onOpenSearch: () => void;
   onOpenIndicators: () => void;
   onIntervalChange: (interval: string) => void;
+  onOpenCustomInterval: () => void;
   onChartTypeChange: (chartType: ChartType) => void;
   onScaleModeChange: (mode: ScaleMode) => void;
   onAutoScaleChange: (autoScale: boolean) => void;
@@ -36,8 +41,13 @@ type ChartToolbarProps = {
 
 export function ChartToolbar(props: ChartToolbarProps) {
   const t = useTranslations("chart");
-  const secondary = TIMEFRAMES.filter((timeframe) => !timeframe.primary);
-  const secondaryActive = secondary.find((timeframe) => timeframe.value === props.interval);
+  const active = findTimeframe(props.interval);
+  const secondaryActive = active && !active.primary ? active : undefined;
+  const groups = MENU_GROUPS.map((group) => ({
+    key: group.key,
+    items: TIMEFRAMES.filter((timeframe) => !timeframe.primary && group.units.includes(timeframe.value.slice(-1))),
+  }));
+  const custom = props.customIntervals.map(findTimeframe).filter((timeframe): timeframe is Timeframe => timeframe !== undefined);
 
   return (
     <div role="toolbar" aria-label={t("toolbar")} className="flex items-center gap-1 overflow-x-auto border-b px-2 py-1.5 [scrollbar-width:none]">
@@ -64,14 +74,15 @@ export function ChartToolbar(props: ChartToolbarProps) {
               <ChevronDown aria-hidden="true" className="size-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent>
+          <DropdownMenuContent className="max-h-[70vh] overflow-y-auto">
             <DropdownMenuRadioGroup value={props.interval} onValueChange={props.onIntervalChange}>
-              {secondary.map((timeframe) => (
-                <DropdownMenuRadioItem key={timeframe.value} value={timeframe.value} className="font-mono">
-                  {timeframe.label}
-                </DropdownMenuRadioItem>
+              {groups.map((group) => (
+                <TimeframeGroup key={group.key} label={t(`timeframeGroups.${group.key}`)} items={group.items} />
               ))}
+              {custom.length > 0 ? <TimeframeGroup label={t("timeframeGroups.custom")} items={custom} /> : null}
             </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={props.onOpenCustomInterval}>{t("customTimeframe")}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -123,6 +134,30 @@ export function ChartToolbar(props: ChartToolbarProps) {
         <ConnectionBadge state={props.connection} />
       </div>
     </div>
+  );
+}
+
+/** Menu sections of the preset timeframes, by the unit letter of their code. */
+const MENU_GROUPS: readonly { key: "seconds" | "minutes" | "hours" | "days"; units: readonly string[] }[] = [
+  { key: "seconds", units: ["s"] },
+  { key: "minutes", units: ["m"] },
+  { key: "hours", units: ["h"] },
+  { key: "days", units: ["d", "w", "M"] },
+];
+
+function TimeframeGroup({ label, items }: { label: string; items: Timeframe[] }) {
+  if (items.length === 0) {
+    return null;
+  }
+  return (
+    <>
+      <DropdownMenuLabel className="eyebrow">{label}</DropdownMenuLabel>
+      {items.map((timeframe) => (
+        <DropdownMenuRadioItem key={timeframe.value} value={timeframe.value} className="font-mono">
+          {timeframe.label}
+        </DropdownMenuRadioItem>
+      ))}
+    </>
   );
 }
 

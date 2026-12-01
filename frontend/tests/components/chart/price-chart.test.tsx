@@ -26,7 +26,7 @@ const fake = vi.hoisted(() => {
     priceScaleOptions: vi.fn(),
     applyOptions: vi.fn(),
     remove: vi.fn(),
-    rangeHandler: null as ((range: { from: number; to: number } | null) => void) | null,
+    rangeHandlers: [] as ((range: { from: number; to: number } | null) => void)[],
     crosshairHandler: null as ((param: { time?: number }) => void) | null,
   };
   const chart = {
@@ -53,7 +53,7 @@ const fake = vi.hoisted(() => {
     subscribeCrosshairMove: (handler: typeof state.crosshairHandler) => (state.crosshairHandler = handler),
     unsubscribeCrosshairMove: vi.fn(),
     timeScale: () => ({
-      subscribeVisibleLogicalRangeChange: (handler: typeof state.rangeHandler) => (state.rangeHandler = handler),
+      subscribeVisibleLogicalRangeChange: (handler: (typeof state.rangeHandlers)[number]) => state.rangeHandlers.push(handler),
       unsubscribeVisibleLogicalRangeChange: vi.fn(),
       getVisibleLogicalRange: () => state.visibleRange,
       setVisibleLogicalRange: state.setVisibleLogicalRange,
@@ -136,6 +136,7 @@ describe("PriceChart", () => {
     fake.state.series = [];
     fake.state.removed = [];
     fake.state.visibleRange = { from: 5, to: 50 };
+    fake.state.rangeHandlers = [];
     vi.clearAllMocks();
     vi.spyOn(window, "getComputedStyle").mockReturnValue({
       getPropertyValue: (name: string) => TOKENS[name] ?? "",
@@ -187,15 +188,16 @@ describe("PriceChart", () => {
     expect(mainSeries().setData).toHaveBeenCalledWith([{ time: 60, value: 100 }]);
   });
 
-  it("keeps the drawings on the main series when the chart style changes", () => {
+  it("keeps volume profiles and drawings on the main series when the chart style changes", () => {
     const { rerender } = render(ui({ candles: [bar(60)] }));
     const candles = mainSeries();
-    expect(candles.attachPrimitive).toHaveBeenCalledTimes(1);
+    const primitives = candles.attachPrimitive.mock.calls.map(([primitive]) => primitive);
+    expect(primitives).toHaveLength(2);
 
     rerender(ui({ candles: [bar(60)], chartType: "area" }));
 
-    expect(candles.detachPrimitive).toHaveBeenCalledWith(candles.attachPrimitive.mock.calls[0][0]);
-    expect(mainSeries().attachPrimitive).toHaveBeenCalledWith(candles.attachPrimitive.mock.calls[0][0]);
+    expect(candles.detachPrimitive.mock.calls.map(([primitive]) => primitive)).toEqual(expect.arrayContaining(primitives));
+    expect(mainSeries().attachPrimitive.mock.calls.map(([primitive]) => primitive)).toEqual(primitives);
     expect(volumeSeries().attachPrimitive).not.toHaveBeenCalled();
   });
 
@@ -219,8 +221,8 @@ describe("PriceChart", () => {
 
     fake.state.crosshairHandler?.({ time: 60 });
     fake.state.crosshairHandler?.({});
-    fake.state.rangeHandler?.({ from: 100, to: 200 });
-    fake.state.rangeHandler?.({ from: 3, to: 80 });
+    fake.state.rangeHandlers.forEach((handler) => handler({ from: 100, to: 200 }));
+    fake.state.rangeHandlers.forEach((handler) => handler({ from: 3, to: 80 }));
 
     expect(onHover).toHaveBeenNthCalledWith(1, 60);
     expect(onHover).toHaveBeenNthCalledWith(2, null);

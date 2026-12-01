@@ -65,7 +65,7 @@ func (h *MarketHandler) Symbols(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, h.logger, http.StatusOK, map[string]any{"items": symbols})
 }
 
-// Candles returns historical bars for one symbol and interval.
+// Candles returns historical bars for one symbol and interval (native or aggregated).
 func (h *MarketHandler) Candles(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	symbol := strings.ToUpper(query.Get(fieldSymbol))
@@ -78,7 +78,7 @@ func (h *MarketHandler) Candles(w http.ResponseWriter, r *http.Request) {
 		rejectFields(w, r, h.logger, issues)
 		return
 	}
-	candles, err := h.market.Candles(r.Context(), symbol, interval, limit, endTime)
+	page, err := h.market.Candles(r.Context(), symbol, interval, limit, endTime)
 	if err != nil {
 		h.writeMarketError(w, r, "load candles", err)
 		return
@@ -88,7 +88,11 @@ func (h *MarketHandler) Candles(w http.ResponseWriter, r *http.Request) {
 		h.writeMarketError(w, r, "load symbol", err)
 		return
 	}
-	writeJSON(w, r, h.logger, http.StatusOK, map[string]any{"symbol": info, "interval": interval, "candles": candles})
+	candles := page.Candles
+	if candles == nil {
+		candles = []market.Candle{}
+	}
+	writeJSON(w, r, h.logger, http.StatusOK, map[string]any{"symbol": info, "interval": interval, "candles": candles, "hasMore": page.HasMore})
 }
 
 // Tickers returns the 24h statistics of up to maxTickerSymbols symbols.

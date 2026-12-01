@@ -8,7 +8,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { MAX_INDICATORS, sanitizeIndicatorConfig } from "@/features/indicators/registry";
 import type { IndicatorConfig } from "@/features/indicators/types";
-import { DEFAULT_TIMEFRAME, findTimeframe } from "./timeframes";
+import { DEFAULT_TIMEFRAME, findTimeframe, isPreset } from "./timeframes";
 import { CHART_TYPES, SCALE_MODES, type ChartType, type ScaleMode } from "./types";
 
 export type ChartPreferences = {
@@ -18,7 +18,12 @@ export type ChartPreferences = {
   scaleMode: ScaleMode;
   autoScale: boolean;
   indicators: IndicatorConfig[];
+  /** Recently used custom timeframes, newest first. */
+  customIntervals: string[];
 };
+
+/** Custom timeframes kept in the menu. */
+export const MAX_CUSTOM_INTERVALS = 6;
 
 export const DEFAULT_PREFERENCES: ChartPreferences = {
   symbol: "BTCUSDT",
@@ -27,6 +32,7 @@ export const DEFAULT_PREFERENCES: ChartPreferences = {
   scaleMode: "normal",
   autoScale: true,
   indicators: [],
+  customIntervals: [],
 };
 
 const STORAGE_KEY = "chart-workspace:v1";
@@ -55,7 +61,26 @@ export function parsePreferences(raw: string | null): ChartPreferences {
     scaleMode: (SCALE_MODES as readonly unknown[]).includes(stored.scaleMode) ? (stored.scaleMode as ScaleMode) : DEFAULT_PREFERENCES.scaleMode,
     autoScale: typeof stored.autoScale === "boolean" ? stored.autoScale : DEFAULT_PREFERENCES.autoScale,
     indicators: parseIndicators(stored.indicators),
+    customIntervals: parseCustomIntervals(stored.customIntervals),
   };
+}
+
+/** Puts a custom timeframe first in the remembered list; presets are not remembered. */
+export function rememberInterval(list: readonly string[], interval: string): string[] {
+  if (isPreset(interval) || !findTimeframe(interval)) {
+    return [...list];
+  }
+  return [interval, ...list.filter((entry) => entry !== interval)].slice(0, MAX_CUSTOM_INTERVALS);
+}
+
+function parseCustomIntervals(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return [...new Set(raw.filter((entry): entry is string => typeof entry === "string" && !isPreset(entry) && findTimeframe(entry) !== undefined))].slice(
+    0,
+    MAX_CUSTOM_INTERVALS,
+  );
 }
 
 /** Keeps every valid stored indicator (unique ids, at most MAX_INDICATORS). */

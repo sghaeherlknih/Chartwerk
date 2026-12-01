@@ -168,6 +168,29 @@
     "timeframes": "Zeitrahmen",
     "timeframe": "Zeitrahmen {label}",
     "moreTimeframes": "Weitere Zeitrahmen",
+    "customTimeframe": "Eigener Zeitrahmen …",
+    "customTitle": "Eigener Zeitrahmen",
+    "customDescription": "Chartwerk bildet ihn aus den Kerzen der Börse, z. B. 45 Minuten aus 15-Minuten-Kerzen. Bis zu 60 Börsenkerzen ergeben eine Kerze.",
+    "customCount": "Anzahl",
+    "customUnit": "Einheit",
+    "customApply": "Anzeigen",
+    "customCancel": "Abbrechen",
+    "customInvalid": "Nicht möglich. Erlaubt sind 1 bis {max} {unit}, bei großen Werten nur Vielfache vorhandener Kerzen (z. B. 90 Minuten, aber nicht 97).",
+    "timeframeGroups": {
+      "seconds": "Sekunden",
+      "minutes": "Minuten",
+      "hours": "Stunden",
+      "days": "Tage und länger",
+      "custom": "Eigene"
+    },
+    "units": {
+      "s": "Sekunden",
+      "m": "Minuten",
+      "h": "Stunden",
+      "d": "Tage",
+      "w": "Wochen",
+      "M": "Monate"
+    },
     "chartType": "Darstellung",
     "chartTypes": {
       "candles": "Kerzen",
@@ -349,6 +372,10 @@
       "cmf": {
         "short": "CMF",
         "name": "Chaikin Money Flow"
+      },
+      "vrvp": {
+        "short": "VRVP",
+        "name": "Volumenprofil (sichtbarer Bereich)"
       }
     },
     "inputs": {
@@ -373,7 +400,10 @@
       "kSmoothing": "%K-Glättung",
       "dSmoothing": "%D-Glättung",
       "rsiLength": "RSI-Länge",
-      "stochLength": "Stochastik-Länge"
+      "stochLength": "Stochastik-Länge",
+      "rows": "Preiszeilen",
+      "valueArea": "Value Area (%)",
+      "width": "Breite (% des Charts)"
     },
     "plots": {
       "value": "Wert",
@@ -394,7 +424,8 @@
       "macd": "MACD",
       "signal": "Signal",
       "k": "%K",
-      "d": "%D"
+      "d": "%D",
+      "poc": "Point of Control"
     },
     "sources": {
       "close": "Schluss",

@@ -30,13 +30,15 @@ function run(type: string): IndicatorOutput {
 const lastFinite = (values: number[]) => values.filter(Number.isFinite).at(-1)!;
 
 describe("every indicator definition", () => {
-  it("offers 28 indicators with unique types", () => {
+  it("offers 28 series indicators and the volume profile, with unique types", () => {
     const types = INDICATORS.map((definition) => definition.type);
-    expect(types).toHaveLength(28);
-    expect(new Set(types).size).toBe(28);
+    expect(types).toHaveLength(29);
+    expect(new Set(types).size).toBe(29);
+    expect(INDICATORS.filter((definition) => definition.render === "profile").map((definition) => definition.type)).toEqual(["vrvp"]);
   });
 
-  for (const definition of INDICATORS) {
+  // Profiles are computed from the visible bars by the chart layer (volume-profile tests).
+  for (const definition of INDICATORS.filter((candidate) => candidate.render !== "profile")) {
     it(`${definition.type} returns one aligned series per plot with values after warm-up`, () => {
       const output = definition.compute(candles, createIndicatorConfig(definition, "test").inputs);
       const expectedLength = candles.length + (output.futureBars ?? 0);

@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { DEFAULT_PREFERENCES, parsePreferences, useChartPreferences } from "@/features/chart/preferences";
+import { DEFAULT_PREFERENCES, MAX_CUSTOM_INTERVALS, parsePreferences, rememberInterval, useChartPreferences } from "@/features/chart/preferences";
 
 describe("parsePreferences", () => {
   it("uses defaults for missing or unreadable settings", () => {
@@ -30,6 +30,25 @@ describe("parsePreferences", () => {
     );
 
     expect(parsed.indicators.map((i) => [i.id, i.type, i.inputs.length])).toEqual([["a", "rsi", 21]]);
+  });
+
+  it("accepts custom timeframes and keeps only valid remembered ones", () => {
+    const parsed = parsePreferences(
+      JSON.stringify({ interval: "90m", customIntervals: ["90m", "15m", "97m", "10h", "90m", 5, "2w", "7s", "3h5", "36h", "45s", "13d"] }),
+    );
+
+    expect(parsed.interval).toBe("90m");
+    expect(parsed.customIntervals).toEqual(["90m", "10h", "2w", "7s", "36h", "45s"]);
+    expect(parsePreferences(JSON.stringify({ interval: "97m" })).interval).toBe(DEFAULT_PREFERENCES.interval);
+  });
+
+  it("remembers custom timeframes newest first, but not presets", () => {
+    expect(rememberInterval(["10h", "90m"], "90m")).toEqual(["90m", "10h"]);
+    expect(rememberInterval(["10h"], "15m")).toEqual(["10h"]);
+    expect(rememberInterval(["10h"], "97m")).toEqual(["10h"]);
+    const full = ["2m", "4m", "6m", "7m", "8m", "9m"];
+    expect(full).toHaveLength(MAX_CUSTOM_INTERVALS);
+    expect(rememberInterval(full, "11m")).toEqual(["11m", "2m", "4m", "6m", "7m", "8m"]);
   });
 
   it("rejects symbols that are not plain exchange symbols", () => {

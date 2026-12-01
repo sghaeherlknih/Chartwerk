@@ -55,6 +55,11 @@ export type IndicatorDefinition = {
   /** Fixed value range of the pane, e.g. 0 to 100. */
   range?: { min: number; max: number };
   format: ValueFormat;
+  /**
+   * "series" (default) draws the plots as chart series. "profile" is drawn by the volume profile
+   * layer from the visible bars; its plots only define the colours and compute returns nothing.
+   */
+  render?: "series" | "profile";
   compute: (candles: readonly Candle[], inputs: InputValues) => IndicatorOutput;
 };
 

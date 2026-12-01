@@ -39,6 +39,10 @@ type SeriesState = {
 
 const EMPTY_SERIES: SeriesState = { key: "", symbolInfo: null, candles: [], error: null, hasMoreHistory: true };
 
+function hasMore(page: CandleResponse): boolean {
+  return page.hasMore ?? page.candles.length === CANDLE_PAGE_SIZE;
+}
+
 function candlesPath(symbol: string, interval: string, endTimeMillis?: number): string {
   const query = new URLSearchParams({ symbol, interval, limit: String(CANDLE_PAGE_SIZE) });
   if (endTimeMillis !== undefined) {
@@ -60,6 +64,7 @@ export function useMarketData(symbol: string, interval: string): MarketData {
     let pending: Candle[] = [];
     let initialLoaded = false;
     let opens = 0;
+    let lastStatus = "";
 
     const applyPage = (page: CandleResponse) => {
       if (cancelled) {
@@ -77,7 +82,7 @@ export function useMarketData(symbol: string, interval: string): MarketData {
           symbolInfo: page.symbol,
           candles,
           error: null,
-          hasMoreHistory: previous.key === key ? previous.hasMoreHistory : page.candles.length === CANDLE_PAGE_SIZE,
+          hasMoreHistory: previous.key === key ? previous.hasMoreHistory : hasMore(page),
         };
       });
       initialLoaded = true;
@@ -113,6 +118,11 @@ export function useMarketData(symbol: string, interval: string): MarketData {
     });
     source.addEventListener("status", (event) => {
       const status = JSON.parse((event as MessageEvent<string>).data) as { state: string };
+      // The backend lost the exchange connection meanwhile: bars may have closed unseen.
+      if (status.state === "live" && lastStatus === "reconnecting") {
+        void loadLatest();
+      }
+      lastStatus = status.state;
       setConnection({ key, state: status.state === "live" ? "live" : "reconnecting" });
     });
     source.addEventListener("error", () => {
@@ -143,7 +153,7 @@ export function useMarketData(symbol: string, interval: string): MarketData {
               ? {
                   ...previous,
                   candles: mergeSeries(page.candles, previous.candles),
-                  hasMoreHistory: page.candles.length === CANDLE_PAGE_SIZE,
+                  hasMoreHistory: hasMore(page),
                 }
               : previous,
           );
