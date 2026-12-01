@@ -261,7 +261,9 @@
       "4": "Vier Charts (2 × 2)"
     },
     "panes": "Charts",
-    "trade": "Handel"
+    "trade": "Handel",
+    "strategy": "Strategietester",
+    "strategyShort": "Strategie"
   },
   "indicators": {
     "pickerTitle": "Indikatoren",
@@ -729,6 +731,102 @@
       "takeProfit": "TP",
       "stopLoss": "SL",
       "order": "{type} {side}"
+    }
+  },
+  "strategy": {
+    "panel": "Strategietester",
+    "strategy": "Strategie",
+    "close": "Strategietester schließen",
+    "tabs": {
+      "overview": "Übersicht",
+      "trades": "Trades ({count})",
+      "settings": "Einstellungen"
+    },
+    "noData": "Keine Kerzen geladen.",
+    "noTrades": "Keine Trades. Die Strategie hat auf den geladenen Kerzen kein Signal gegeben.",
+    "metricsLabel": "Kennzahlen",
+    "metrics": {
+      "netProfit": "Nettogewinn",
+      "buyAndHold": "Buy & Hold",
+      "trades": "Trades",
+      "winsLosses": "{wins} Gewinner, {losses} Verlierer",
+      "winRate": "Trefferquote",
+      "profitFactor": "Profitfaktor",
+      "maxDrawdown": "Max. Drawdown",
+      "averageTrade": "Ø Trade",
+      "largestWinLoss": "Größter Gewinn / Verlust",
+      "fees": "Gebühren",
+      "exposure": "Zeit im Markt"
+    },
+    "equity": "Strategie",
+    "buyAndHold": "Buy & Hold",
+    "equityLabel": "Kontoverlauf der Strategie im Vergleich zu Buy & Hold",
+    "columns": {
+      "direction": "Richtung",
+      "entry": "Einstieg",
+      "exit": "Ausstieg",
+      "profit": "Gewinn"
+    },
+    "directions": {
+      "long": "Long",
+      "short": "Short"
+    },
+    "reasons": {
+      "signal": "Signal",
+      "stopLoss": "Stop-Loss",
+      "takeProfit": "Take-Profit",
+      "end": "Ende"
+    },
+    "inputs": "Strategie-Parameter",
+    "backtest": "Backtest",
+    "capital": "Startkapital",
+    "positionSize": "Positionsgröße (% des Kontos)",
+    "fee": "Gebühr pro Ausführung (%)",
+    "direction": "Richtung",
+    "directionOptions": {
+      "long": "Nur Long",
+      "short": "Nur Short",
+      "both": "Long und Short"
+    },
+    "stopLoss": "Stop-Loss (%)",
+    "takeProfit": "Take-Profit (%)",
+    "inputLabels": {
+      "fast": "Schnell",
+      "slow": "Langsam",
+      "signal": "Signal",
+      "length": "Länge",
+      "lower": "Untere Schwelle",
+      "upper": "Obere Schwelle",
+      "multiplier": "Faktor",
+      "entry": "Einstiegsperiode",
+      "exit": "Ausstiegsperiode",
+      "factor": "Faktor"
+    },
+    "strategies": {
+      "maCross": {
+        "name": "MA-Kreuzung",
+        "description": "Long, wenn der schnelle EMA den langsamen nach oben kreuzt; Ausstieg beim Kreuzen nach unten."
+      },
+      "rsiReversion": {
+        "name": "RSI-Umkehr",
+        "description": "Long, wenn der RSI die untere Schwelle wieder nach oben kreuzt; Ausstieg über der oberen Schwelle."
+      },
+      "macdCross": {
+        "name": "MACD-Kreuzung",
+        "description": "Long, wenn die MACD-Linie ihre Signallinie nach oben kreuzt; Ausstieg beim Kreuzen nach unten."
+      },
+      "bollingerReversion": {
+        "name": "Bollinger-Umkehr",
+        "description": "Long, wenn der Schlusskurs unter das untere Band fällt; Ausstieg an der Mittellinie."
+      },
+      "donchianBreakout": {
+        "name": "Donchian-Ausbruch",
+        "description": "Long bei einem neuen Hoch der Einstiegsperiode; Ausstieg bei einem Tief der Ausstiegsperiode (Turtle-Regel)."
+      },
+      "supertrendFlip": {
+        "name": "Supertrend-Wechsel",
+        "description": "Handelt jeden Richtungswechsel des Supertrends."
+      }
     }
   }
 }

@@ -25,8 +25,9 @@ const drawingOf = (id: string, kind: Drawing["kind"], points: Drawing["points"])
 // The canvas chart is covered by its own test; here it only reports what it would draw and lets
 // the test complete drawings as the drawing layer would.
 vi.mock("@/components/chart/price-chart", () => ({
-  PriceChart: ({ candles, chartType, drawings }: { candles: unknown[]; chartType: string; indicators: unknown[]; drawings: ChartDrawings }) => (
+  PriceChart: ({ candles, chartType, drawings, markers }: { candles: unknown[]; chartType: string; indicators: unknown[]; drawings: ChartDrawings; markers?: unknown[] }) => (
     <div
+      data-markers={markers?.length ?? 0}
       data-testid="price-chart"
       data-bars={candles.length}
       data-type={chartType}
@@ -306,5 +307,23 @@ describe("ChartWorkspace", () => {
     await user.click(within(controls).getByRole("button", { name: de.replay.exit }));
     expect(chart).toHaveAttribute("data-bars", "150");
     expect(screen.queryByRole("toolbar", { name: de.replay.toolbar })).not.toBeInTheDocument();
+  });
+
+  it("opens the strategy tester and marks its trades in the chart", async () => {
+    const candles = Array.from({ length: 200 }, (_, i) => {
+      const close = 100 + 15 * Math.sin(i / 8);
+      return { time: (i + 1) * 900, open: close - 0.5, high: close + 1, low: close - 1, close, volume: 2 };
+    });
+    mockBackend([jsonResponse(200, { ...PAGE, candles })]);
+    renderWithIntl(<ChartWorkspace />);
+    const user = userEvent.setup();
+    await screen.findByText("BTC/USDT");
+
+    await user.click(screen.getByRole("button", { name: de.chart.strategy }));
+
+    expect(screen.getByRole("region", { name: de.strategy.panel })).toBeInTheDocument();
+    expect(Number(screen.getByTestId("price-chart").getAttribute("data-markers"))).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: de.strategy.close }));
+    expect(screen.getByTestId("price-chart")).toHaveAttribute("data-markers", "0");
   });
 });

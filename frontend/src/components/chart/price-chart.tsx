@@ -12,6 +12,7 @@ import {
   BaselineSeries,
   CandlestickSeries,
   createChart,
+  createSeriesMarkers,
   CrosshairMode,
   HistogramSeries,
   LineSeries,
@@ -20,6 +21,8 @@ import {
   PriceScaleMode,
   type IChartApi,
   type IPriceLine,
+  type ISeriesMarkersPluginApi,
+  type SeriesMarker,
   type ISeriesApi,
   type MouseEventParams,
   type SeriesType,
@@ -70,11 +73,22 @@ export type PriceLevel = {
 
 const LEVEL_STYLE = { solid: LineStyle.Solid, dashed: LineStyle.Dashed, dotted: LineStyle.Dotted } as const;
 
+/** A marker on a bar, e.g. the entries and exits of a backtest. */
+export type ChartMarker = {
+  time: number;
+  position: "aboveBar" | "belowBar";
+  shape: "arrowUp" | "arrowDown" | "circle";
+  color: string;
+  text?: string;
+};
+
 type PriceChartProps = {
   candles: Candle[];
   drawings: ChartDrawings;
   /** Price lines: active alerts, paper positions with take-profit and stop-loss, open orders. */
   levels?: PriceLevel[];
+  /** Bar markers, sorted by time. */
+  markers?: ChartMarker[];
   indicators: RenderedIndicator[];
   chartType: ChartType;
   scaleMode: ScaleMode;
@@ -111,7 +125,7 @@ const SCALE_MODE: Record<ScaleMode, PriceScaleMode> = {
 };
 
 export function PriceChart(props: PriceChartProps) {
-  const { candles, drawings, indicators, chartType, scaleMode, autoScale, pricePrecision, showSeconds, onHover, onReachHistoryEdge, onChartClick, levels } = props;
+  const { candles, drawings, indicators, chartType, scaleMode, autoScale, pricePrecision, showSeconds, onHover, onReachHistoryEdge, onChartClick, levels, markers } = props;
   const locale = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -122,6 +136,7 @@ export function PriceChart(props: PriceChartProps) {
   const drawingLayerRef = useRef<DrawingLayer | null>(null);
   const profileLayerRef = useRef<VolumeProfileLayer | null>(null);
   const renderedRef = useRef<{ chartType: ChartType; first: number; length: number } | null>(null);
+  const markersRef = useRef<{ series: ISeriesApi<SeriesType>; api: ISeriesMarkersPluginApi<Time> } | null>(null);
   const levelLinesRef = useRef<{ series: ISeriesApi<SeriesType>; lines: IPriceLine[] } | null>(null);
   const callbacksRef = useRef({ onHover, onReachHistoryEdge, onChartClick });
   const drawingCallbacksRef = useRef({ onCreate: drawings.onCreate, onChange: drawings.onChange, onSelect: drawings.onSelect });
@@ -304,6 +319,29 @@ export function PriceChart(props: PriceChartProps) {
     );
     levelLinesRef.current = { series: main, lines };
   }, [levels, chartType]);
+
+  // Bar markers, moved to a new series when the style changes.
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main) {
+      return;
+    }
+    if (markersRef.current?.series !== main) {
+      if (!markers?.length && !markersRef.current) {
+        return;
+      }
+      markersRef.current = { series: main, api: createSeriesMarkers(main, []) };
+    }
+    markersRef.current.api.setMarkers(
+      (markers ?? []).map((marker): SeriesMarker<Time> => ({
+        time: marker.time as UTCTimestamp,
+        position: marker.position,
+        shape: marker.shape,
+        color: marker.color,
+        text: marker.text,
+      })),
+    );
+  }, [markers, chartType]);
 
   // Drawings: repainted on every change of the drawings, the tool state or the bars.
   const { symbol, items, selectedId, hidden, tool, magnet, barSeconds, labels } = drawings;

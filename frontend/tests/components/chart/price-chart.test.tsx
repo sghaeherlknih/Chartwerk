@@ -31,6 +31,7 @@ const fake = vi.hoisted(() => {
     rangeHandlers: [] as ((range: { from: number; to: number } | null) => void)[],
     crosshairHandler: null as ((param: { time?: number }) => void) | null,
     clickHandler: null as ((param: { time?: number }) => void) | null,
+    markerApis: [] as { series: unknown; setMarkers: ReturnType<typeof vi.fn> }[],
   };
   const chart = {
     addSeries: (definition: { kind: string }, options: Record<string, unknown> = {}) => {
@@ -75,6 +76,11 @@ const fake = vi.hoisted(() => {
 
 vi.mock("lightweight-charts", () => ({
   createChart: () => fake.chart,
+  createSeriesMarkers: (series: unknown) => {
+    const api = { series, setMarkers: vi.fn() };
+    fake.state.markerApis.push(api);
+    return api;
+  },
   CandlestickSeries: { kind: "Candlestick" },
   BarSeries: { kind: "Bar" },
   LineSeries: { kind: "Line" },
@@ -99,6 +105,7 @@ type Props = {
   onHover?: (t: number | null) => void;
   onEdge?: () => void;
   levels?: { id: string; price: number; title: string; color?: string; style?: "solid" | "dashed" | "dotted" }[];
+  markers?: { time: number; position: "aboveBar" | "belowBar"; shape: "arrowUp" | "arrowDown" | "circle"; color: string; text?: string }[];
 };
 
 const DRAWINGS: ChartDrawings = {
@@ -115,13 +122,14 @@ const DRAWINGS: ChartDrawings = {
   onSelect: () => {},
 };
 
-function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = () => {}, onEdge = () => {}, levels, onClick }: Props) {
+function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = () => {}, onEdge = () => {}, levels, markers, onClick }: Props) {
   return (
     <NextIntlClientProvider locale="de" messages={{}}>
       <PriceChart
         candles={candles}
         drawings={DRAWINGS}
         levels={levels}
+        markers={markers}
         onChartClick={onClick}
         chartType={chartType}
         scaleMode={scaleMode}
@@ -155,6 +163,7 @@ describe("PriceChart", () => {
     fake.state.removed = [];
     fake.state.visibleRange = { from: 5, to: 50 };
     fake.state.rangeHandlers = [];
+    fake.state.markerApis = [];
     vi.clearAllMocks();
     vi.spyOn(window, "getComputedStyle").mockReturnValue({
       getPropertyValue: (name: string) => TOKENS[name] ?? "",
@@ -261,6 +270,21 @@ describe("PriceChart", () => {
     expect(onHover).toHaveBeenNthCalledWith(1, 60);
     expect(onHover).toHaveBeenNthCalledWith(2, null);
     expect(onEdge).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows bar markers and keeps them on a new series", () => {
+    const markers = [{ time: 60, position: "belowBar" as const, shape: "arrowUp" as const, color: "#26a69a", text: "Long" }];
+    const { rerender } = render(ui({ candles: [bar(60)], markers }));
+
+    expect(fake.state.markerApis).toHaveLength(1);
+    expect(fake.state.markerApis[0].series).toBe(mainSeries());
+    expect(fake.state.markerApis[0].setMarkers).toHaveBeenLastCalledWith([{ time: 60, position: "belowBar", shape: "arrowUp", color: "#26a69a", text: "Long" }]);
+
+    rerender(ui({ candles: [bar(60)], chartType: "line", markers }));
+    expect(fake.state.markerApis).toHaveLength(2);
+    expect(fake.state.markerApis[1].series).toBe(mainSeries());
+    rerender(ui({ candles: [bar(60)], chartType: "line", markers: [] }));
+    expect(fake.state.markerApis[1].setMarkers).toHaveBeenLastCalledWith([]);
   });
 
   it("reports chart clicks with the bar time", () => {

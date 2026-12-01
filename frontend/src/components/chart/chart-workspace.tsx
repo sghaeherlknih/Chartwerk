@@ -6,13 +6,15 @@
  * connection), plus the side panels (watchlist, alerts) shared by all panes. Toolbar actions,
  * keyboard shortcuts and side panels act on the active pane; on phones only that pane is shown.
  */
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AlertDialog, type AlertDefaults } from "@/components/alerts/alert-dialog";
 import { AlertsPanel } from "@/components/alerts/alerts-panel";
 import { TradingPanel } from "@/components/paper/trading-panel";
+import { StrategyPanel } from "@/components/strategy/strategy-panel";
 import { WatchlistPanel } from "@/components/watchlist/watchlist-panel";
 import { Button } from "@/components/ui/button";
+import { useStrategyTester } from "@/features/backtest/use-strategy-tester";
 import { findCandleIndex } from "@/features/chart/candles";
 import {
   LAYOUT_PANES,
@@ -25,6 +27,7 @@ import {
   type ChartPreferences,
   type PreferencesPatch,
 } from "@/features/chart/preferences";
+import { formatCrosshairTime, priceFormatter } from "@/features/chart/format";
 import { findTimeframe } from "@/features/chart/timeframes";
 import { useMarketData } from "@/features/chart/use-market-data";
 import { useReplay } from "@/features/chart/use-replay";
@@ -49,7 +52,7 @@ import { DrawingToolbar } from "./drawing-toolbar";
 import { IndicatorLegend } from "./indicator-legend";
 import { IndicatorPicker } from "./indicator-picker";
 import { IndicatorSettings } from "./indicator-settings";
-import { PriceChart, type PriceLevel } from "./price-chart";
+import { PriceChart, type ChartMarker, type PriceLevel } from "./price-chart";
 import { SymbolSearch } from "./symbol-search";
 
 type SidePanel = "watchlist" | "alerts" | "trade";
@@ -222,6 +225,7 @@ type ChartScreenProps = {
 
 function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert, onInfo }: ChartScreenProps) {
   const t = useTranslations("chart");
+  const locale = useLocale();
   const errorMessage = useErrorMessage();
   const [searchOpen, setSearchOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -230,11 +234,27 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
   const [clearOpen, setClearOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [strategyOpen, setStrategyOpen] = useState(false);
   const data = useMarketData(preferences.symbol, preferences.interval);
   // During a replay everything below works on the bars up to the replay point.
   const replay = useReplay(data.candles, `${preferences.symbol}|${preferences.interval}`);
   const candles = replay.candles;
   const indicators = useRenderedIndicators(candles, preferences.indicators);
+  const tester = useStrategyTester(candles, strategyOpen);
+  const ts = useTranslations("strategy");
+  const markers = useMemo<ChartMarker[] | undefined>(
+    () =>
+      tester.result?.trades
+        .flatMap((trade): ChartMarker[] => {
+          const long = trade.direction === "long";
+          return [
+            { time: trade.entryTime, position: long ? "belowBar" : "aboveBar", shape: long ? "arrowUp" : "arrowDown", color: long ? UP_COLOR : DOWN_COLOR, text: ts(`directions.${trade.direction}`) },
+            { time: trade.exitTime, position: long ? "aboveBar" : "belowBar", shape: "circle", color: trade.pnl >= 0 ? UP_COLOR : DOWN_COLOR },
+          ];
+        })
+        .sort((a, b) => a.time - b.time),
+    [tester.result, ts],
+  );
   const timeframe = findTimeframe(preferences.interval);
   const barSeconds = timeframe?.seconds ?? 60;
   const drawing = useDrawingSession(preferences.symbol, barSeconds);
@@ -313,6 +333,8 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
         layout={shared?.layout}
         onLayoutChange={shared?.onLayoutChange}
         onOpenExport={() => setExportOpen(true)}
+        strategyOpen={strategyOpen}
+        onToggleStrategy={() => setStrategyOpen((open) => !open)}
         replayActive={replay.active}
         onToggleReplay={replay.active ? replay.stop : replay.start}
       />
@@ -366,6 +388,7 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
             onHover={setHoverTime}
             onReachHistoryEdge={onReachHistoryEdge}
             levels={levels}
+            markers={markers}
             onChartClick={replay.picking ? (time) => time !== null && replay.pickTime(time) : undefined}
           />
           <a
@@ -414,6 +437,17 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
         </section>
       </div>
       {replay.active ? <ReplayBar replay={replay} showSeconds={barSeconds < 60} /> : null}
+      {strategyOpen ? (
+        <StrategyPanel
+          config={tester.config}
+          onConfigChange={tester.setConfig}
+          result={tester.result}
+          candles={candles}
+          formatPrice={priceFormatter(locale, pricePrecision)}
+          formatTime={(time) => formatCrosshairTime(time, barSeconds < 60, locale)}
+          onClose={() => setStrategyOpen(false)}
+        />
+      ) : null}
       <SymbolSearch open={searchOpen} onOpenChange={setSearchOpen} onSelect={(symbol) => update({ symbol: symbol.symbol })} />
       <IndicatorPicker open={pickerOpen} onOpenChange={setPickerOpen} activeCount={preferences.indicators.length} onAdd={addIndicator} />
       <ExportDialog

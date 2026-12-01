@@ -261,7 +261,9 @@
       "4": "Four charts (2 × 2)"
     },
     "panes": "Charts",
-    "trade": "Trade"
+    "trade": "Trade",
+    "strategy": "Strategy tester",
+    "strategyShort": "Strategy"
   },
   "indicators": {
     "pickerTitle": "Indicators",
@@ -729,6 +731,102 @@
       "takeProfit": "TP",
       "stopLoss": "SL",
       "order": "{type} {side}"
+    }
+  },
+  "strategy": {
+    "panel": "Strategy tester",
+    "strategy": "Strategy",
+    "close": "Close strategy tester",
+    "tabs": {
+      "overview": "Overview",
+      "trades": "Trades ({count})",
+      "settings": "Settings"
+    },
+    "noData": "No bars loaded.",
+    "noTrades": "No trades. The strategy gave no signal on the loaded bars.",
+    "metricsLabel": "Metrics",
+    "metrics": {
+      "netProfit": "Net profit",
+      "buyAndHold": "Buy & hold",
+      "trades": "Trades",
+      "winsLosses": "{wins} winners, {losses} losers",
+      "winRate": "Win rate",
+      "profitFactor": "Profit factor",
+      "maxDrawdown": "Max drawdown",
+      "averageTrade": "Average trade",
+      "largestWinLoss": "Largest win / loss",
+      "fees": "Fees",
+      "exposure": "Time in market"
+    },
+    "equity": "Strategy",
+    "buyAndHold": "Buy & hold",
+    "equityLabel": "Equity of the strategy compared with buy and hold",
+    "columns": {
+      "direction": "Direction",
+      "entry": "Entry",
+      "exit": "Exit",
+      "profit": "Profit"
+    },
+    "directions": {
+      "long": "Long",
+      "short": "Short"
+    },
+    "reasons": {
+      "signal": "Signal",
+      "stopLoss": "Stop loss",
+      "takeProfit": "Take profit",
+      "end": "End"
+    },
+    "inputs": "Strategy inputs",
+    "backtest": "Backtest",
+    "capital": "Initial capital",
+    "positionSize": "Position size (% of account)",
+    "fee": "Fee per fill (%)",
+    "direction": "Direction",
+    "directionOptions": {
+      "long": "Long only",
+      "short": "Short only",
+      "both": "Long and short"
+    },
+    "stopLoss": "Stop loss (%)",
+    "takeProfit": "Take profit (%)",
+    "inputLabels": {
+      "fast": "Fast",
+      "slow": "Slow",
+      "signal": "Signal",
+      "length": "Length",
+      "lower": "Lower level",
+      "upper": "Upper level",
+      "multiplier": "Multiplier",
+      "entry": "Entry period",
+      "exit": "Exit period",
+      "factor": "Factor"
+    },
+    "strategies": {
+      "maCross": {
+        "name": "MA cross",
+        "description": "Long when the fast EMA crosses above the slow one; exit when it crosses below."
+      },
+      "rsiReversion": {
+        "name": "RSI reversion",
+        "description": "Long when the RSI crosses back above the lower level; exit above the upper level."
+      },
+      "macdCross": {
+        "name": "MACD cross",
+        "description": "Long when the MACD line crosses above its signal line; exit when it crosses below."
+      },
+      "bollingerReversion": {
+        "name": "Bollinger reversion",
+        "description": "Long when the close drops below the lower band; exit at the middle line."
+      },
+      "donchianBreakout": {
+        "name": "Donchian breakout",
+        "description": "Long on a new high of the entry period; exit on a low of the exit period (turtle rule)."
+      },
+      "supertrendFlip": {
+        "name": "Supertrend flip",
+        "description": "Trades every direction change of the Supertrend."
+      }
     }
   }
 }
