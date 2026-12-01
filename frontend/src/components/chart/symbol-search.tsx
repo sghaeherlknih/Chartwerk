@@ -103,29 +103,32 @@ export function SymbolSearch({ open, onOpenChange, onSelect }: SymbolSearchProps
           />
         </div>
         {error ? <p className="px-5 text-sm text-destructive">{error}</p> : null}
-        <ul id="symbol-results" role="listbox" aria-label={t("searchResults")} className="max-h-[50vh] overflow-y-auto border-t pb-2">
+        {/* The input keeps the focus and moves through the options (aria-activedescendant); the
+            options themselves are not focusable and must not contain buttons. */}
+        <ul id="symbol-results" role="listbox" aria-label={t("searchResults")} className="max-h-[50vh] overflow-y-auto border-t pb-2 empty:hidden">
           {results.map((symbol, index) => (
-            <li key={symbol.symbol} id={`symbol-${symbol.symbol}`} role="option" aria-selected={index === active}>
-              <button
-                type="button"
-                onClick={() => choose(symbol)}
-                onMouseEnter={() => setActive(index)}
-                className={cn(
-                  "flex w-full items-center justify-between px-5 py-3 text-left transition-colors",
-                  index === active ? "bg-accent" : "hover:bg-accent/60",
-                )}
-              >
-                <span className="font-mono font-semibold">{symbol.symbol}</span>
-                <span className="text-sm text-muted-foreground">
-                  {symbol.base} / {symbol.quote}
-                </span>
-              </button>
+            <li
+              key={symbol.symbol}
+              id={`symbol-${symbol.symbol}`}
+              role="option"
+              aria-selected={index === active}
+              tabIndex={-1}
+              onClick={() => choose(symbol)}
+              onMouseEnter={() => setActive(index)}
+              className={cn("flex cursor-pointer items-center justify-between px-5 py-3 transition-colors", index === active ? "bg-accent" : "hover:bg-accent/60")}
+            >
+              <span className="font-mono font-semibold">{symbol.symbol}</span>
+              <span className="text-sm text-muted-foreground">
+                {symbol.base} / {symbol.quote}
+              </span>
             </li>
           ))}
-          {results.length === 0 && !error ? (
-            <li className="px-5 py-6 text-sm text-muted-foreground">{t("searchEmpty")}</li>
-          ) : null}
         </ul>
+        {results.length === 0 && !error ? (
+          <p role="status" className="border-t px-5 py-6 text-sm text-muted-foreground">
+            {t("searchEmpty")}
+          </p>
+        ) : null}
       </DialogContent>
     </Dialog>
   );

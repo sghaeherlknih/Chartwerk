@@ -49,6 +49,7 @@
   },
   "nav": {
     "main": "Hauptnavigation",
+    "skipToContent": "Zum Inhalt springen",
     "chart": "Chart",
     "screener": "Screener",
     "users": "Nutzer",

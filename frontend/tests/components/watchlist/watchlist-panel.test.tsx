@@ -88,7 +88,7 @@ describe("WatchlistPanel", () => {
     expect(calls.find((call) => call.method === "PATCH")?.body).toEqual({ symbols: ["ETHUSDT", "BTCUSDT"] });
 
     await user.click(screen.getByRole("button", { name: de.watchlist.addSymbol }));
-    await user.click(within(await screen.findByRole("option", { name: /DOGEUSDT/ })).getByRole("button"));
+    await user.click(await screen.findByRole("option", { name: /DOGEUSDT/ }));
     await waitFor(() => expect(calls.filter((call) => call.method === "PATCH")).toHaveLength(2));
     expect(calls.filter((call) => call.method === "PATCH")[1].body).toEqual({ symbols: ["ETHUSDT", "BTCUSDT", "DOGEUSDT"] });
   });

@@ -21,11 +21,17 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: BRAND.name,
     description: t("description"),
+    applicationName: BRAND.name,
+    manifest: "/manifest.webmanifest",
+    icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }], apple: "/apple-touch-icon.png" },
+    // Home screen app on iPhones: full screen, dark status bar over the app's own header.
+    appleWebApp: { capable: true, title: BRAND.name, statusBarStyle: "black-translucent" },
+    formatDetection: { telephone: false },
   };
 }
 
 export const viewport: Viewport = {
-  themeColor: "#07090d",
+  themeColor: BRAND.themeColor,
   colorScheme: "dark",
   width: "device-width",
   initialScale: 1,

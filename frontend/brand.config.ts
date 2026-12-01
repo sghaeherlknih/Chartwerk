@@ -7,4 +7,6 @@ export const BRAND = {
   name: "Chartwerk",
   /** One or two characters for the square brand mark. */
   mark: "CW",
+  /** Page background; also the browser bar and splash screen colour of the installed app. */
+  themeColor: "#07090d",
 } as const;

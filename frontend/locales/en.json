@@ -49,6 +49,7 @@
   },
   "nav": {
     "main": "Main navigation",
+    "skipToContent": "Skip to content",
     "chart": "Chart",
     "screener": "Screener",
     "users": "Users",

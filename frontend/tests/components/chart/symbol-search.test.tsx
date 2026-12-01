@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import de from "../../../locales/de.json";
@@ -27,6 +27,8 @@ describe("SymbolSearch", () => {
     const user = userEvent.setup();
 
     await screen.findByText(de.chart.searchEmpty);
+    // Typing before the initial search fired would replace it (one request for "sol" only).
+    await waitFor(() => expect(calls).toHaveLength(1));
     await user.type(screen.getByRole("combobox", { name: de.chart.searchLabel }), "sol");
     await screen.findByText("SOLEUR");
     expect(calls.map((call) => call.url)).toContain("/api/v1/market/symbols?query=sol&limit=30");
@@ -50,7 +52,7 @@ describe("SymbolSearch", () => {
     const onSelect = vi.fn();
     renderWithIntl(<SymbolSearch open onOpenChange={() => {}} onSelect={onSelect} />);
 
-    await userEvent.setup().click(await screen.findByRole("button", { name: /SOLUSDT/ }));
+    await userEvent.setup().click(await screen.findByRole("option", { name: /SOLUSDT/ }));
 
     expect(onSelect).toHaveBeenCalledWith(RESULTS.items[0]);
   });

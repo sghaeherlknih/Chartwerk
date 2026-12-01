@@ -6,6 +6,7 @@
  * below (the chart fills it, other pages scroll inside it).
  */
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { AlertToasts } from "@/components/alerts/alert-toasts";
 import { PaperToasts } from "@/components/paper/paper-toasts";
@@ -26,14 +27,24 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   if (session.user.mustChangePassword) {
     redirect(ROUTES.password);
   }
+  const t = await getTranslations("nav");
   return (
     <SessionProvider session={session}>
       <AlertsProvider>
         <PaperProvider>
           <ScriptsProvider>
             <div className="flex h-full flex-col">
+              {/* Keyboard users jump past the header straight to the page. */}
+              <a
+                href="#main"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
+              >
+                {t("skipToContent")}
+              </a>
               <AppHeader />
-              <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
+              <main id="main" tabIndex={-1} className="flex min-h-0 flex-1 flex-col overflow-y-auto outline-none">
+                {children}
+              </main>
             </div>
           </ScriptsProvider>
           <AlertToasts />

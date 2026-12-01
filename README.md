@@ -1,18 +1,42 @@
 # Chartwerk
 
-Selbst gehostete Chart-Plattform: Live-Kurse von Binance (ohne API-Key), Kerzen von 1 Sekunde bis 1 Monat,
-acht Darstellungen, Symbolsuche, Anmeldung mit Nutzerverwaltung. Weboberfläche für PC und Handy.
+Selbst gehostete Chart-Plattform für Krypto: Live-Kurse von Binance (ohne API-Key), Indikatoren,
+Zeichenwerkzeuge, Alarme, Paper-Trading, Strategietester, eigene Skripte und Screener. Anmeldung mit
+Nutzerverwaltung, Weboberfläche für PC und Handy, am Handy als App installierbar.
+
+## Funktionen
+
+| Bereich | Was es gibt |
+|---|---|
+| **Charts** | Live-Kerzen per Server-Sent Events. Zeitrahmen von 1 Sekunde bis 1 Monat, dazu eigene wie 5s, 45m, 10h oder 2W (aus kleineren Kerzen gebaut). Acht Darstellungen (Kerzen, Hohlkerzen, Balken, Linie, Stufenlinie, Fläche, Baseline, Heikin Ashi). Skala automatisch, logarithmisch oder in Prozent. Ältere Kerzen laden beim Zurückscrollen nach. |
+| **Layouts** | 1, 2 nebeneinander, 2 übereinander oder 4 Charts, jeder mit eigenem Symbol, Zeitrahmen und Indikatoren. Am Handy Umschalten per Reiter. |
+| **Indikatoren** | 29 Stück: SMA, EMA, WMA, HMA, VWMA, VWAP, Bollinger, Keltner, Donchian, Envelope, Ichimoku, Parabolic SAR, Supertrend, ADX, Aroon, RSI, MACD, Stochastik, Stoch-RSI, CCI, Williams %R, Momentum, ROC, Awesome Oscillator, ATR, MFI, OBV, CMF und Volumenprofil des sichtbaren Bereichs. Jeweils mit Einstellungen und Farben. |
+| **Zeichnen** | 17 Werkzeuge: Trendlinie, Strahl, verlängerte Linie, Pfeil, Horizontale, horizontaler Strahl, Vertikale, Parallelkanal, Pitchfork, Fibonacci, Rechteck, Ellipse, Pinsel, Text, Messen, Long- und Short-Position. Magnet, Sperren, Rückgängig, gespeichert pro Symbol. |
+| **Watchlists** | Mehrere Listen mit Live-Kursen und 24h-Änderung, sortierbar. |
+| **Screener** | Alle gehandelten Paare mit Kurs, 24h-Änderung, Volumen, Tagesspanne und Trades. Filter nach Gegenwährung, Name, Mindestvolumen und Änderung, Sortierung nach jeder Spalte. Aktualisiert sich alle 30 Sekunden. |
+| **Alarme** | Preis kreuzt, kreuzt nach oben/unten, über, unter. Geprüft im Backend, also auch bei geschlossenem Browser. Meldung in der App mit Ton, auf Wunsch als Systembenachrichtigung, dazu ein Protokoll. |
+| **Paper-Trading** | Spielgeld-Depot (10.000 USDT, jederzeit zurücksetzbar): Markt-, Limit- und Stop-Orders, Long und Short, Take-Profit und Stop-Loss, Linien im Chart, Historie. Ausgeführt im Backend. |
+| **Strategietester** | Sechs eingebaute Strategien oder ein eigenes Skript, getestet auf den geladenen Kerzen. Kennzahlen, Equity-Kurve, Trade-Liste, Gebühren, Stop-Loss/Take-Profit. |
+| **Skripte** | Eigene Indikatoren und Signale in der kleinen Sprache ChartScript (Editor mit Prüfung beim Tippen und Kurzreferenz). Ergebnis als Linien im Chart oder als Strategie im Tester. |
+| **Bar-Replay** | Chart ab einem gewählten Zeitpunkt Kerze für Kerze abspielen. |
+| **Export** | Geladene Kerzen samt Indikatorwerten als CSV (Excel-Format oder Standard). |
+| **Geräte** | Chart-Einstellungen, Watchlists, Zeichnungen, Alarme, Skripte und Depot liegen auf dem Server und sind auf PC und Handy gleich. |
+
+Tastatur im Chart: `Esc` bricht ab, `Entf` löscht die gewählte Zeichnung, `Strg+Z` / `Strg+Y` für Rückgängig
+und Wiederholen, `Alt+A` öffnet einen neuen Alarm am aktuellen Kurs.
 
 ## Aufbau
 
 | Container | Aufgabe | Port | Erreichbar |
 |---|---|---|---|
 | `chartwerk-frontend` | Next.js-Oberfläche, leitet `/api` und `/auth` ans Backend weiter | 3000 | über Traefik |
-| `chartwerk-backend` | Go-API: Anmeldung, Nutzer, Marktdaten, Live-Stream | 3100 | nur intern |
+| `chartwerk-backend` | Go-API: Anmeldung, Nutzer, Marktdaten, Live-Streams, Alarm- und Order-Prüfung | 3100 | nur intern |
 | `chartwerk-db` | PostgreSQL 18 | 5432 | nur intern |
 
 Das Backend ist der einzige Dienst, der nach außen telefoniert: zu den öffentlichen Marktdaten-Adressen von
-Binance (`data-api.binance.vision`, `data-stream.binance.vision`).
+Binance (`data-api.binance.vision`, `data-stream.binance.vision`). Es hält eine WebSocket-Verbindung zu Binance
+und verteilt die Kurse an alle offenen Charts. Indikatoren, Skripte, Strategietester und Replay rechnen im
+Browser.
 
 ## Voraussetzungen
 
@@ -63,6 +87,17 @@ hängt nur das Frontend an das Traefik-Netz und setzt die Labels. Domain, Netz u
 6. Konten für weitere Personen legst du unter **Nutzer → Nutzer anlegen** an. Das Startpasswort gibst du
    weiter, beim ersten Login muss es geändert werden.
 
+### Am Handy als App
+
+Chartwerk bringt ein Web-App-Manifest mit und lässt sich wie eine App auf den Startbildschirm legen, mit
+eigenem Symbol und ohne Browserleiste:
+
+- **Android (Chrome):** Seite öffnen, Menü ⋮ → **App installieren** (oder „Zum Startbildschirm hinzufügen").
+- **iPhone (Safari):** Seite öffnen, Teilen-Symbol → **Zum Home-Bildschirm**.
+
+Voraussetzung ist der Aufruf über `https://` mit der Domain. Offline funktioniert die App nicht, sie braucht
+die Live-Daten.
+
 ### Aktualisieren
 
 ```sh
@@ -83,6 +118,7 @@ docker exec -i chartwerk-db psql -U "$DB_USER" -d "$DB_NAME" < chartwerk-YYYY-MM
 ```
 
 Die Datenbank liegt im Docker-Volume `chartwerk_dbdata`. `docker compose down -v` löscht es samt allen Konten.
+Gesichert werden damit Konten, Einstellungen, Watchlists, Zeichnungen, Alarme, Skripte und Paper-Depots.
 
 ### Wichtig für Traefik
 
@@ -92,15 +128,52 @@ Die Datenbank liegt im Docker-Volume `chartwerk_dbdata`. `docker compose down -v
   Traefik setzt diesen Header selbst und überschreibt Werte, die ein Besucher mitschickt. Das ist so getestet.
   Wenn du in Traefik `forwardedHeaders.trustedIPs` für den Entrypoint setzt, dürfen dort nur Adressen
   stehen, denen du wirklich vertraust.
-- **Live-Stream:** Kurse kommen per Server-Sent Events (`/api/v1/market/stream`). Traefik leitet sie
-  ungepuffert weiter. Eine Kompressions-Middleware lässt `text/event-stream` aus.
+- **Live-Streams:** Kurse, Alarme und Paper-Orders kommen per Server-Sent Events (`/api/v1/.../stream`).
+  Traefik leitet sie ungepuffert weiter. Eine Kompressions-Middleware lässt `text/event-stream` aus.
 - Weitere Middlewares (z. B. Authelia oder IP-Filter) hängst du bei Bedarf in `docker-compose.server.yaml` mit
-  `traefik.http.routers.chartwerk.middlewares` an.
+  `traefik.http.routers.chartwerk.middlewares` an. Manifest und App-Symbole (`/manifest.webmanifest`,
+  `/icon-*.png`, `/apple-touch-icon.png`) müssen dabei ohne Anmeldung erreichbar bleiben, sonst lässt sich
+  die App nicht installieren.
 
 ### Ressourcen
 
 Frontend 512 MB und 1 CPU, Backend 256 MB und 1 CPU, Datenbank 512 MB und 1 CPU. Ausgelegt für bis zu
-20 gleichzeitige Nutzer.
+20 gleichzeitige Nutzer. Pro Nutzer sind höchstens 12 Live-Verbindungen gleichzeitig offen (Charts und Kurslisten), insgesamt 300.
+
+### Deployment-Checkliste
+
+Vor dem ersten Start:
+
+- [ ] `.env` vollständig, Passwörter und Setup-Code zufällig erzeugt, Datei nicht im Git
+- [ ] DNS-Eintrag für `CHARTWERK_HOST` zeigt auf die VM, Traefik stellt ein Zertifikat aus
+- [ ] Traefik mindestens v3.6 (bei Docker Engine 29), Netz und Entrypoint wie in der `.env`
+- [ ] Nur Traefik ist von außen erreichbar. Backend und Datenbank veröffentlichen keine Ports
+- [ ] `docker compose -f docker-compose.yaml -f docker-compose.server.yaml config --quiet` läuft ohne Fehler
+
+Nach dem Start:
+
+- [ ] `docker compose ps`: alle drei Container `healthy`
+- [ ] Ersteinrichtung erledigt, danach `SETUP_CODE` geleert und Stack neu gestartet
+- [ ] Anmeldung am PC und am Handy über `https://` funktioniert
+- [ ] Chart zeigt Live-Kurse (die Kerze bewegt sich, Status „Live")
+- [ ] Ein Test-Alarm knapp am Kurs löst aus
+- [ ] Am Handy als App installiert (siehe oben)
+- [ ] Erste Sicherung gezogen und Wiederherstellung einmal ausprobiert
+
+Bei jedem Update: Sicherung ziehen, `git pull`, Stack neu bauen, `docker compose ps` prüfen. Ein Rollback
+geht per `git revert`, die Datenbank wird dabei nie zurückgedreht: Migrationsdateien, die schon gelaufen
+sind, müssen erhalten bleiben.
+
+## Grenzen
+
+- Nur Krypto-Paare von Binance. Aktien, Forex und Indizes bräuchten eine zweite Datenquelle.
+- Alarme melden sich in der App und als Systembenachrichtigung des offenen Browsers. Eine Nachricht aufs
+  Handy bei geschlossener App bräuchte einen Push-Dienst (Web Push, Telegram, ntfy …) und ist nicht gebaut.
+- Paper-Trading: nur USDT-Paare, feste Gebühr 0,1 %, Ausführung zum Order- bzw. letzten Kurs ohne Slippage,
+  keine Mindestmengen, kein Hebel.
+- Strategietester und Replay arbeiten mit den im Chart geladenen Kerzen, nicht mit der kompletten Historie.
+- ChartScript ist eine eigene kleine Sprache, kein Pine Script.
+- Kein Passwort-Reset per E-Mail: Admins setzen Passwörter unter **Nutzer** zurück.
 
 ## Lokaler Test-Stack
 
@@ -122,10 +195,32 @@ cd frontend && npm test
 Das Backend-Skript startet eine frische Wegwerf-Datenbank und räumt sie danach wieder ab. Weil es dieselben
 Containernamen verwendet, beendet es auch einen laufenden lokalen Test-Stack.
 
+Die Frontend-Tests enthalten automatische Barrierefreiheits-Prüfungen (axe-core, WCAG 2.2 AA) für Anmeldung,
+Kopfzeile, Nutzerverwaltung, Screener, Chart mit allen Seitenleisten und die wichtigsten Dialoge.
+
+Last-Test gegen einen laufenden Stack (simuliert mehrere Nutzer mit Live-Charts):
+
+```sh
+cd backend && go run ./cmd/loadtest -h
+```
+
+Die App-Symbole entstehen aus `frontend/scripts/generate-icons.mjs` (`node scripts/generate-icons.mjs`).
+
+## Barrierefreiheit
+
+Alle Bedienelemente sind per Tastatur erreichbar und beschriftet, Dialoge halten den Fokus, ein Sprunglink
+führt an der Kopfzeile vorbei zum Inhalt. Bewegungen entfallen bei „Bewegung reduzieren". Die Textfarben des
+dunklen Designs erreichen mindestens das Kontrastverhältnis 4,5:1. Grenze: Der Chart selbst ist eine
+Zeichenfläche. Kurse, Indikatorwerte und Trades stehen zusätzlich als Text in Legende, Watchlist, Screener und
+Tabellen.
+
 ## Sicherheit und Restrisiko
 
 - Passwörter mit argon2id, Sitzungen nur als Hash in der Datenbank, CSRF-Schutz, Login-Bremse pro Konto und
-  pro Adresse, strenge Content-Security-Policy. Das Backend prüft jede Anfrage selbst.
+  pro Adresse, strenge Content-Security-Policy. Das Backend prüft jede Anfrage selbst, jeder Nutzer sieht nur
+  seine eigenen Daten.
+- Skripte laufen nur im Browser des Nutzers in einem eigenen Interpreter (kein `eval`) mit Längen- und
+  Rechenlimit. Der Server speichert sie nur als Text.
 - Es gibt keinen zweiten Faktor. Wer das Tool öffentlich ins Internet stellt, sollte ein langes Passwort
   nutzen oder den Zugang über VPN oder eine Traefik-Middleware zusätzlich absichern.
 - Der Code ist nicht von Dritten geprüft. Vor dem öffentlichen Betrieb gehören Review und Test durch einen
