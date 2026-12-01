@@ -18,7 +18,9 @@ const (
 	maxCandleResponseBytes = 2 << 20
 	maxTickerResponseBytes = 1 << 20
 	maxSymbolResponseBytes = 32 << 20
-	maxTickersPerRequest   = 100
+	// All symbols' 24h statistics (about 4000 entries in the compact form) are about 1 MiB.
+	maxAllTickersResponseBytes = 8 << 20
+	maxTickersPerRequest       = 100
 
 	breakerThreshold     = 3
 	breakerCooldown      = 30 * time.Second
@@ -99,6 +101,43 @@ func (c *binanceClient) tickers(ctx context.Context, symbols []string) ([]Ticker
 		})
 	}
 	return tickers, nil
+}
+
+// allTickers returns the compact 24h statistics of every symbol in one request. The compact form
+// has no change percentage, so it is computed from the open and last price.
+func (c *binanceClient) allTickers(ctx context.Context) ([]Ticker, []int64, error) {
+	var raw []struct {
+		Symbol      string `json:"symbol"`
+		LastPrice   string `json:"lastPrice"`
+		OpenPrice   string `json:"openPrice"`
+		HighPrice   string `json:"highPrice"`
+		LowPrice    string `json:"lowPrice"`
+		Volume      string `json:"volume"`
+		QuoteVolume string `json:"quoteVolume"`
+		Count       int64  `json:"count"`
+	}
+	query := url.Values{"type": {"MINI"}}
+	if err := c.get(ctx, "/api/v3/ticker/24hr", query, &raw, maxAllTickersResponseBytes); err != nil {
+		return nil, nil, err
+	}
+	tickers := make([]Ticker, 0, len(raw))
+	trades := make([]int64, 0, len(raw))
+	for _, item := range raw {
+		values, err := parseFloats(item.LastPrice, item.OpenPrice, item.HighPrice, item.LowPrice, item.Volume, item.QuoteVolume)
+		if err != nil {
+			return nil, nil, err
+		}
+		change := 0.0
+		if values[1] > 0 {
+			change = (values[0] - values[1]) / values[1] * 100
+		}
+		tickers = append(tickers, Ticker{
+			Symbol: item.Symbol, LastPrice: values[0], OpenPrice: values[1], HighPrice: values[2], LowPrice: values[3],
+			Volume: values[4], QuoteVolume: values[5], ChangePercent: change,
+		})
+		trades = append(trades, max(item.Count, 0))
+	}
+	return tickers, trades, nil
 }
 
 // symbols returns every symbol that is currently trading.

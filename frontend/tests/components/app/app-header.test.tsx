@@ -35,6 +35,7 @@ describe("AppHeader", () => {
 
     renderHeader("user");
     expect(screen.queryByRole("link", { name: de.nav.users })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: de.nav.screener })).toHaveAttribute("href", "/screener");
   });
 
   it("marks the current page in the navigation", () => {

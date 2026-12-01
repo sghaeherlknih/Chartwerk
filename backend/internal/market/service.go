@@ -41,6 +41,8 @@ type Service struct {
 	history *ttlCache[[]Candle]
 	tickers *ttlCache[Ticker]
 
+	screener screenerCache
+
 	catalogMu       sync.Mutex
 	catalog         []SymbolInfo
 	catalogBySymbol map[string]SymbolInfo

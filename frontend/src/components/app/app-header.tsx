@@ -31,7 +31,10 @@ export function AppHeader() {
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
 
-  const links: { href: string; label: string }[] = [{ href: ROUTES.home, label: t("chart") }];
+  const links: { href: string; label: string }[] = [
+    { href: ROUTES.home, label: t("chart") },
+    { href: ROUTES.screener, label: t("screener") },
+  ];
   if (user.role === ROLE_ADMIN) {
     links.push({ href: ROUTES.adminUsers, label: t("users") });
   }

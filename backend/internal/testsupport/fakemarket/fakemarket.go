@@ -25,6 +25,13 @@ const klines = `[[1700000000000,"100","110","90","105","12",1700000059999,"0",1,
 const tickers = `[{"symbol":"BTCUSDT","lastPrice":"105","openPrice":"100","highPrice":"110","lowPrice":"95",
  "volume":"1000","quoteVolume":"100000","priceChangePercent":"5.0"}]`
 
+// allTickers is the compact form of every symbol's statistics, including one the catalog lacks.
+const allTickers = `[
+ {"symbol":"BTCUSDT","lastPrice":"105","openPrice":"100","highPrice":"110","lowPrice":"90","volume":"1000","quoteVolume":"100000","count":500},
+ {"symbol":"ETHUSDT","lastPrice":"45","openPrice":"50","highPrice":"52","lowPrice":"40","volume":"100","quoteVolume":"5000","count":50},
+ {"symbol":"GONEUSDT","lastPrice":"1","openPrice":"1","highPrice":"1","lowPrice":"1","volume":"0","quoteVolume":"0","count":0}
+]`
+
 // Provider is a fake REST API plus a fake combined-stream WebSocket endpoint.
 type Provider struct {
 	REST     *httptest.Server
@@ -95,7 +102,11 @@ func (p *Provider) serveREST(w http.ResponseWriter, r *http.Request) {
 	case "/api/v3/klines":
 		_, _ = w.Write([]byte(klines))
 	case "/api/v3/ticker/24hr":
-		_, _ = w.Write([]byte(tickers))
+		if r.URL.Query().Has("symbols") {
+			_, _ = w.Write([]byte(tickers))
+		} else {
+			_, _ = w.Write([]byte(allTickers))
+		}
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}

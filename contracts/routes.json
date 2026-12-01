@@ -12,6 +12,7 @@
   {"method": "GET", "path": "/api/v1/market/tickers"},
   {"method": "GET", "path": "/api/v1/market/stream"},
   {"method": "GET", "path": "/api/v1/market/tickers/stream"},
+  {"method": "GET", "path": "/api/v1/market/screener"},
   {"method": "GET", "path": "/api/v1/drawings"},
   {"method": "DELETE", "path": "/api/v1/drawings"},
   {"method": "PUT", "path": "/api/v1/drawings/{drawingID}"},
