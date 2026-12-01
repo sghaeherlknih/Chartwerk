@@ -287,4 +287,24 @@ describe("ChartWorkspace", () => {
     await user.click(screen.getByRole("button", { name: de.watchlist.close }));
     expect(screen.queryByRole("complementary", { name: de.watchlist.panel })).not.toBeInTheDocument();
   });
+
+  it("replays the chart from a point in the past", async () => {
+    const candles = Array.from({ length: 150 }, (_, i) => ({ time: (i + 1) * 60, open: 100, high: 110, low: 90, close: 105, volume: 2 }));
+    mockBackend([jsonResponse(200, { ...PAGE, candles })]);
+    renderWithIntl(<ChartWorkspace />);
+    const user = userEvent.setup();
+    await screen.findByText("BTC/USDT");
+    const chart = screen.getByTestId("price-chart");
+    expect(chart).toHaveAttribute("data-bars", "150");
+
+    await user.click(screen.getByRole("button", { name: de.chart.replay }));
+
+    expect(chart).toHaveAttribute("data-bars", "50");
+    const controls = screen.getByRole("toolbar", { name: de.replay.toolbar });
+    await user.click(within(controls).getByRole("button", { name: de.replay.stepForward }));
+    expect(chart).toHaveAttribute("data-bars", "51");
+    await user.click(within(controls).getByRole("button", { name: de.replay.exit }));
+    expect(chart).toHaveAttribute("data-bars", "150");
+    expect(screen.queryByRole("toolbar", { name: de.replay.toolbar })).not.toBeInTheDocument();
+  });
 });

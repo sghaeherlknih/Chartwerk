@@ -4,7 +4,7 @@
  * Chart toolbar: symbol, timeframes, chart style, price scale options and connection state.
  * On narrow screens it scrolls horizontally instead of wrapping.
  */
-import { Activity, Bell, ChevronDown, Download, ListOrdered, Search } from "lucide-react";
+import { Activity, Bell, ChevronDown, Download, History, ListOrdered, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,6 +45,8 @@ type ChartToolbarProps = {
   sidePanel?: "watchlist" | "alerts" | null;
   onOpenWatchlist?: () => void;
   onOpenExport?: () => void;
+  replayActive?: boolean;
+  onToggleReplay?: () => void;
 };
 
 export function ChartToolbar(props: ChartToolbarProps) {
@@ -118,6 +120,20 @@ export function ChartToolbar(props: ChartToolbarProps) {
         <Activity aria-hidden="true" className="size-4" />
         {t("indicators")}
       </Button>
+      {props.onToggleReplay ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={cn("shrink-0", props.replayActive && "text-primary")}
+          aria-pressed={props.replayActive ?? false}
+          onClick={props.onToggleReplay}
+          aria-label={t("replay")}
+          title={t("replay")}
+        >
+          <History aria-hidden="true" className="size-4" />
+          <span className="hidden lg:inline">{t("replayShort")}</span>
+        </Button>
+      ) : null}
       {props.onOpenExport ? (
         <Button variant="ghost" size="sm" className="shrink-0" onClick={props.onOpenExport} aria-label={t("export")} title={t("export")}>
           <Download aria-hidden="true" className="size-4" />

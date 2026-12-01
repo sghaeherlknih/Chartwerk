@@ -30,6 +30,7 @@ const fake = vi.hoisted(() => {
     remove: vi.fn(),
     rangeHandlers: [] as ((range: { from: number; to: number } | null) => void)[],
     crosshairHandler: null as ((param: { time?: number }) => void) | null,
+    clickHandler: null as ((param: { time?: number }) => void) | null,
   };
   const chart = {
     addSeries: (definition: { kind: string }, options: Record<string, unknown> = {}) => {
@@ -56,6 +57,8 @@ const fake = vi.hoisted(() => {
     applyOptions: state.applyOptions,
     subscribeCrosshairMove: (handler: typeof state.crosshairHandler) => (state.crosshairHandler = handler),
     unsubscribeCrosshairMove: vi.fn(),
+    subscribeClick: (handler: typeof state.clickHandler) => (state.clickHandler = handler),
+    unsubscribeClick: vi.fn(),
     timeScale: () => ({
       subscribeVisibleLogicalRangeChange: (handler: (typeof state.rangeHandlers)[number]) => state.rangeHandlers.push(handler),
       unsubscribeVisibleLogicalRangeChange: vi.fn(),
@@ -89,6 +92,7 @@ function bar(time: number, close = 100): Candle {
 }
 
 type Props = {
+  onClick?: (time: number | null) => void;
   candles: Candle[];
   chartType?: ChartType;
   scaleMode?: ScaleMode;
@@ -111,13 +115,14 @@ const DRAWINGS: ChartDrawings = {
   onSelect: () => {},
 };
 
-function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = () => {}, onEdge = () => {}, alertLevels }: Props) {
+function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = () => {}, onEdge = () => {}, alertLevels, onClick }: Props) {
   return (
     <NextIntlClientProvider locale="de" messages={{}}>
       <PriceChart
         candles={candles}
         drawings={DRAWINGS}
         alertLevels={alertLevels}
+        onChartClick={onClick}
         alertLabel="Alarm"
         chartType={chartType}
         scaleMode={scaleMode}
@@ -256,6 +261,17 @@ describe("PriceChart", () => {
     expect(onHover).toHaveBeenNthCalledWith(1, 60);
     expect(onHover).toHaveBeenNthCalledWith(2, null);
     expect(onEdge).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports chart clicks with the bar time", () => {
+    const onClick = vi.fn();
+    render(ui({ candles: [bar(60)], onClick }));
+
+    fake.state.clickHandler?.({ time: 60 });
+    fake.state.clickHandler?.({});
+
+    expect(onClick).toHaveBeenNthCalledWith(1, 60);
+    expect(onClick).toHaveBeenNthCalledWith(2, null);
   });
 
   it("removes the chart on unmount", () => {

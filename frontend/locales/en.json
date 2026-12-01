@@ -243,7 +243,9 @@
     "alertsShort": "Alerts",
     "alertLine": "Alert",
     "watchlist": "Watchlist",
-    "export": "Export chart data as CSV"
+    "export": "Export chart data as CSV",
+    "replay": "Bar replay",
+    "replayShort": "Replay"
   },
   "indicators": {
     "pickerTitle": "Indicators",
@@ -618,5 +620,19 @@
     },
     "cancel": "Cancel",
     "download": "Download"
+  },
+  "replay": {
+    "toolbar": "Bar replay",
+    "label": "Replay",
+    "pick": "Choose the start point in the chart",
+    "stepBack": "One bar back",
+    "play": "Play",
+    "pause": "Pause",
+    "stepForward": "One bar forward",
+    "speed": "Speed",
+    "speedOption": "{speed} bar{speed, plural, one {} other {s}}/s",
+    "pickHint": "Click the bar in the chart from which you want to replay.",
+    "atEnd": "Newest bar reached",
+    "exit": "Leave replay"
   }
 }

@@ -74,6 +74,8 @@ type PriceChartProps = {
   showSeconds: boolean;
   onHover: (time: number | null) => void;
   onReachHistoryEdge: () => void;
+  /** A click on the chart with the bar time under the pointer (e.g. to pick the replay start). */
+  onChartClick?: (time: number | null) => void;
 };
 
 type ThemeColors = { text: string; foreground: string; grid: string; border: string; up: string; down: string; accent: string; background: string };
@@ -100,7 +102,7 @@ const SCALE_MODE: Record<ScaleMode, PriceScaleMode> = {
 };
 
 export function PriceChart(props: PriceChartProps) {
-  const { candles, drawings, indicators, chartType, scaleMode, autoScale, pricePrecision, showSeconds, onHover, onReachHistoryEdge, alertLevels, alertLabel = "" } = props;
+  const { candles, drawings, indicators, chartType, scaleMode, autoScale, pricePrecision, showSeconds, onHover, onReachHistoryEdge, onChartClick, alertLevels, alertLabel = "" } = props;
   const locale = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -112,12 +114,12 @@ export function PriceChart(props: PriceChartProps) {
   const profileLayerRef = useRef<VolumeProfileLayer | null>(null);
   const renderedRef = useRef<{ chartType: ChartType; first: number; length: number } | null>(null);
   const alertLinesRef = useRef<{ series: ISeriesApi<SeriesType>; lines: IPriceLine[] } | null>(null);
-  const callbacksRef = useRef({ onHover, onReachHistoryEdge });
+  const callbacksRef = useRef({ onHover, onReachHistoryEdge, onChartClick });
   const drawingCallbacksRef = useRef({ onCreate: drawings.onCreate, onChange: drawings.onChange, onSelect: drawings.onSelect });
 
   useEffect(() => {
-    callbacksRef.current = { onHover, onReachHistoryEdge };
-  }, [onHover, onReachHistoryEdge]);
+    callbacksRef.current = { onHover, onReachHistoryEdge, onChartClick };
+  }, [onHover, onReachHistoryEdge, onChartClick]);
 
   useEffect(() => {
     drawingCallbacksRef.current = { onCreate: drawings.onCreate, onChange: drawings.onChange, onSelect: drawings.onSelect };
@@ -157,7 +159,11 @@ export function PriceChart(props: PriceChartProps) {
         callbacksRef.current.onReachHistoryEdge();
       }
     };
+    const handleClick = (param: MouseEventParams<Time>) => {
+      callbacksRef.current.onChartClick?.(typeof param.time === "number" ? param.time : null);
+    };
     chart.subscribeCrosshairMove(handleCrosshair);
+    chart.subscribeClick(handleClick);
     chart.timeScale().subscribeVisibleLogicalRangeChange(handleRange);
     chartRef.current = chart;
     volumeRef.current = volume;
@@ -182,6 +188,7 @@ export function PriceChart(props: PriceChartProps) {
       indicatorLayerRef.current?.destroy();
       indicatorLayerRef.current = null;
       chart.unsubscribeCrosshairMove(handleCrosshair);
+      chart.unsubscribeClick(handleClick);
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleRange);
       chart.remove();
       chartRef.current = null;

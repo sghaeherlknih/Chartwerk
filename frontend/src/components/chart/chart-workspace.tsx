@@ -14,6 +14,7 @@ import { findCandleIndex } from "@/features/chart/candles";
 import { rememberInterval, useChartPreferences, type ChartPreferences, type PreferencesPatch } from "@/features/chart/preferences";
 import { findTimeframe } from "@/features/chart/timeframes";
 import { useMarketData } from "@/features/chart/use-market-data";
+import { useReplay } from "@/features/chart/use-replay";
 import { useOptionalAlerts } from "@/features/alerts/alerts-provider";
 import type { Alert } from "@/features/alerts/types";
 import { useDrawingSession, type DrawingSession } from "@/features/drawings/use-drawing-session";
@@ -25,6 +26,7 @@ import { ChartLegend } from "./chart-legend";
 import { ChartToolbar } from "./chart-toolbar";
 import { CustomTimeframeDialog } from "./custom-timeframe-dialog";
 import { ExportDialog } from "./export-dialog";
+import { ReplayBar } from "./replay-bar";
 import { ClearDrawingsDialog, DrawingTextDialog } from "./drawing-dialogs";
 import { useDrawingLabels } from "./drawing-labels";
 import { DrawingProperties } from "./drawing-properties";
@@ -58,7 +60,10 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
   const [customOpen, setCustomOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const data = useMarketData(preferences.symbol, preferences.interval);
-  const indicators = useRenderedIndicators(data.candles, preferences.indicators);
+  // During a replay everything below works on the bars up to the replay point.
+  const replay = useReplay(data.candles, `${preferences.symbol}|${preferences.interval}`);
+  const candles = replay.candles;
+  const indicators = useRenderedIndicators(candles, preferences.indicators);
   const timeframe = findTimeframe(preferences.interval);
   const barSeconds = timeframe?.seconds ?? 60;
   const drawing = useDrawingSession(preferences.symbol, barSeconds);
@@ -68,14 +73,14 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
   const [sidePanel, setSidePanel] = useState<"watchlist" | "alerts" | null>(null);
   const togglePanel = (panel: "watchlist" | "alerts") => setSidePanel((open) => (open === panel ? null : panel));
   const [alertDialog, setAlertDialog] = useState<{ alert?: Alert; defaults?: AlertDefaults } | null>(null);
-  const lastPrice = data.candles.at(-1)?.close;
+  const lastPrice = candles.at(-1)?.close;
   const alertLevels = useMemo(
     () => (alerts?.alerts ?? []).filter((alert) => alert.symbol === preferences.symbol && alert.status === "active").map((alert) => ({ id: alert.id, price: alert.price })),
     [alerts?.alerts, preferences.symbol],
   );
-  const hoverIndex = hoverTime === null ? -1 : findCandleIndex(data.candles, hoverTime);
-  const legendIndex = hoverIndex === -1 ? data.candles.length - 1 : hoverIndex;
-  const legendCandle = data.candles[legendIndex] ?? null;
+  const hoverIndex = hoverTime === null ? -1 : findCandleIndex(candles, hoverTime);
+  const legendIndex = hoverIndex === -1 ? candles.length - 1 : hoverIndex;
+  const legendCandle = candles[legendIndex] ?? null;
   const pricePrecision = data.symbolInfo?.pricePrecision ?? 2;
   const { loadOlder } = data;
   const openNewAlert = useCallback(
@@ -120,6 +125,8 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
         sidePanel={sidePanel}
         onOpenWatchlist={() => togglePanel("watchlist")}
         onOpenExport={() => setExportOpen(true)}
+        replayActive={replay.active}
+        onToggleReplay={replay.active ? replay.stop : replay.start}
       />
       <div className="relative flex min-h-0 flex-1">
         <DrawingToolbar
@@ -148,7 +155,7 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
             />
           </ChartLegend>
           <PriceChart
-            candles={data.candles}
+            candles={candles}
             drawings={{
               symbol: preferences.symbol,
               items: drawing.drawings,
@@ -171,6 +178,7 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
             onHover={setHoverTime}
             onReachHistoryEdge={onReachHistoryEdge}
             alertLevels={alertLevels}
+            onChartClick={replay.picking ? (time) => time !== null && replay.pickTime(time) : undefined}
             alertLabel={t("alertLine")}
           />
           <a
@@ -232,6 +240,7 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
           />
         ) : null}
       </div>
+      {replay.active ? <ReplayBar replay={replay} showSeconds={barSeconds < 60} /> : null}
       <SymbolSearch open={searchOpen} onOpenChange={setSearchOpen} onSelect={(symbol) => update({ symbol: symbol.symbol })} />
       <IndicatorPicker open={pickerOpen} onOpenChange={setPickerOpen} activeCount={preferences.indicators.length} onAdd={addIndicator} />
       {alerts ? (
@@ -247,7 +256,7 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
         onOpenChange={setExportOpen}
         symbol={preferences.symbol}
         interval={preferences.interval}
-        candles={data.candles}
+        candles={candles}
         indicators={indicators}
       />
       <CustomTimeframeDialog

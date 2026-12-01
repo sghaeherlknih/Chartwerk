@@ -243,7 +243,9 @@
     "alertsShort": "Alarme",
     "alertLine": "Alarm",
     "watchlist": "Watchlist",
-    "export": "Chartdaten als CSV exportieren"
+    "export": "Chartdaten als CSV exportieren",
+    "replay": "Bar-Replay",
+    "replayShort": "Replay"
   },
   "indicators": {
     "pickerTitle": "Indikatoren",
@@ -618,5 +620,19 @@
     },
     "cancel": "Abbrechen",
     "download": "Herunterladen"
+  },
+  "replay": {
+    "toolbar": "Bar-Replay",
+    "label": "Replay",
+    "pick": "Startpunkt im Chart wählen",
+    "stepBack": "Eine Kerze zurück",
+    "play": "Abspielen",
+    "pause": "Anhalten",
+    "stepForward": "Eine Kerze vor",
+    "speed": "Tempo",
+    "speedOption": "{speed} Kerze{speed, plural, one {} other {n}}/s",
+    "pickHint": "Klicke in den Chart auf die Kerze, ab der du abspielen willst.",
+    "atEnd": "Neueste Kerze erreicht",
+    "exit": "Replay beenden"
   }
 }
