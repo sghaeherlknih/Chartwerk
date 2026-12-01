@@ -25,3 +25,5 @@ Dated one-line decisions and findings with their reason. No secrets, no PII, no 
 - 2026-12-01 — Accounts: the admin creates all accounts with a start password that must be changed at first login; `SETUP_CODE` only allows creating the very first admin while no user exists — supersedes "registration with code for everyone".
 - 2026-12-01 — No second factor for now (password + brute-force limits); passkey or TOTP can follow as its own change — user decision, the tool holds play money only.
 - 2026-12-01 — Network path on the VM: Internet -> Traefik -> frontend, no Cloudflare. Client IP comes from `X-Real-Ip`, which Traefik overwrites for untrusted sources, so `CLIENT_IP_HEADER=X-Real-Ip` (not CF-Connecting-IP).
+- 2026-12-01 — The shadcn CLI (4.23.1) rewrites `import { cn } from "@/lib/utils"` to a package named `cn` and adds it to package.json — after every `shadcn add`, uninstall `cn` and restore the import.
+- 2026-12-01 — `get-nonce` 1.0.1 is a direct dependency: Radix's scroll lock injects a <style> element at runtime and takes its CSP nonce from get-nonce; the root layout passes the per-request nonce (user approved instead of relaxing style-src).

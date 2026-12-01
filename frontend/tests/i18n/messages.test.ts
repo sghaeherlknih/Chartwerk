@@ -55,7 +55,7 @@ describe("loadMessages", () => {
   it("returns the German texts for the German locale", async () => {
     const messages = await loadMessages("de");
     expect(messages).toEqual(mergeMessages(en, de));
-    expect((messages.home as Messages).title).toBe(de.home.title);
+    expect((messages.login as Messages).title).toBe(de.login.title);
   });
 
   it("returns the fallback texts unchanged for the fallback locale", async () => {

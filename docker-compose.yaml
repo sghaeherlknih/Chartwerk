@@ -13,6 +13,8 @@ services:
     environment:
       API_INTERNAL_URL: http://chartwerk-backend:3100
       HOSTNAME: "0.0.0.0"
+      # Time zone for dates shown in the interface.
+      TZ: ${TZ:-Europe/Berlin}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
       interval: 10s

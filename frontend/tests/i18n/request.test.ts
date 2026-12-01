@@ -53,7 +53,7 @@ describe("i18n request configuration", () => {
     const config = await resolveRequest();
 
     expect(config.locale).toBe("de");
-    expect((config.messages as typeof de).home.title).toBe(de.home.title);
+    expect((config.messages as typeof de).login.title).toBe(de.login.title);
   });
 
   it("defaults to German without any hint", async () => {

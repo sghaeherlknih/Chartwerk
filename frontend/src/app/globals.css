@@ -91,6 +91,7 @@
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
   }
@@ -129,4 +130,17 @@
     right -1px top -1px, right -1px top -1px,
     left -1px bottom -1px, left -1px bottom -1px,
     right -1px bottom -1px, right -1px bottom -1px;
+}
+
+/* Slow rotation of the sweep sector on the sign-in dial. */
+@keyframes sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@utility animate-sweep {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  animation: sweep 16s linear infinite;
 }

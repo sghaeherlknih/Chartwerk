@@ -2,11 +2,162 @@
   "meta": {
     "description": "Live-Charts mit Indikatoren und Zeichenwerkzeugen"
   },
-  "home": {
-    "eyebrow": "System",
-    "title": "Grundgerüst steht",
-    "body": "Server, Datenbank und Oberfläche laufen. Anmeldung und Live-Chart folgen in den nächsten Schritten.",
+  "showcase": {
+    "headline": "Jeder Tick zählt.",
+    "featureLive": "Live-Kurse direkt von der Börse",
+    "featureTools": "Indikatoren und Zeichenwerkzeuge ohne Limit",
+    "featureOwn": "Läuft auf deinem eigenen Server"
+  },
+  "login": {
+    "eyebrow": "Zugang",
+    "title": "Anmelden",
+    "username": "Benutzername",
+    "password": "Passwort",
+    "submit": "Anmelden",
+    "submitting": "Wird geprüft …",
+    "note": "Konten legt der Administrator an. Es gibt keine offene Registrierung."
+  },
+  "setup": {
+    "eyebrow": "Ersteinrichtung",
+    "title": "Administrator anlegen",
+    "intro": "Lege das erste Konto an. Es bekommt Admin-Rechte und kann weitere Nutzer anlegen.",
+    "code": "Setup-Code",
+    "codeHint": "Steht in der Server-Konfiguration als SETUP_CODE.",
+    "username": "Benutzername",
+    "usernameHint": "3 bis 32 Zeichen: a–z, 0–9, _ und -",
+    "password": "Passwort",
+    "passwordHint": "Mindestens {min} Zeichen.",
+    "passwordConfirm": "Passwort wiederholen",
+    "submit": "Konto anlegen",
+    "submitting": "Wird angelegt …",
+    "disabledTitle": "Einrichtung nicht freigeschaltet",
+    "disabledBody": "Es gibt noch kein Konto. Setze SETUP_CODE in der Server-Konfiguration (mindestens 16 Zeichen) und starte das Backend neu.",
+    "note": "Die Einrichtung ist nur möglich, solange kein Konto existiert."
+  },
+  "password": {
+    "eyebrow": "Sicherheit",
+    "title": "Passwort ändern",
+    "forcedNotice": "Ersetze dein Startpasswort durch ein eigenes, bevor es weitergeht.",
+    "current": "Aktuelles Passwort",
+    "new": "Neues Passwort",
+    "newHint": "Mindestens {min} Zeichen.",
+    "confirm": "Neues Passwort wiederholen",
+    "submit": "Passwort speichern",
+    "submitting": "Wird gespeichert …",
+    "back": "Zurück zum Chart",
+    "note": "Nach dem Ändern werden alle anderen Sitzungen abgemeldet."
+  },
+  "nav": {
+    "main": "Hauptnavigation",
+    "chart": "Chart",
+    "users": "Nutzer",
+    "accountMenu": "Kontomenü von {username}",
+    "changePassword": "Passwort ändern",
+    "logout": "Abmelden",
+    "roleAdmin": "Admin",
+    "roleUser": "Nutzer"
+  },
+  "workspace": {
+    "eyebrow": "Arbeitsbereich",
+    "title": "Willkommen, {username}",
+    "body": "Anmeldung und Nutzerverwaltung sind fertig. Der Live-Chart folgt im nächsten Schritt.",
     "statusLabel": "Status",
-    "statusValue": "Bereit"
+    "statusValue": "Angemeldet"
+  },
+  "users": {
+    "eyebrow": "Verwaltung",
+    "title": "Nutzer",
+    "intro": "Lege Konten für weitere Personen an. Jeder neue Nutzer muss sein Startpasswort beim ersten Login ändern.",
+    "create": "Nutzer anlegen",
+    "loading": "Nutzer werden geladen …",
+    "loadFailed": "Die Nutzerliste konnte nicht geladen werden.",
+    "retry": "Erneut laden",
+    "tableCaption": "Alle Konten dieser Instanz",
+    "columnUsername": "Benutzername",
+    "columnRole": "Rolle",
+    "columnStatus": "Status",
+    "columnLastLogin": "Letzter Login",
+    "columnActions": "Aktionen",
+    "statusActive": "Aktiv",
+    "statusDisabled": "Gesperrt",
+    "statusMustChange": "Startpasswort",
+    "never": "Noch nie",
+    "you": "Du",
+    "actionsFor": "Aktionen für {username}",
+    "makeAdmin": "Zum Admin machen",
+    "makeUser": "Admin-Rechte entziehen",
+    "disable": "Sperren",
+    "enable": "Entsperren",
+    "resetPassword": "Passwort zurücksetzen",
+    "delete": "Löschen",
+    "previous": "Zurück",
+    "next": "Weiter",
+    "range": "{from}–{to} von {total}",
+    "created": "{username} wurde angelegt.",
+    "updated": "{username} wurde geändert.",
+    "deleted": "{username} wurde gelöscht.",
+    "passwordReset": "Das Passwort von {username} wurde zurückgesetzt.",
+    "createTitle": "Nutzer anlegen",
+    "createDescription": "Gib das Startpasswort an die Person weiter. Sie muss es beim ersten Login ändern.",
+    "fieldUsername": "Benutzername",
+    "fieldPassword": "Startpasswort",
+    "fieldRole": "Rolle",
+    "generate": "Passwort erzeugen",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "cancel": "Abbrechen",
+    "createSubmit": "Anlegen",
+    "resetTitle": "Passwort zurücksetzen",
+    "resetDescription": "{username} wird überall abgemeldet und muss beim nächsten Login ein eigenes Passwort vergeben.",
+    "resetSubmit": "Zurücksetzen",
+    "deleteTitle": "Nutzer löschen?",
+    "deleteDescription": "{username} wird dauerhaft gelöscht. Das lässt sich nicht rückgängig machen.",
+    "deleteSubmit": "Endgültig löschen",
+    "saving": "Wird gespeichert …"
+  },
+  "fieldErrors": {
+    "required": "Bitte ausfüllen.",
+    "too_short": "Zu kurz.",
+    "too_long": "Zu lang.",
+    "invalid_format": "Erlaubt sind a–z, 0–9, _ und -.",
+    "invalid_value": "Ungültiger Wert.",
+    "same_as_current": "Das neue Passwort muss sich vom aktuellen unterscheiden.",
+    "mismatch": "Die Passwörter stimmen nicht überein.",
+    "passwordTooShort": "Mindestens {min} Zeichen."
+  },
+  "errors": {
+    "auth": {
+      "invalid_credentials": "Benutzername oder Passwort ist falsch.",
+      "unauthenticated": "Bitte melde dich an.",
+      "forbidden": "Dafür fehlen dir die Rechte.",
+      "csrf_invalid": "Deine Sitzung ist abgelaufen. Lade die Seite neu.",
+      "password_change_required": "Bitte ändere zuerst dein Passwort.",
+      "wrong_current_password": "Das aktuelle Passwort ist falsch.",
+      "setup_disabled": "Die Einrichtung ist auf diesem Server nicht freigeschaltet.",
+      "setup_completed": "Die Einrichtung ist bereits abgeschlossen. Melde dich an.",
+      "setup_code_invalid": "Der Setup-Code ist falsch."
+    },
+    "request": {
+      "rate_limited": "Zu viele Versuche. Warte ein paar Minuten und versuche es erneut.",
+      "validation_failed": "Bitte prüfe die markierten Felder.",
+      "invalid_body": "Die Anfrage war fehlerhaft. Lade die Seite neu.",
+      "body_too_large": "Die Eingabe ist zu groß.",
+      "unsupported_media_type": "Die Anfrage war fehlerhaft. Lade die Seite neu.",
+      "not_found": "Das gibt es nicht."
+    },
+    "users": {
+      "not_found": "Diesen Nutzer gibt es nicht mehr.",
+      "username_taken": "Der Benutzername ist schon vergeben.",
+      "self_modification": "Das geht nicht mit deinem eigenen Konto.",
+      "last_administrator": "Der letzte aktive Admin kann nicht entfernt werden."
+    },
+    "network": {
+      "unavailable": "Der Server ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.",
+      "unexpected_response": "Der Server hat unerwartet geantwortet. Versuche es erneut."
+    },
+    "unexpected": "Etwas ist schiefgelaufen. Versuche es erneut.",
+    "pageTitle": "Server nicht erreichbar",
+    "pageBody": "Die Seite konnte nicht geladen werden, weil der Server nicht antwortet.",
+    "pageRetry": "Erneut versuchen"
   }
 }

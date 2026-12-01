@@ -126,6 +126,10 @@ func (s *Service) Setup(ctx context.Context, code, username, password string) (I
 		if err != nil {
 			return err
 		}
+		// Setup signs the administrator in, so it counts as their first sign-in.
+		if err := q.RecordLogin(ctx, admin.ID, s.now()); err != nil {
+			return err
+		}
 		issued, err = s.issueSession(ctx, q, admin)
 		return err
 	})

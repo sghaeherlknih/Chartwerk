@@ -10,5 +10,7 @@ export default getRequestConfig(async () => {
   const cookieStore = await cookies();
   const headerStore = await headers();
   const locale = resolveLocale(cookieStore.get(LOCALE_COOKIE)?.value, headerStore.get("accept-language"));
-  return { locale, messages: await loadMessages(locale) };
+  // Dates are shown in the server's time zone (TZ environment variable of the container).
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return { locale, timeZone, messages: await loadMessages(locale) };
 });

@@ -92,6 +92,11 @@ func TestSetupCreatesASignedInAdministrator(t *testing.T) {
 	assert.NotEmpty(t, issued.Token)
 	assert.Equal(t, security.CSRFTokenFor(issued.Token), issued.Principal.CSRFToken)
 	assert.Contains(t, ts.logs.String(), "auth.setup_completed")
+
+	admin, err := ts.store.Queries().GetUserByID(context.Background(), issued.Principal.UserID)
+	require.NoError(t, err)
+	require.NotNil(t, admin.LastLoginAt, "setup signs the administrator in and records it")
+	assert.True(t, admin.LastLoginAt.Equal(*ts.clock))
 }
 
 func TestSetupRefusesWithoutCodeWrongCodeOrExistingUsers(t *testing.T) {

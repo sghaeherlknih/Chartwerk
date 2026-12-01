@@ -2,11 +2,162 @@
   "meta": {
     "description": "Live charts with indicators and drawing tools"
   },
-  "home": {
-    "eyebrow": "System",
-    "title": "Foundation is in place",
-    "body": "Server, database and interface are running. Sign-in and the live chart follow in the next steps.",
+  "showcase": {
+    "headline": "Every tick counts.",
+    "featureLive": "Live prices straight from the exchange",
+    "featureTools": "Indicators and drawing tools without limits",
+    "featureOwn": "Runs on your own server"
+  },
+  "login": {
+    "eyebrow": "Access",
+    "title": "Sign in",
+    "username": "Username",
+    "password": "Password",
+    "submit": "Sign in",
+    "submitting": "Checking …",
+    "note": "Accounts are created by the administrator. There is no open registration."
+  },
+  "setup": {
+    "eyebrow": "First-time setup",
+    "title": "Create administrator",
+    "intro": "Create the first account. It gets administrator rights and can add more users.",
+    "code": "Setup code",
+    "codeHint": "Set in the server configuration as SETUP_CODE.",
+    "username": "Username",
+    "usernameHint": "3 to 32 characters: a–z, 0–9, _ and -",
+    "password": "Password",
+    "passwordHint": "At least {min} characters.",
+    "passwordConfirm": "Repeat password",
+    "submit": "Create account",
+    "submitting": "Creating …",
+    "disabledTitle": "Setup is not enabled",
+    "disabledBody": "No account exists yet. Set SETUP_CODE in the server configuration (at least 16 characters) and restart the backend.",
+    "note": "Setup is only possible while no account exists."
+  },
+  "password": {
+    "eyebrow": "Security",
+    "title": "Change password",
+    "forcedNotice": "Replace your start password with your own before you continue.",
+    "current": "Current password",
+    "new": "New password",
+    "newHint": "At least {min} characters.",
+    "confirm": "Repeat new password",
+    "submit": "Save password",
+    "submitting": "Saving …",
+    "back": "Back to the chart",
+    "note": "Changing it signs out all your other sessions."
+  },
+  "nav": {
+    "main": "Main navigation",
+    "chart": "Chart",
+    "users": "Users",
+    "accountMenu": "Account menu of {username}",
+    "changePassword": "Change password",
+    "logout": "Sign out",
+    "roleAdmin": "Admin",
+    "roleUser": "User"
+  },
+  "workspace": {
+    "eyebrow": "Workspace",
+    "title": "Welcome, {username}",
+    "body": "Sign-in and user management are done. The live chart follows in the next step.",
     "statusLabel": "Status",
-    "statusValue": "Ready"
+    "statusValue": "Signed in"
+  },
+  "users": {
+    "eyebrow": "Administration",
+    "title": "Users",
+    "intro": "Create accounts for other people. Every new user must change their start password at first sign-in.",
+    "create": "Create user",
+    "loading": "Loading users …",
+    "loadFailed": "The user list could not be loaded.",
+    "retry": "Reload",
+    "tableCaption": "All accounts of this instance",
+    "columnUsername": "Username",
+    "columnRole": "Role",
+    "columnStatus": "Status",
+    "columnLastLogin": "Last sign-in",
+    "columnActions": "Actions",
+    "statusActive": "Active",
+    "statusDisabled": "Disabled",
+    "statusMustChange": "Start password",
+    "never": "Never",
+    "you": "You",
+    "actionsFor": "Actions for {username}",
+    "makeAdmin": "Make administrator",
+    "makeUser": "Remove administrator rights",
+    "disable": "Disable",
+    "enable": "Enable",
+    "resetPassword": "Reset password",
+    "delete": "Delete",
+    "previous": "Previous",
+    "next": "Next",
+    "range": "{from}–{to} of {total}",
+    "created": "{username} was created.",
+    "updated": "{username} was updated.",
+    "deleted": "{username} was deleted.",
+    "passwordReset": "The password of {username} was reset.",
+    "createTitle": "Create user",
+    "createDescription": "Pass the start password on to the person. They must change it at first sign-in.",
+    "fieldUsername": "Username",
+    "fieldPassword": "Start password",
+    "fieldRole": "Role",
+    "generate": "Generate password",
+    "copy": "Copy",
+    "copied": "Copied",
+    "cancel": "Cancel",
+    "createSubmit": "Create",
+    "resetTitle": "Reset password",
+    "resetDescription": "{username} is signed out everywhere and must choose their own password at the next sign-in.",
+    "resetSubmit": "Reset",
+    "deleteTitle": "Delete user?",
+    "deleteDescription": "{username} will be deleted permanently. This cannot be undone.",
+    "deleteSubmit": "Delete permanently",
+    "saving": "Saving …"
+  },
+  "fieldErrors": {
+    "required": "Please fill this in.",
+    "too_short": "Too short.",
+    "too_long": "Too long.",
+    "invalid_format": "Allowed are a–z, 0–9, _ and -.",
+    "invalid_value": "Invalid value.",
+    "same_as_current": "The new password must differ from the current one.",
+    "mismatch": "The passwords do not match.",
+    "passwordTooShort": "At least {min} characters."
+  },
+  "errors": {
+    "auth": {
+      "invalid_credentials": "Username or password is wrong.",
+      "unauthenticated": "Please sign in.",
+      "forbidden": "You do not have the rights for this.",
+      "csrf_invalid": "Your session has expired. Reload the page.",
+      "password_change_required": "Please change your password first.",
+      "wrong_current_password": "The current password is wrong.",
+      "setup_disabled": "Setup is not enabled on this server.",
+      "setup_completed": "Setup has already been completed. Please sign in.",
+      "setup_code_invalid": "The setup code is wrong."
+    },
+    "request": {
+      "rate_limited": "Too many attempts. Wait a few minutes and try again.",
+      "validation_failed": "Please check the highlighted fields.",
+      "invalid_body": "The request was malformed. Reload the page.",
+      "body_too_large": "The input is too large.",
+      "unsupported_media_type": "The request was malformed. Reload the page.",
+      "not_found": "This does not exist."
+    },
+    "users": {
+      "not_found": "This user no longer exists.",
+      "username_taken": "The username is already taken.",
+      "self_modification": "This is not possible for your own account.",
+      "last_administrator": "The last active administrator cannot be removed."
+    },
+    "network": {
+      "unavailable": "The server cannot be reached. Check the connection and try again.",
+      "unexpected_response": "The server answered unexpectedly. Try again."
+    },
+    "unexpected": "Something went wrong. Try again.",
+    "pageTitle": "Server unreachable",
+    "pageBody": "The page could not be loaded because the server does not respond.",
+    "pageRetry": "Try again"
   }
 }
