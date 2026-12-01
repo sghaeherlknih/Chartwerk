@@ -26,29 +26,37 @@ export function errorResponse(status: number, code: string, fields?: { field: st
   return jsonResponse(status, { error: { code, message: "synthetic", fields } });
 }
 
-type FetchCall = { url: string; method: string; headers: Record<string, string>; body: unknown };
+export type FetchCall = { url: string; method: string; headers: Record<string, string>; body: unknown };
 
 /**
  * Replaces global fetch with a queue of canned responses and records every request.
  * The backend is the external boundary of these component tests.
  */
 export function mockFetch(...responses: Response[]): FetchCall[] {
-  const calls: FetchCall[] = [];
   const queue = [...responses];
+  return mockFetchWith((call) => {
+    const next = queue.shift();
+    if (!next) {
+      throw new Error(`Unexpected request to ${call.url}`);
+    }
+    return next;
+  });
+}
+
+/** Replaces global fetch with a function that answers each recorded request. */
+export function mockFetchWith(respond: (call: FetchCall) => Response | Promise<Response>): FetchCall[] {
+  const calls: FetchCall[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit = {}) => {
-      calls.push({
+      const call = {
         url,
         method: init.method ?? "GET",
         headers: (init.headers ?? {}) as Record<string, string>,
         body: typeof init.body === "string" ? JSON.parse(init.body) : undefined,
-      });
-      const next = queue.shift();
-      if (!next) {
-        throw new Error(`Unexpected request to ${url}`);
-      }
-      return next;
+      };
+      calls.push(call);
+      return respond(call);
     }),
   );
   return calls;

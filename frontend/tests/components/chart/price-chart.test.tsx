@@ -1,12 +1,23 @@
 import { render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PriceChart } from "@/components/chart/price-chart";
+import { PriceChart, type ChartDrawings } from "@/components/chart/price-chart";
 import type { Candle, ChartType, ScaleMode } from "@/features/chart/types";
 
 // lightweight-charts draws on canvas, which jsdom lacks; the fake records what the component asks of it.
 const fake = vi.hoisted(() => {
-  type FakeSeries = { kind: string; options: Record<string, unknown>; setData: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn>; applyOptions: ReturnType<typeof vi.fn> };
+  type Mock = ReturnType<typeof vi.fn>;
+  type FakeSeries = {
+    kind: string;
+    options: Record<string, unknown>;
+    setData: Mock;
+    update: Mock;
+    applyOptions: Mock;
+    attachPrimitive: Mock;
+    detachPrimitive: Mock;
+    priceToCoordinate: Mock;
+    coordinateToPrice: Mock;
+  };
   const state = {
     series: [] as FakeSeries[],
     removed: [] as FakeSeries[],
@@ -20,7 +31,17 @@ const fake = vi.hoisted(() => {
   };
   const chart = {
     addSeries: (definition: { kind: string }, options: Record<string, unknown> = {}) => {
-      const series = { kind: definition.kind, options, setData: vi.fn(), update: vi.fn(), applyOptions: vi.fn() };
+      const series = {
+        kind: definition.kind,
+        options,
+        setData: vi.fn(),
+        update: vi.fn(),
+        applyOptions: vi.fn(),
+        attachPrimitive: vi.fn(),
+        detachPrimitive: vi.fn(),
+        priceToCoordinate: vi.fn(() => 0),
+        coordinateToPrice: vi.fn(() => 0),
+      };
       state.series.push(series);
       return series;
     },
@@ -36,6 +57,9 @@ const fake = vi.hoisted(() => {
       unsubscribeVisibleLogicalRangeChange: vi.fn(),
       getVisibleLogicalRange: () => state.visibleRange,
       setVisibleLogicalRange: state.setVisibleLogicalRange,
+      logicalToCoordinate: () => 0,
+      coordinateToLogical: () => 0,
+      width: () => 800,
     }),
     remove: state.remove,
   };
@@ -61,11 +85,26 @@ function bar(time: number, close = 100): Candle {
 
 type Props = { candles: Candle[]; chartType?: ChartType; scaleMode?: ScaleMode; onHover?: (t: number | null) => void; onEdge?: () => void };
 
+const DRAWINGS: ChartDrawings = {
+  symbol: "BTCUSDT",
+  items: [],
+  selectedId: null,
+  hidden: false,
+  tool: null,
+  magnet: false,
+  barSeconds: 60,
+  labels: { target: "T", stop: "S", ratio: "R", bars: String, duration: String, percent: String },
+  onCreate: () => {},
+  onChange: () => {},
+  onSelect: () => {},
+};
+
 function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = () => {}, onEdge = () => {} }: Props) {
   return (
     <NextIntlClientProvider locale="de" messages={{}}>
       <PriceChart
         candles={candles}
+        drawings={DRAWINGS}
         chartType={chartType}
         scaleMode={scaleMode}
         autoScale
@@ -146,6 +185,18 @@ describe("PriceChart", () => {
     expect(fake.state.removed).toContain(candles);
     expect(mainSeries().kind).toBe("Line");
     expect(mainSeries().setData).toHaveBeenCalledWith([{ time: 60, value: 100 }]);
+  });
+
+  it("keeps the drawings on the main series when the chart style changes", () => {
+    const { rerender } = render(ui({ candles: [bar(60)] }));
+    const candles = mainSeries();
+    expect(candles.attachPrimitive).toHaveBeenCalledTimes(1);
+
+    rerender(ui({ candles: [bar(60)], chartType: "area" }));
+
+    expect(candles.detachPrimitive).toHaveBeenCalledWith(candles.attachPrimitive.mock.calls[0][0]);
+    expect(mainSeries().attachPrimitive).toHaveBeenCalledWith(candles.attachPrimitive.mock.calls[0][0]);
+    expect(volumeSeries().attachPrimitive).not.toHaveBeenCalled();
   });
 
   it("draws Heikin Ashi bars instead of raw candles", () => {

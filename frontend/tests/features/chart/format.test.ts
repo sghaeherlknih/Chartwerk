@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCrosshairTime, formatPercent, formatTickMark, formatVolume, priceFormatter, TICK_MARK } from "@/features/chart/format";
+import { formatCrosshairTime, formatDuration, formatPercent, formatTickMark, formatVolume, priceFormatter, TICK_MARK } from "@/features/chart/format";
 
 // 2026-12-01 14:05:09 UTC = 15:05:09 in Berlin (CET).
 const TIME = Date.UTC(2026, 11, 1, 14, 5, 9) / 1000;
@@ -38,5 +38,26 @@ describe("number formats", () => {
 
   it("formats volumes compactly", () => {
     expect(formatVolume(12_345, "en")).toBe("12.35K");
+  });
+});
+
+describe("formatDuration", () => {
+  const units = { days: "T", hours: "Std", minutes: "Min", seconds: "s" };
+
+  it("shows the two largest units", () => {
+    expect(formatDuration(3 * 86_400 + 4 * 3_600 + 5 * 60, units)).toBe("3 T 4 Std");
+    expect(formatDuration(90, units)).toBe("1 Min 30 s");
+    expect(formatDuration(45, units)).toBe("45 s");
+  });
+
+  it("leaves out an empty second unit and never skips one", () => {
+    expect(formatDuration(2 * 86_400 + 30, units)).toBe("2 T");
+    expect(formatDuration(3_600 + 5, units)).toBe("1 Std");
+    expect(formatDuration(3_600, units)).toBe("1 Std");
+  });
+
+  it("handles zero and negative spans", () => {
+    expect(formatDuration(0, units)).toBe("0 s");
+    expect(formatDuration(-150, units)).toBe("-2 Min 30 s");
   });
 });

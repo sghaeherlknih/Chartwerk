@@ -156,6 +156,10 @@
       "unknown_symbol": "Dieses Symbol wird nicht gehandelt.",
       "unavailable": "Die Kursdaten sind gerade nicht erreichbar. Versuche es gleich erneut.",
       "too_many_streams": "Zu viele Live-Charts gleichzeitig geöffnet. Schließe einige Tabs."
+    },
+    "drawings": {
+      "not_found": "Diese Zeichnung gibt es nicht mehr.",
+      "limit_reached": "Zu viele Zeichnungen. Lösche alte, bevor du neue anlegst."
     }
   },
   "chart": {
@@ -403,5 +407,72 @@
       "volume": "Volumen"
     },
     "legendToggle": "Indikatoren ({count})"
+  },
+  "drawings": {
+    "toolbar": "Zeichenwerkzeuge",
+    "cursor": "Auswählen",
+    "groups": {
+      "lines": "Linien",
+      "channels": "Kanäle und Fibonacci",
+      "shapes": "Formen und Text",
+      "measure": "Messen und Positionen"
+    },
+    "tools": {
+      "trendLine": "Trendlinie",
+      "ray": "Strahl",
+      "extendedLine": "Verlängerte Linie",
+      "arrow": "Pfeil",
+      "horizontalLine": "Horizontale Linie",
+      "horizontalRay": "Horizontaler Strahl",
+      "verticalLine": "Vertikale Linie",
+      "parallelChannel": "Parallelkanal",
+      "pitchfork": "Pitchfork",
+      "fibRetracement": "Fibonacci-Retracement",
+      "rectangle": "Rechteck",
+      "ellipse": "Ellipse",
+      "brush": "Pinsel",
+      "text": "Text",
+      "measure": "Messen",
+      "longPosition": "Long-Position",
+      "shortPosition": "Short-Position"
+    },
+    "magnet": "Magnet: an Kerzenwerte einrasten",
+    "hideAll": "Zeichnungen ausblenden",
+    "showAll": "Zeichnungen einblenden",
+    "undo": "Rückgängig (Strg+Z)",
+    "redo": "Wiederholen (Strg+Y)",
+    "clearAll": "Alle Zeichnungen löschen",
+    "properties": "Eigenschaften: {name}",
+    "color": "Farbe",
+    "width": "Linienstärke",
+    "lineStyle": "Linienart",
+    "lineStyles": {
+      "solid": "Durchgezogen",
+      "dashed": "Gestrichelt",
+      "dotted": "Gepunktet"
+    },
+    "editText": "Text bearbeiten",
+    "lock": "Sperren",
+    "unlock": "Entsperren",
+    "duplicate": "Duplizieren",
+    "delete": "Löschen (Entf)",
+    "textTitle": "Beschriftung",
+    "textDescription": "Höchstens {max} Zeichen. Bei einer Textmarke entfernt ein leeres Feld die Marke.",
+    "textLabel": "Beschriftung",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "clearTitle": "Alle Zeichnungen löschen?",
+    "clearDescription": "{count, plural, one {Die # Zeichnung} other {Alle # Zeichnungen}} auf {symbol} werden gelöscht. Das lässt sich nicht rückgängig machen.",
+    "clearConfirm": "Alle löschen",
+    "canvas": {
+      "target": "Ziel",
+      "stop": "Stopp",
+      "ratio": "CRV",
+      "bars": "{count, plural, one {# Kerze} other {# Kerzen}}",
+      "days": "T",
+      "hours": "Std",
+      "minutes": "Min",
+      "seconds": "s"
+    }
   }
 }

@@ -1,17 +1,77 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import de from "../../../locales/de.json";
 import { ChartWorkspace } from "@/components/chart/chart-workspace";
+import type { ChartDrawings } from "@/components/chart/price-chart";
+import type { Drawing } from "@/features/drawings/types";
 import { FakeEventSource } from "../../support/event-source";
-import { errorResponse, jsonResponse, mockFetch, renderWithIntl } from "../../support/render";
+import { errorResponse, jsonResponse, mockFetchWith, renderWithIntl, type FetchCall } from "../../support/render";
 
-// The canvas chart is covered by its own test; here it only reports what it would draw.
+const TREND_ID = "11111111-1111-4111-8111-111111111111";
+const TEXT_ID = "22222222-2222-4222-8222-222222222222";
+
+const drawingOf = (id: string, kind: Drawing["kind"], points: Drawing["points"]): Drawing => ({
+  id,
+  symbol: "BTCUSDT",
+  kind,
+  points,
+  style: { color: "#f9ad2b", width: 2, lineStyle: "solid" },
+  text: "",
+  locked: false,
+  visible: true,
+});
+
+// The canvas chart is covered by its own test; here it only reports what it would draw and lets
+// the test complete drawings as the drawing layer would.
 vi.mock("@/components/chart/price-chart", () => ({
-  PriceChart: ({ candles, chartType }: { candles: unknown[]; chartType: string; indicators: unknown[] }) => (
-    <div data-testid="price-chart" data-bars={candles.length} data-type={chartType} />
+  PriceChart: ({ candles, chartType, drawings }: { candles: unknown[]; chartType: string; indicators: unknown[]; drawings: ChartDrawings }) => (
+    <div
+      data-testid="price-chart"
+      data-bars={candles.length}
+      data-type={chartType}
+      data-tool={drawings.tool ?? ""}
+      data-drawings={drawings.items.length}
+      data-selected={drawings.selectedId ?? ""}
+      data-hidden={String(drawings.hidden)}
+    >
+      <button
+        type="button"
+        onClick={() =>
+          drawings.onCreate(
+            drawingOf(TREND_ID, "trendLine", [
+              { time: 60, price: 100 },
+              { time: 120, price: 110 },
+            ]),
+          )
+        }
+      >
+        fake: finish trend line
+      </button>
+      <button type="button" onClick={() => drawings.onCreate(drawingOf(TEXT_ID, "text", [{ time: 60, price: 100 }]))}>
+        fake: place text
+      </button>
+    </div>
   ),
 }));
+
+/** Market responses in order; drawing requests are answered from `stored` and recorded. */
+function mockBackend(market: Response[], stored: Drawing[] = []): FetchCall[] {
+  const queue = [...market];
+  return mockFetchWith((call) => {
+    if (call.url.startsWith("/api/v1/drawings")) {
+      return call.method === "GET" ? jsonResponse(200, { items: stored }) : new Response(null, { status: 204 });
+    }
+    const next = queue.shift();
+    if (!next) {
+      throw new Error(`Unexpected request to ${call.url}`);
+    }
+    return next;
+  });
+}
+
+const drawingWrites = (calls: FetchCall[]) =>
+  calls.filter((call) => call.url.startsWith("/api/v1/drawings") && call.method !== "GET").map((call) => `${call.method} ${call.url}`);
 
 const PAGE = {
   symbol: { symbol: "BTCUSDT", base: "BTC", quote: "USDT", pricePrecision: 2 },
@@ -31,7 +91,7 @@ describe("ChartWorkspace", () => {
   });
 
   it("loads the default symbol and shows its live state", async () => {
-    mockFetch(jsonResponse(200, PAGE));
+    mockBackend([jsonResponse(200, PAGE)]);
     renderWithIntl(<ChartWorkspace />);
 
     expect(screen.getByText(de.chart.loading)).toBeInTheDocument();
@@ -44,7 +104,7 @@ describe("ChartWorkspace", () => {
   });
 
   it("remembers the chosen timeframe and style", async () => {
-    mockFetch(jsonResponse(200, PAGE), jsonResponse(200, { ...PAGE, interval: "1h" }));
+    mockBackend([jsonResponse(200, PAGE), jsonResponse(200, { ...PAGE, interval: "1h" })]);
     renderWithIntl(<ChartWorkspace />);
     const user = userEvent.setup();
     await screen.findByText("BTC/USDT");
@@ -56,7 +116,7 @@ describe("ChartWorkspace", () => {
   });
 
   it("adds indicators from the picker and lists them in the legend", async () => {
-    mockFetch(jsonResponse(200, PAGE));
+    mockBackend([jsonResponse(200, PAGE)]);
     renderWithIntl(<ChartWorkspace />);
     const user = userEvent.setup();
     await screen.findByText("BTC/USDT");
@@ -71,7 +131,7 @@ describe("ChartWorkspace", () => {
   });
 
   it("offers retry and another symbol when loading fails", async () => {
-    mockFetch(errorResponse(503, "market.unavailable"), jsonResponse(200, PAGE));
+    mockBackend([errorResponse(503, "market.unavailable"), jsonResponse(200, PAGE)]);
     renderWithIntl(<ChartWorkspace />);
 
     const alert = await screen.findByRole("alert");
@@ -80,5 +140,127 @@ describe("ChartWorkspace", () => {
 
     expect(await screen.findByText("BTC/USDT")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("places a drawing with a tool, selects it and saves it", async () => {
+    const calls = mockBackend([jsonResponse(200, PAGE)]);
+    renderWithIntl(<ChartWorkspace />);
+    const user = userEvent.setup();
+    await screen.findByText("BTC/USDT");
+    const chart = screen.getByTestId("price-chart");
+
+    await user.click(screen.getByRole("button", { name: de.drawings.tools.trendLine }));
+    expect(chart).toHaveAttribute("data-tool", "trendLine");
+    expect(screen.getByRole("button", { name: de.drawings.tools.trendLine })).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: "fake: finish trend line" }));
+
+    expect(chart).toHaveAttribute("data-tool", "");
+    expect(chart).toHaveAttribute("data-drawings", "1");
+    expect(chart).toHaveAttribute("data-selected", TREND_ID);
+    expect(screen.getByRole("toolbar", { name: "Eigenschaften: Trendlinie" })).toBeInTheDocument();
+    await waitFor(() => expect(drawingWrites(calls)).toEqual([`PUT /api/v1/drawings/${TREND_ID}`]));
+    expect(calls.at(-1)?.body).toMatchObject({ id: TREND_ID, kind: "trendLine", symbol: "BTCUSDT" });
+  });
+
+  it("undoes, redoes and deletes with the keyboard", async () => {
+    const calls = mockBackend([jsonResponse(200, PAGE)]);
+    renderWithIntl(<ChartWorkspace />);
+    const user = userEvent.setup();
+    await screen.findByText("BTC/USDT");
+    const chart = screen.getByTestId("price-chart");
+    await user.click(screen.getByRole("button", { name: "fake: finish trend line" }));
+
+    await user.keyboard("{Control>}z{/Control}");
+    expect(chart).toHaveAttribute("data-drawings", "0");
+    await user.keyboard("{Control>}y{/Control}");
+    expect(chart).toHaveAttribute("data-drawings", "1");
+    await user.click(screen.getByRole("button", { name: "fake: finish trend line" }));
+    await user.keyboard("{Delete}");
+    expect(chart).toHaveAttribute("data-drawings", "0");
+
+    await waitFor(() =>
+      expect(drawingWrites(calls)).toEqual([
+        `PUT /api/v1/drawings/${TREND_ID}`,
+        `DELETE /api/v1/drawings/${TREND_ID}`,
+        `PUT /api/v1/drawings/${TREND_ID}`,
+        `PUT /api/v1/drawings/${TREND_ID}`,
+        `DELETE /api/v1/drawings/${TREND_ID}`,
+      ]),
+    );
+  });
+
+  it("changes the selected drawing from the properties bar", async () => {
+    const calls = mockBackend([jsonResponse(200, PAGE)]);
+    renderWithIntl(<ChartWorkspace />);
+    const user = userEvent.setup();
+    await screen.findByText("BTC/USDT");
+    await user.click(screen.getByRole("button", { name: "fake: finish trend line" }));
+    const bar = screen.getByRole("toolbar", { name: "Eigenschaften: Trendlinie" });
+
+    await user.selectOptions(within(bar).getByRole("combobox", { name: de.drawings.lineStyle }), de.drawings.lineStyles.dashed);
+    await user.click(within(bar).getByRole("button", { name: de.drawings.lock }));
+
+    await waitFor(() => expect(calls.filter((call) => call.method === "PUT")).toHaveLength(3));
+    expect(calls.at(-1)?.body).toMatchObject({ locked: true, style: { lineStyle: "dashed" } });
+    expect(within(bar).getByRole("combobox", { name: de.drawings.lineStyle })).toBeDisabled();
+  });
+
+  it("stores a text note only once it has a text", async () => {
+    const calls = mockBackend([jsonResponse(200, PAGE)]);
+    renderWithIntl(<ChartWorkspace />);
+    const user = userEvent.setup();
+    await screen.findByText("BTC/USDT");
+
+    await user.click(screen.getByRole("button", { name: "fake: place text" }));
+    await user.click(screen.getByRole("button", { name: de.drawings.cancel }));
+    expect(screen.getByTestId("price-chart")).toHaveAttribute("data-drawings", "0");
+
+    await user.click(screen.getByRole("button", { name: "fake: place text" }));
+    await user.type(screen.getByRole("textbox", { name: de.drawings.textLabel }), "  Ausbruch  ");
+    await user.click(screen.getByRole("button", { name: de.drawings.save }));
+
+    expect(screen.getByTestId("price-chart")).toHaveAttribute("data-drawings", "1");
+    await waitFor(() => expect(drawingWrites(calls)).toEqual([`PUT /api/v1/drawings/${TEXT_ID}`]));
+    expect(calls.at(-1)?.body).toMatchObject({ kind: "text", text: "Ausbruch" });
+  });
+
+  it("deletes all drawings of the symbol after confirmation", async () => {
+    const stored = [
+      drawingOf(TREND_ID, "trendLine", [
+        { time: 60, price: 100 },
+        { time: 120, price: 110 },
+      ]),
+    ];
+    const calls = mockBackend([jsonResponse(200, PAGE)], stored);
+    renderWithIntl(<ChartWorkspace />);
+    const user = userEvent.setup();
+    await screen.findByText("BTC/USDT");
+    await waitFor(() => expect(screen.getByTestId("price-chart")).toHaveAttribute("data-drawings", "1"));
+
+    await user.click(screen.getByRole("button", { name: de.drawings.clearAll }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Die 1 Zeichnung auf BTCUSDT");
+    await user.click(within(dialog).getByRole("button", { name: de.drawings.clearConfirm }));
+
+    expect(screen.getByTestId("price-chart")).toHaveAttribute("data-drawings", "0");
+    await waitFor(() => expect(drawingWrites(calls)).toEqual(["DELETE /api/v1/drawings?symbol=BTCUSDT"]));
+    expect(screen.getByRole("button", { name: de.drawings.undo })).toBeDisabled();
+  });
+
+  it("hides drawings and shows them again when a tool is picked", async () => {
+    mockBackend([jsonResponse(200, PAGE)]);
+    renderWithIntl(<ChartWorkspace />);
+    const user = userEvent.setup();
+    await screen.findByText("BTC/USDT");
+    const chart = screen.getByTestId("price-chart");
+
+    await user.click(screen.getByRole("button", { name: de.drawings.hideAll }));
+    expect(chart).toHaveAttribute("data-hidden", "true");
+    await user.click(screen.getByRole("button", { name: de.drawings.tools.rectangle }));
+    expect(chart).toHaveAttribute("data-hidden", "false");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(chart).toHaveAttribute("data-tool", "");
   });
 });

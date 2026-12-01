@@ -52,3 +52,31 @@ export function formatPercent(value: number, locale: string): string {
 export function formatVolume(value: number, locale: string): string {
   return new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 2 }).format(value);
 }
+
+export type DurationUnits = { days: string; hours: string; minutes: string; seconds: string };
+
+/** Formats a span with its two largest units, e.g. "3 T 4 Std" or "-12 Min 30 s". */
+export function formatDuration(totalSeconds: number, units: DurationUnits): string {
+  const sign = totalSeconds < 0 ? "-" : "";
+  let rest = Math.round(Math.abs(totalSeconds));
+  const sizes = [
+    [86_400, units.days],
+    [3_600, units.hours],
+    [60, units.minutes],
+    [1, units.seconds],
+  ] as const;
+  const parts: string[] = [];
+  for (const [index, [size, unit]] of sizes.entries()) {
+    const amount = Math.floor(rest / size);
+    rest -= amount * size;
+    if (amount > 0) {
+      parts.push(`${amount} ${unit}`);
+      // Only the next smaller unit may follow, and only if it is not zero.
+      const [nextSize, nextUnit] = sizes[index + 1] ?? [];
+      const next = nextSize ? Math.floor(rest / nextSize) : 0;
+      if (next > 0) parts.push(`${next} ${nextUnit}`);
+      break;
+    }
+  }
+  return sign + (parts.length > 0 ? parts.join(" ") : `0 ${units.seconds}`);
+}

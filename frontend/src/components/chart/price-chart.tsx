@@ -2,7 +2,8 @@
 
 /**
  * Canvas price chart built on lightweight-charts: one main series in the chosen style, a volume
- * histogram in the lower fifth, crosshair, live updates and history paging at the left edge.
+ * histogram in the lower fifth, crosshair, live updates, history paging at the left edge, the
+ * indicator panes and the drawing layer.
  * Colours come from the page's CSS variables so the chart matches the design tokens.
  */
 import {
@@ -26,17 +27,36 @@ import {
 import { useLocale } from "next-intl";
 import { useEffect, useRef } from "react";
 import { heikinAshi } from "@/features/chart/candles";
-import { IndicatorLayer, type RenderedIndicator } from "./indicator-layer";
 import { formatCrosshairTime, formatTickMark, priceFormatter } from "@/features/chart/format";
 import type { Candle, ChartType, ScaleMode } from "@/features/chart/types";
+import type { RenderLabels } from "@/features/drawings/render";
+import type { Drawing, DrawingKind } from "@/features/drawings/types";
+import { DrawingLayer } from "./drawing-layer";
+import { IndicatorLayer, type RenderedIndicator } from "./indicator-layer";
 
 /** Logical index below which older history is requested while scrolling left. */
 const HISTORY_EDGE = 20;
 const VOLUME_SCALE_ID = "volume";
 const VOLUME_ALPHA = "55";
 
+/** What the drawing layer shows and reports; see DrawingLayer. */
+export type ChartDrawings = {
+  symbol: string;
+  items: Drawing[];
+  selectedId: string | null;
+  hidden: boolean;
+  tool: DrawingKind | null;
+  magnet: boolean;
+  barSeconds: number;
+  labels: RenderLabels;
+  onCreate: (drawing: Drawing) => void;
+  onChange: (drawing: Drawing) => void;
+  onSelect: (id: string | null) => void;
+};
+
 type PriceChartProps = {
   candles: Candle[];
+  drawings: ChartDrawings;
   indicators: RenderedIndicator[];
   chartType: ChartType;
   scaleMode: ScaleMode;
@@ -47,13 +67,14 @@ type PriceChartProps = {
   onReachHistoryEdge: () => void;
 };
 
-type ThemeColors = { text: string; grid: string; border: string; up: string; down: string; accent: string; background: string };
+type ThemeColors = { text: string; foreground: string; grid: string; border: string; up: string; down: string; accent: string; background: string };
 
 function readThemeColors(element: HTMLElement): ThemeColors {
   const styles = getComputedStyle(element);
   const token = (name: string) => styles.getPropertyValue(name).trim();
   return {
     text: token("--muted-foreground"),
+    foreground: token("--foreground"),
     grid: token("--border"),
     border: token("--border"),
     up: token("--market-up"),
@@ -70,7 +91,7 @@ const SCALE_MODE: Record<ScaleMode, PriceScaleMode> = {
 };
 
 export function PriceChart(props: PriceChartProps) {
-  const { candles, indicators, chartType, scaleMode, autoScale, pricePrecision, showSeconds, onHover, onReachHistoryEdge } = props;
+  const { candles, drawings, indicators, chartType, scaleMode, autoScale, pricePrecision, showSeconds, onHover, onReachHistoryEdge } = props;
   const locale = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -78,12 +99,18 @@ export function PriceChart(props: PriceChartProps) {
   const mainRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const volumeRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const indicatorLayerRef = useRef<IndicatorLayer | null>(null);
+  const drawingLayerRef = useRef<DrawingLayer | null>(null);
   const renderedRef = useRef<{ chartType: ChartType; first: number; length: number } | null>(null);
   const callbacksRef = useRef({ onHover, onReachHistoryEdge });
+  const drawingCallbacksRef = useRef({ onCreate: drawings.onCreate, onChange: drawings.onChange, onSelect: drawings.onSelect });
 
   useEffect(() => {
     callbacksRef.current = { onHover, onReachHistoryEdge };
   }, [onHover, onReachHistoryEdge]);
+
+  useEffect(() => {
+    drawingCallbacksRef.current = { onCreate: drawings.onCreate, onChange: drawings.onChange, onSelect: drawings.onSelect };
+  }, [drawings.onCreate, drawings.onChange, drawings.onSelect]);
 
   // Create the chart once per mount.
   useEffect(() => {
@@ -124,8 +151,20 @@ export function PriceChart(props: PriceChartProps) {
     chartRef.current = chart;
     volumeRef.current = volume;
     indicatorLayerRef.current = new IndicatorLayer(chart, 2);
+    drawingLayerRef.current = new DrawingLayer(
+      chart,
+      container,
+      {
+        onCreate: (drawing) => drawingCallbacksRef.current.onCreate(drawing),
+        onChange: (drawing) => drawingCallbacksRef.current.onChange(drawing),
+        onSelect: (id) => drawingCallbacksRef.current.onSelect(id),
+      },
+      { up: colors.up, down: colors.down, text: colors.foreground, background: colors.background, accent: colors.accent },
+    );
 
     return () => {
+      drawingLayerRef.current?.destroy();
+      drawingLayerRef.current = null;
       indicatorLayerRef.current?.destroy();
       indicatorLayerRef.current = null;
       chart.unsubscribeCrosshairMove(handleCrosshair);
@@ -170,9 +209,11 @@ export function PriceChart(props: PriceChartProps) {
     const rendered = renderedRef.current;
     if (!mainRef.current || rendered?.chartType !== chartType) {
       if (mainRef.current) {
+        drawingLayerRef.current?.detach();
         chart.removeSeries(mainRef.current);
       }
       mainRef.current = addMainSeries(chart, chartType, colors, pricePrecision);
+      drawingLayerRef.current?.attachTo(mainRef.current);
       renderedRef.current = null;
     }
     const main = mainRef.current;
@@ -206,6 +247,23 @@ export function PriceChart(props: PriceChartProps) {
       layer.sync(indicators, candles, isLiveTick);
     }
   }, [candles, indicators, chartType, pricePrecision]);
+
+  // Drawings: repainted on every change of the drawings, the tool state or the bars.
+  const { symbol, items, selectedId, hidden, tool, magnet, barSeconds, labels } = drawings;
+  useEffect(() => {
+    drawingLayerRef.current?.update({
+      symbol,
+      drawings: items,
+      selectedId,
+      hidden,
+      tool,
+      magnet,
+      candles,
+      barSeconds,
+      formatPrice: priceFormatter(locale, pricePrecision),
+      labels,
+    });
+  }, [symbol, items, selectedId, hidden, tool, magnet, candles, barSeconds, labels, locale, pricePrecision, chartType]);
 
   return <div ref={containerRef} className="h-full w-full" />;
 }

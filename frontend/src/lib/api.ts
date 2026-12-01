@@ -6,7 +6,7 @@
 import type { ErrorEnvelope } from "./api-types";
 import { API_TIMEOUT_MS, CSRF_HEADER } from "./constants";
 
-export type HttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
+export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 /** Field name -> issue code, as returned by the backend for validation errors. */
 export type FieldIssues = Record<string, string>;

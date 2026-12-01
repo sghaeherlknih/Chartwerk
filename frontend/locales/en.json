@@ -156,6 +156,10 @@
       "unknown_symbol": "This symbol is not traded.",
       "unavailable": "Market data is unavailable right now. Try again shortly.",
       "too_many_streams": "Too many live charts are open. Close some tabs."
+    },
+    "drawings": {
+      "not_found": "This drawing no longer exists.",
+      "limit_reached": "Too many drawings. Delete old ones before adding new ones."
     }
   },
   "chart": {
@@ -403,5 +407,72 @@
       "volume": "Volume"
     },
     "legendToggle": "Indicators ({count})"
+  },
+  "drawings": {
+    "toolbar": "Drawing tools",
+    "cursor": "Select",
+    "groups": {
+      "lines": "Lines",
+      "channels": "Channels and Fibonacci",
+      "shapes": "Shapes and text",
+      "measure": "Measure and positions"
+    },
+    "tools": {
+      "trendLine": "Trend line",
+      "ray": "Ray",
+      "extendedLine": "Extended line",
+      "arrow": "Arrow",
+      "horizontalLine": "Horizontal line",
+      "horizontalRay": "Horizontal ray",
+      "verticalLine": "Vertical line",
+      "parallelChannel": "Parallel channel",
+      "pitchfork": "Pitchfork",
+      "fibRetracement": "Fibonacci retracement",
+      "rectangle": "Rectangle",
+      "ellipse": "Ellipse",
+      "brush": "Brush",
+      "text": "Text",
+      "measure": "Measure",
+      "longPosition": "Long position",
+      "shortPosition": "Short position"
+    },
+    "magnet": "Magnet: snap to candle values",
+    "hideAll": "Hide drawings",
+    "showAll": "Show drawings",
+    "undo": "Undo (Ctrl+Z)",
+    "redo": "Redo (Ctrl+Y)",
+    "clearAll": "Delete all drawings",
+    "properties": "Properties: {name}",
+    "color": "Colour",
+    "width": "Line width",
+    "lineStyle": "Line style",
+    "lineStyles": {
+      "solid": "Solid",
+      "dashed": "Dashed",
+      "dotted": "Dotted"
+    },
+    "editText": "Edit text",
+    "lock": "Lock",
+    "unlock": "Unlock",
+    "duplicate": "Duplicate",
+    "delete": "Delete (Del)",
+    "textTitle": "Label",
+    "textDescription": "Up to {max} characters. For a text note, an empty field removes the note.",
+    "textLabel": "Label",
+    "cancel": "Cancel",
+    "save": "Save",
+    "clearTitle": "Delete all drawings?",
+    "clearDescription": "{count, plural, one {The # drawing} other {All # drawings}} on {symbol} will be deleted. This cannot be undone.",
+    "clearConfirm": "Delete all",
+    "canvas": {
+      "target": "Target",
+      "stop": "Stop",
+      "ratio": "R/R",
+      "bars": "{count, plural, one {# bar} other {# bars}}",
+      "days": "d",
+      "hours": "h",
+      "minutes": "m",
+      "seconds": "s"
+    }
   }
 }
