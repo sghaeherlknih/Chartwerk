@@ -79,6 +79,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 		Market:       handlers.NewMarketHandler(marketService, hub, logger),
 		Drawings:     handlers.NewDrawingsHandler(st, logger),
 		Alerts:       handlers.NewAlertsHandler(st, marketService, alertEngine, broker, logger),
+		Watchlists:   handlers.NewWatchlistsHandler(st, marketService, logger),
 	})
 
 	// Background jobs outlive the start-up context and stop only through Close.

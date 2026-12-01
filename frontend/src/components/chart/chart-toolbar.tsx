@@ -4,7 +4,7 @@
  * Chart toolbar: symbol, timeframes, chart style, price scale options and connection state.
  * On narrow screens it scrolls horizontally instead of wrapping.
  */
-import { Activity, Bell, ChevronDown, Search } from "lucide-react";
+import { Activity, Bell, ChevronDown, ListOrdered, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,6 +41,9 @@ type ChartToolbarProps = {
   onOpenAlerts?: () => void;
   /** Fired alerts not yet looked at. */
   unseenAlerts?: number;
+  /** Which side panel is open, for the pressed state of its button. */
+  sidePanel?: "watchlist" | "alerts" | null;
+  onOpenWatchlist?: () => void;
 };
 
 export function ChartToolbar(props: ChartToolbarProps) {
@@ -134,10 +137,33 @@ export function ChartToolbar(props: ChartToolbarProps) {
           %
         </ToolbarToggle>
       </div>
+      {props.onOpenWatchlist ? (
+        <>
+          <Separator />
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn("shrink-0", props.sidePanel === "watchlist" && "text-primary")}
+            aria-pressed={props.sidePanel === "watchlist"}
+            onClick={props.onOpenWatchlist}
+            aria-label={t("watchlist")}
+          >
+            <ListOrdered aria-hidden="true" className="size-4" />
+            <span className="hidden sm:inline">{t("watchlist")}</span>
+          </Button>
+        </>
+      ) : null}
       {props.onOpenAlerts ? (
         <>
           <Separator />
-          <Button variant="ghost" size="sm" className="relative shrink-0" onClick={props.onOpenAlerts} aria-label={t("alerts", { count: props.unseenAlerts ?? 0 })}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn("relative shrink-0", props.sidePanel === "alerts" && "text-primary")}
+            aria-pressed={props.sidePanel === "alerts"}
+            onClick={props.onOpenAlerts}
+            aria-label={t("alerts", { count: props.unseenAlerts ?? 0 })}
+          >
             <Bell aria-hidden="true" className="size-4" />
             <span className="hidden sm:inline">{t("alertsShort")}</span>
             {props.unseenAlerts ? (

@@ -45,6 +45,9 @@ const (
 	CodeAlertLimit          = "alerts.limit_reached"
 	CodeAlertTooManyStreams = "alerts.too_many_streams"
 
+	CodeWatchlistNotFound = "watchlists.not_found"
+	CodeWatchlistLimit    = "watchlists.limit_reached"
+
 	CodeUserNotFound      = "users.not_found"
 	CodeUsernameTaken     = "users.username_taken"
 	CodeSelfModification  = "users.self_modification"

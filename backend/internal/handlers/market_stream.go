@@ -151,6 +151,43 @@ func (h *MarketHandler) aggregatingFilter(r *http.Request, symbol string, interv
 	}
 }
 
+// TickerStream sends live 24h statistics ("ticker" events) of up to maxTickerSymbols symbols,
+// e.g. the symbols of a watchlist. The app loads the current values once via Tickers first.
+func (h *MarketHandler) TickerStream(w http.ResponseWriter, r *http.Request) {
+	principal, ok := security.PrincipalFromContext(r.Context())
+	if !ok {
+		apierror.Write(w, r, http.StatusUnauthorized, apierror.CodeUnauthenticated, "Sign-in is required.")
+		return
+	}
+	symbols := strings.Split(strings.ToUpper(r.URL.Query().Get(fieldSymbols)), ",")
+	if len(symbols) == 0 || len(symbols) > maxTickerSymbols || !allValidSymbols(symbols) {
+		rejectFields(w, r, h.logger, []apierror.FieldIssue{{Field: fieldSymbols, Code: security.IssueInvalidValue}})
+		return
+	}
+	streams := make([]string, 0, len(symbols))
+	for _, symbol := range symbols {
+		if _, err := h.market.Symbol(r.Context(), symbol); err != nil {
+			h.writeMarketError(w, r, "ticker stream symbol", err)
+			return
+		}
+		streams = append(streams, market.TickerStream(symbol))
+	}
+	if !h.streams.acquire(principal.UserID) {
+		h.writeMarketError(w, r, "open ticker stream", market.ErrTooManyStreams)
+		return
+	}
+	defer h.streams.release(principal.UserID)
+	subscription, err := h.hub.Subscribe(streams...)
+	if err != nil {
+		h.writeMarketError(w, r, "subscribe tickers", err)
+		return
+	}
+	defer subscription.Close()
+	if err := h.pump(w, r, subscription, passThrough); err != nil {
+		h.logger.Info(r.Context(), eventStreamWriteFailed, "ticker stream ended by a write error", slog.String("error", err.Error()))
+	}
+}
+
 // pump writes events to the client until it disconnects, the maximum duration passes, or a
 // write fails.
 func (h *MarketHandler) pump(w http.ResponseWriter, r *http.Request, subscription *market.Subscription, filter eventFilter) error {

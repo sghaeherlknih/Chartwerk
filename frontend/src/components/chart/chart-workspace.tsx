@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertDialog, type AlertDefaults } from "@/components/alerts/alert-dialog";
 import { AlertsPanel } from "@/components/alerts/alerts-panel";
+import { WatchlistPanel } from "@/components/watchlist/watchlist-panel";
 import { Button } from "@/components/ui/button";
 import { findCandleIndex } from "@/features/chart/candles";
 import { rememberInterval, useChartPreferences, type ChartPreferences, type PreferencesPatch } from "@/features/chart/preferences";
@@ -62,7 +63,8 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
   const drawingLabels = useDrawingLabels();
   useDrawingShortcuts(drawing);
   const alerts = useOptionalAlerts();
-  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [sidePanel, setSidePanel] = useState<"watchlist" | "alerts" | null>(null);
+  const togglePanel = (panel: "watchlist" | "alerts") => setSidePanel((open) => (open === panel ? null : panel));
   const [alertDialog, setAlertDialog] = useState<{ alert?: Alert; defaults?: AlertDefaults } | null>(null);
   const lastPrice = data.candles.at(-1)?.close;
   const alertLevels = useMemo(
@@ -111,8 +113,10 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
         onChartTypeChange={(chartType) => update({ chartType })}
         onScaleModeChange={(scaleMode) => update({ scaleMode })}
         onAutoScaleChange={(autoScale) => update({ autoScale })}
-        onOpenAlerts={alerts ? () => setAlertsOpen((open) => !open) : undefined}
+        onOpenAlerts={alerts ? () => togglePanel("alerts") : undefined}
         unseenAlerts={alerts?.unseen}
+        sidePanel={sidePanel}
+        onOpenWatchlist={() => togglePanel("watchlist")}
       />
       <div className="relative flex min-h-0 flex-1">
         <DrawingToolbar
@@ -210,8 +214,19 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
             </div>
           ) : null}
         </section>
-        {alerts && alertsOpen ? (
-          <AlertsPanel onClose={() => setAlertsOpen(false)} onCreate={() => openNewAlert()} onEdit={(alert) => setAlertDialog({ alert })} />
+        {alerts && sidePanel === "alerts" ? (
+          <AlertsPanel onClose={() => setSidePanel(null)} onCreate={() => openNewAlert()} onEdit={(alert) => setAlertDialog({ alert })} />
+        ) : null}
+        {sidePanel === "watchlist" ? (
+          <WatchlistPanel
+            activeSymbol={preferences.symbol}
+            onSelectSymbol={(symbol) => {
+              update({ symbol });
+              // On phones the panel covers the chart; close it to show the chosen symbol.
+              if (window.matchMedia?.("(max-width: 767px)").matches) setSidePanel(null);
+            }}
+            onClose={() => setSidePanel(null)}
+          />
         ) : null}
       </div>
       <SymbolSearch open={searchOpen} onOpenChange={setSearchOpen} onSelect={(symbol) => update({ symbol: symbol.symbol })} />

@@ -165,6 +165,10 @@
       "not_found": "This alert no longer exists.",
       "limit_reached": "You have reached the maximum of 100 alerts. Delete old ones.",
       "too_many_streams": "Chartwerk is open in too many tabs. Close some of them."
+    },
+    "watchlists": {
+      "not_found": "This watchlist no longer exists.",
+      "limit_reached": "You have reached the maximum of 20 watchlists."
     }
   },
   "chart": {
@@ -237,7 +241,8 @@
     "attribution": "Charts: TradingView Lightweight Charts™",
     "alerts": "Alerts, {count} new",
     "alertsShort": "Alerts",
-    "alertLine": "Alert"
+    "alertLine": "Alert",
+    "watchlist": "Watchlist"
   },
   "indicators": {
     "pickerTitle": "Indicators",
@@ -568,5 +573,32 @@
     "desktop": "System notification while Chartwerk is in the background",
     "desktopDenied": "The browser blocks notifications for this site. You can allow them in the site settings.",
     "backgroundHint": "While Chartwerk is closed, fired alerts go to the log."
+  },
+  "watchlist": {
+    "panel": "Watchlist",
+    "choose": "Choose watchlist",
+    "newList": "New watchlist",
+    "renameList": "Rename {name}",
+    "deleteList": "Delete {name}",
+    "close": "Close watchlist",
+    "empty": "No watchlist yet. Create a default list with the main cryptocurrencies, or an empty list with the folder button.",
+    "createDefault": "Create default list",
+    "defaultName": "Crypto",
+    "emptyList": "This list is empty. Add symbols.",
+    "addSymbol": "Add symbol",
+    "symbol": "Symbol",
+    "price": "Price",
+    "change": "24h",
+    "actions": "Actions",
+    "remove": "Remove {symbol}",
+    "newTitle": "New watchlist",
+    "renameTitle": "Rename watchlist",
+    "nameDescription": "Up to {max} characters.",
+    "name": "Name",
+    "cancel": "Cancel",
+    "save": "Save",
+    "deleteTitle": "Delete watchlist?",
+    "deleteDescription": "The list “{name}” will be deleted. The symbols themselves stay available.",
+    "deleteConfirm": "Delete"
   }
 }

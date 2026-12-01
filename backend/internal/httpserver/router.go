@@ -40,6 +40,7 @@ type RouterConfig struct {
 	Market       *handlers.MarketHandler
 	Drawings     *handlers.DrawingsHandler
 	Alerts       *handlers.AlertsHandler
+	Watchlists   *handlers.WatchlistsHandler
 }
 
 // NewRouter returns the backend router with the shared middleware chain and all routes.
@@ -82,11 +83,18 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 			marketRoutes.Get("/candles", cfg.Market.Candles)
 			marketRoutes.Get("/tickers", cfg.Market.Tickers)
 			marketRoutes.Get("/stream", cfg.Market.Stream)
+			marketRoutes.Get("/tickers/stream", cfg.Market.TickerStream)
 		})
 		api.Get("/drawings", cfg.Drawings.List)
 		api.Delete("/drawings", cfg.Drawings.Clear)
 		api.Put("/drawings/{"+handlers.URLParamDrawingID+"}", cfg.Drawings.Put)
 		api.Delete("/drawings/{"+handlers.URLParamDrawingID+"}", cfg.Drawings.Delete)
+		api.Route("/watchlists", func(watchlistRoutes chi.Router) {
+			watchlistRoutes.Get("/", cfg.Watchlists.List)
+			watchlistRoutes.Post("/", cfg.Watchlists.Create)
+			watchlistRoutes.Patch("/{"+handlers.URLParamWatchlistID+"}", cfg.Watchlists.Update)
+			watchlistRoutes.Delete("/{"+handlers.URLParamWatchlistID+"}", cfg.Watchlists.Delete)
+		})
 		api.Route("/alerts", func(alertRoutes chi.Router) {
 			alertRoutes.Get("/", cfg.Alerts.List)
 			alertRoutes.Post("/", cfg.Alerts.Create)

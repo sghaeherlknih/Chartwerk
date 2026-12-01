@@ -165,6 +165,10 @@
       "not_found": "Diesen Alarm gibt es nicht mehr.",
       "limit_reached": "Du hast die Höchstzahl von 100 Alarmen erreicht. Lösche alte Alarme.",
       "too_many_streams": "Chartwerk ist in zu vielen Tabs geöffnet. Schließe einige."
+    },
+    "watchlists": {
+      "not_found": "Diese Watchlist gibt es nicht mehr.",
+      "limit_reached": "Du hast die Höchstzahl von 20 Watchlists erreicht."
     }
   },
   "chart": {
@@ -237,7 +241,8 @@
     "attribution": "Charts: TradingView Lightweight Charts™",
     "alerts": "Alarme, {count} neu",
     "alertsShort": "Alarme",
-    "alertLine": "Alarm"
+    "alertLine": "Alarm",
+    "watchlist": "Watchlist"
   },
   "indicators": {
     "pickerTitle": "Indikatoren",
@@ -568,5 +573,32 @@
     "desktop": "Systembenachrichtigung, wenn Chartwerk im Hintergrund ist",
     "desktopDenied": "Der Browser blockiert Benachrichtigungen für diese Seite. Du kannst sie in den Website-Einstellungen erlauben.",
     "backgroundHint": "Bei geschlossenem Chartwerk landen ausgelöste Alarme im Protokoll."
+  },
+  "watchlist": {
+    "panel": "Watchlist",
+    "choose": "Watchlist wählen",
+    "newList": "Neue Watchlist",
+    "renameList": "{name} umbenennen",
+    "deleteList": "{name} löschen",
+    "close": "Watchlist schließen",
+    "empty": "Noch keine Watchlist. Lege eine Standardliste mit den wichtigsten Kryptowährungen an oder eine leere Liste über das Ordner-Symbol.",
+    "createDefault": "Standardliste anlegen",
+    "defaultName": "Krypto",
+    "emptyList": "Diese Liste ist leer. Füge Symbole hinzu.",
+    "addSymbol": "Symbol hinzufügen",
+    "symbol": "Symbol",
+    "price": "Kurs",
+    "change": "24h",
+    "actions": "Aktionen",
+    "remove": "{symbol} entfernen",
+    "newTitle": "Neue Watchlist",
+    "renameTitle": "Watchlist umbenennen",
+    "nameDescription": "Höchstens {max} Zeichen.",
+    "name": "Name",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "deleteTitle": "Watchlist löschen?",
+    "deleteDescription": "Die Liste „{name}“ wird gelöscht. Die Symbole selbst bleiben verfügbar.",
+    "deleteConfirm": "Löschen"
   }
 }

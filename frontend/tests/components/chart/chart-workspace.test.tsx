@@ -62,6 +62,12 @@ function mockBackend(market: Response[], stored: Drawing[] = []): FetchCall[] {
     if (call.url.startsWith("/api/v1/drawings")) {
       return call.method === "GET" ? jsonResponse(200, { items: stored }) : new Response(null, { status: 204 });
     }
+    if (call.url.startsWith("/api/v1/watchlists")) {
+      return jsonResponse(200, { items: [{ id: "5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a", name: "Krypto", symbols: ["BTCUSDT", "ETHUSDT"] }] });
+    }
+    if (call.url.startsWith("/api/v1/market/tickers")) {
+      return jsonResponse(200, { items: [] });
+    }
     const next = queue.shift();
     if (!next) {
       throw new Error(`Unexpected request to ${call.url}`);
@@ -262,5 +268,23 @@ describe("ChartWorkspace", () => {
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(chart).toHaveAttribute("data-tool", "");
+  });
+
+  it("opens the watchlist and shows a symbol from it in the chart", async () => {
+    const eth = { ...PAGE, symbol: { symbol: "ETHUSDT", base: "ETH", quote: "USDT", pricePrecision: 2 } };
+    mockBackend([jsonResponse(200, PAGE), jsonResponse(200, eth)]);
+    renderWithIntl(<ChartWorkspace />);
+    const user = userEvent.setup();
+    await screen.findByText("BTC/USDT");
+
+    await user.click(screen.getByRole("button", { name: de.chart.watchlist }));
+    const panel = screen.getByRole("complementary", { name: de.watchlist.panel });
+    expect(screen.getByRole("button", { name: de.chart.watchlist })).toHaveAttribute("aria-pressed", "true");
+    await user.click(await within(panel).findByRole("button", { name: "ETHUSDT" }));
+
+    expect(await screen.findByText("ETH/USDT")).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem("chart-workspace:v1") ?? "{}").symbol).toBe("ETHUSDT");
+    await user.click(screen.getByRole("button", { name: de.watchlist.close }));
+    expect(screen.queryByRole("complementary", { name: de.watchlist.panel })).not.toBeInTheDocument();
   });
 });
