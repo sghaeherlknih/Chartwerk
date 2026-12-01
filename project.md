@@ -25,3 +25,11 @@ Next.js + TypeScript + Tailwind CSS + Shadcn · Go (chi) · REST · PostgreSQL �
 User accounts (username, password hash), sessions, watchlists, chart layouts, drawings, alerts,
 paper-trading records and saved scripts live in PostgreSQL. Market data is fetched on demand and
 cached in memory only.
+
+## Hosting
+
+Home VM (Proxmox, Linux) with the user's own Traefik (Docker provider, HTTPS entrypoint, external
+proxy network). Started with
+`docker compose -f docker-compose.yaml -f docker-compose.server.yaml up -d --build`; only
+`chartwerk-frontend` joins the Traefik network. Public hostname, network and entrypoint come from
+`.env` (`CHARTWERK_HOST`, `TRAEFIK_NETWORK`, `TRAEFIK_ENTRYPOINT`, `TRAEFIK_CERTRESOLVER`).

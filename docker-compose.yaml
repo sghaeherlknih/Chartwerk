@@ -1,7 +1,11 @@
-# Production stack. Plain Compose: no published ports, no networks, no proxy labels - the
-# hosting environment provides routing and the stack network (deployment.md).
+# Base stack: no published ports, no proxy labels. On the home VM it is started together with
+# docker-compose.server.yaml, which connects the frontend to Traefik (see README.md, "Betrieb").
 #
 # Capacity assumption: up to 20 concurrent users on one host. Limits are sized for that.
+
+# Fixed project name, so containers, network and the database volume do not depend on the
+# folder the repository was cloned into.
+name: chartwerk
 
 services:
   chartwerk-frontend:

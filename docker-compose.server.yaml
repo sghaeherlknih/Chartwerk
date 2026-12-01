@@ -1,0 +1,29 @@
+# Server override for the home VM with Traefik (Docker provider). It hangs only the frontend into
+# Traefik's network; backend and database stay reachable inside the stack only.
+#
+# Start on the server together with the base file:
+#   docker compose -f docker-compose.yaml -f docker-compose.server.yaml up -d --build
+#
+# Domain, Traefik network, entrypoint and certificate resolver come from .env (see .env.example).
+
+services:
+  chartwerk-frontend:
+    # "default" must stay listed: without it the frontend loses the stack network and can no
+    # longer reach chartwerk-backend.
+    networks:
+      - default
+      - proxy
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:-proxy}
+      traefik.http.routers.chartwerk.rule: Host(`${CHARTWERK_HOST:?CHARTWERK_HOST is required}`)
+      traefik.http.routers.chartwerk.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.chartwerk.tls: "true"
+      # Empty means: the entrypoint's default certificate / resolver is used.
+      traefik.http.routers.chartwerk.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-}
+      traefik.http.services.chartwerk.loadbalancer.server.port: "3000"
+
+networks:
+  proxy:
+    name: ${TRAEFIK_NETWORK:-proxy}
+    external: true
