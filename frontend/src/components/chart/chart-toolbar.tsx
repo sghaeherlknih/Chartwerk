@@ -4,7 +4,7 @@
  * Chart toolbar: symbol, timeframes, chart style, price scale options and connection state.
  * On narrow screens it scrolls horizontally instead of wrapping.
  */
-import { Activity, Bell, ChevronDown, Columns2, Download, History, LayoutGrid, ListOrdered, Rows2, Search, Square } from "lucide-react";
+import { Activity, ArrowLeftRight, Bell, ChevronDown, Columns2, Download, History, LayoutGrid, ListOrdered, Rows2, Search, Square } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,8 +43,9 @@ type ChartToolbarProps = {
   /** Fired alerts not yet looked at. */
   unseenAlerts?: number;
   /** Which side panel is open, for the pressed state of its button. */
-  sidePanel?: "watchlist" | "alerts" | null;
+  sidePanel?: "watchlist" | "alerts" | "trade" | null;
   onOpenWatchlist?: () => void;
+  onOpenTrade?: () => void;
   onOpenExport?: () => void;
   replayActive?: boolean;
   onToggleReplay?: () => void;
@@ -196,6 +197,22 @@ export function ChartToolbar(props: ChartToolbarProps) {
           >
             <ListOrdered aria-hidden="true" className="size-4" />
             <span className="hidden sm:inline">{t("watchlist")}</span>
+          </Button>
+        </>
+      ) : null}
+      {props.onOpenTrade ? (
+        <>
+          <Separator />
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn("shrink-0", props.sidePanel === "trade" && "text-primary")}
+            aria-pressed={props.sidePanel === "trade"}
+            onClick={props.onOpenTrade}
+            aria-label={t("trade")}
+          >
+            <ArrowLeftRight aria-hidden="true" className="size-4" />
+            <span className="hidden sm:inline">{t("trade")}</span>
           </Button>
         </>
       ) : null}

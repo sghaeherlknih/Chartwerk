@@ -83,7 +83,7 @@ vi.mock("lightweight-charts", () => ({
   HistogramSeries: { kind: "Histogram" },
   CrosshairMode: { Normal: 0 },
   LineType: { WithSteps: 1 },
-  LineStyle: { Dashed: 2 },
+  LineStyle: { Solid: 0, Dotted: 1, Dashed: 2 },
   PriceScaleMode: { Normal: 0, Logarithmic: 1, Percentage: 2 },
 }));
 
@@ -98,7 +98,7 @@ type Props = {
   scaleMode?: ScaleMode;
   onHover?: (t: number | null) => void;
   onEdge?: () => void;
-  alertLevels?: { id: string; price: number }[];
+  levels?: { id: string; price: number; title: string; color?: string; style?: "solid" | "dashed" | "dotted" }[];
 };
 
 const DRAWINGS: ChartDrawings = {
@@ -115,15 +115,14 @@ const DRAWINGS: ChartDrawings = {
   onSelect: () => {},
 };
 
-function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = () => {}, onEdge = () => {}, alertLevels, onClick }: Props) {
+function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = () => {}, onEdge = () => {}, levels, onClick }: Props) {
   return (
     <NextIntlClientProvider locale="de" messages={{}}>
       <PriceChart
         candles={candles}
         drawings={DRAWINGS}
-        alertLevels={alertLevels}
+        levels={levels}
         onChartClick={onClick}
-        alertLabel="Alarm"
         chartType={chartType}
         scaleMode={scaleMode}
         autoScale
@@ -221,17 +220,18 @@ describe("PriceChart", () => {
   });
 
   it("draws active alerts as dashed price lines and keeps them on a new series", () => {
-    const levels = [{ id: "a", price: 105 }];
-    const { rerender } = render(ui({ candles: [bar(60)], alertLevels: levels }));
+    const levels = [{ id: "a", price: 105, title: "Alarm" }];
+    const { rerender } = render(ui({ candles: [bar(60)], levels: [...levels, { id: "p", price: 99, title: "Position", color: "#38bdf8", style: "solid" as const }] }));
     const candles = mainSeries();
     expect(candles.createPriceLine).toHaveBeenCalledWith({ price: 105, color: "#f9ad2b", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Alarm" });
+    expect(candles.createPriceLine).toHaveBeenCalledWith({ price: 99, color: "#38bdf8", lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: "Position" });
 
-    rerender(ui({ candles: [bar(60)], chartType: "line", alertLevels: levels }));
+    rerender(ui({ candles: [bar(60)], chartType: "line", levels }));
     expect(mainSeries().createPriceLine).toHaveBeenCalledTimes(1);
     expect(candles.removePriceLine).not.toHaveBeenCalled();
 
     const line = mainSeries().createPriceLine.mock.results[0].value;
-    rerender(ui({ candles: [bar(60)], chartType: "line", alertLevels: [] }));
+    rerender(ui({ candles: [bar(60)], chartType: "line", levels: [] }));
     expect(mainSeries().removePriceLine).toHaveBeenCalledWith(line);
   });
 

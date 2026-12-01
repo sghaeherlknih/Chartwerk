@@ -169,6 +169,13 @@
     "watchlists": {
       "not_found": "This watchlist no longer exists.",
       "limit_reached": "You have reached the maximum of 20 watchlists."
+    },
+    "paper": {
+      "not_found": "This order or position no longer exists.",
+      "insufficient_funds": "The balance does not cover this order.",
+      "too_many_orders": "Too many open orders (at most 100).",
+      "unsupported_symbol": "Paper trading works with USDT pairs only.",
+      "too_many_streams": "Chartwerk is open in too many tabs. Close some of them."
     }
   },
   "chart": {
@@ -253,7 +260,8 @@
       "2v": "Two stacked",
       "4": "Four charts (2 × 2)"
     },
-    "panes": "Charts"
+    "panes": "Charts",
+    "trade": "Trade"
   },
   "indicators": {
     "pickerTitle": "Indicators",
@@ -642,5 +650,85 @@
     "pickHint": "Click the bar in the chart from which you want to replay.",
     "atEnd": "Newest bar reached",
     "exit": "Leave replay"
+  },
+  "paper": {
+    "panel": "Paper trading",
+    "close": "Close paper trading",
+    "reset": "Reset account",
+    "loading": "Loading account …",
+    "summary": "Account",
+    "equity": "Account value",
+    "cash": "Cash",
+    "profit": "Profit/loss",
+    "ticket": "Place order",
+    "side": "Direction",
+    "sides": {
+      "buy": "Buy",
+      "sell": "Sell"
+    },
+    "type": "Order type",
+    "types": {
+      "market": "Market",
+      "limit": "Limit",
+      "stop": "Stop"
+    },
+    "limitPrice": "Limit price",
+    "stopPrice": "Stop price",
+    "quantity": "Quantity",
+    "value": "≈ {value} {quote}",
+    "takeProfit": "Take profit",
+    "stopLoss": "Stop loss",
+    "submitBuy": "Buy {symbol}",
+    "submitSell": "Sell {symbol}",
+    "filled": "Filled: {side} {quantity} {symbol} at {price}",
+    "placed": "{type} order placed. It fills as soon as the price reaches it.",
+    "unsupported": "Paper trading works with {quote} pairs only. {symbol} is not quoted in {quote}.",
+    "invalidPrice": "Enter a price above 0.",
+    "invalidQuantity": "Enter a quantity above 0.",
+    "invalidTakeProfit": "On the wrong side: above the price for buys, below for sells.",
+    "invalidStopLoss": "On the wrong side: below the price for buys, above for sells.",
+    "tabs": {
+      "positions": "Positions ({count})",
+      "orders": "Orders ({count})",
+      "history": "History"
+    },
+    "noPositions": "No open positions.",
+    "noOrders": "No open orders.",
+    "noHistory": "No fills yet.",
+    "long": "Long",
+    "short": "Short",
+    "entry": "Entry {price}",
+    "brackets": "TP {takeProfit} · SL {stopLoss}",
+    "editBrackets": "Change TP/SL",
+    "closeShort": "Close",
+    "closePosition": "Close position {symbol}",
+    "cancelOrder": "Cancel order for {symbol}",
+    "actionFailed": "That did not work. Please try again.",
+    "reasons": {
+      "order": "Order",
+      "takeProfit": "Take profit",
+      "stopLoss": "Stop loss",
+      "close": "Closed"
+    },
+    "bracketsTitle": "Take profit and stop loss for {symbol}",
+    "bracketsDescription": "Empty fields remove the value. The position is closed at that price.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "resetTitle": "Reset account?",
+    "resetDescription": "All positions, orders and the history are deleted. The account starts with the new balance.",
+    "startingBalance": "Starting balance ({quote})",
+    "invalidBalance": "Between 100 and 100,000,000.",
+    "resetConfirm": "Reset",
+    "disclaimer": "Play money. Fills at the order or last price, no slippage, fee {fee} per fill.",
+    "toastRegion": "Paper trading notifications",
+    "toastFill": "{reason}: {side} {quantity} {symbol} at {price}",
+    "toastRejected": "Order for {symbol} rejected: the balance is not enough.",
+    "dismiss": "Dismiss notification",
+    "lines": {
+      "position": "Position {side}",
+      "takeProfit": "TP",
+      "stopLoss": "SL",
+      "order": "{type} {side}"
+    }
   }
 }

@@ -20,8 +20,8 @@ const LINE_ID = "33333333-3333-4333-8333-333333333333";
 
 // The canvas chart only reports alert levels and lets the test complete a horizontal line.
 vi.mock("@/components/chart/price-chart", () => ({
-  PriceChart: ({ drawings, alertLevels }: { drawings: ChartDrawings; alertLevels?: PriceLevel[] }) => (
-    <div data-testid="price-chart" data-alert-levels={(alertLevels ?? []).map((level) => level.price).join(",")}>
+  PriceChart: ({ drawings, levels }: { drawings: ChartDrawings; levels?: PriceLevel[] }) => (
+    <div data-testid="price-chart" data-alert-levels={(levels ?? []).map((level) => level.price).join(",")}>
       <button
         type="button"
         onClick={() =>

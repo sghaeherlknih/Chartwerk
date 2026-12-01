@@ -58,14 +58,23 @@ export type ChartDrawings = {
 };
 
 /** A price level drawn as a dashed line with a label on the price axis (active alerts). */
-export type PriceLevel = { id: string; price: number };
+export type PriceLevel = {
+  id: string;
+  price: number;
+  /** Label on the price axis. */
+  title: string;
+  /** Line colour; the accent colour when absent. */
+  color?: string;
+  style?: "solid" | "dashed" | "dotted";
+};
+
+const LEVEL_STYLE = { solid: LineStyle.Solid, dashed: LineStyle.Dashed, dotted: LineStyle.Dotted } as const;
 
 type PriceChartProps = {
   candles: Candle[];
   drawings: ChartDrawings;
-  /** Active alerts of the symbol. */
-  alertLevels?: PriceLevel[];
-  alertLabel?: string;
+  /** Price lines: active alerts, paper positions with take-profit and stop-loss, open orders. */
+  levels?: PriceLevel[];
   indicators: RenderedIndicator[];
   chartType: ChartType;
   scaleMode: ScaleMode;
@@ -102,7 +111,7 @@ const SCALE_MODE: Record<ScaleMode, PriceScaleMode> = {
 };
 
 export function PriceChart(props: PriceChartProps) {
-  const { candles, drawings, indicators, chartType, scaleMode, autoScale, pricePrecision, showSeconds, onHover, onReachHistoryEdge, onChartClick, alertLevels, alertLabel = "" } = props;
+  const { candles, drawings, indicators, chartType, scaleMode, autoScale, pricePrecision, showSeconds, onHover, onReachHistoryEdge, onChartClick, levels } = props;
   const locale = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -113,7 +122,7 @@ export function PriceChart(props: PriceChartProps) {
   const drawingLayerRef = useRef<DrawingLayer | null>(null);
   const profileLayerRef = useRef<VolumeProfileLayer | null>(null);
   const renderedRef = useRef<{ chartType: ChartType; first: number; length: number } | null>(null);
-  const alertLinesRef = useRef<{ series: ISeriesApi<SeriesType>; lines: IPriceLine[] } | null>(null);
+  const levelLinesRef = useRef<{ series: ISeriesApi<SeriesType>; lines: IPriceLine[] } | null>(null);
   const callbacksRef = useRef({ onHover, onReachHistoryEdge, onChartClick });
   const drawingCallbacksRef = useRef({ onCreate: drawings.onCreate, onChange: drawings.onChange, onSelect: drawings.onSelect });
 
@@ -272,22 +281,29 @@ export function PriceChart(props: PriceChartProps) {
     profileLayerRef.current?.update(indicators, candles);
   }, [candles, indicators, chartType, pricePrecision]);
 
-  // Alert levels: price lines on the main series, recreated when the series is replaced.
+  // Price levels: lines on the main series, recreated when the series is replaced.
   useEffect(() => {
     const main = mainRef.current;
     const colors = colorsRef.current;
     if (!main || !colors) {
       return;
     }
-    const previous = alertLinesRef.current;
+    const previous = levelLinesRef.current;
     if (previous?.series === main) {
       previous.lines.forEach((line) => main.removePriceLine(line));
     }
-    const lines = (alertLevels ?? []).map((level) =>
-      main.createPriceLine({ price: level.price, color: colors.accent, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: alertLabel }),
+    const lines = (levels ?? []).map((level) =>
+      main.createPriceLine({
+        price: level.price,
+        color: level.color ?? colors.accent,
+        lineWidth: 1,
+        lineStyle: LEVEL_STYLE[level.style ?? "dashed"],
+        axisLabelVisible: true,
+        title: level.title,
+      }),
     );
-    alertLinesRef.current = { series: main, lines };
-  }, [alertLevels, alertLabel, chartType]);
+    levelLinesRef.current = { series: main, lines };
+  }, [levels, chartType]);
 
   // Drawings: repainted on every change of the drawings, the tool state or the bars.
   const { symbol, items, selectedId, hidden, tool, magnet, barSeconds, labels } = drawings;

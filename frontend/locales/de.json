@@ -169,6 +169,13 @@
     "watchlists": {
       "not_found": "Diese Watchlist gibt es nicht mehr.",
       "limit_reached": "Du hast die Höchstzahl von 20 Watchlists erreicht."
+    },
+    "paper": {
+      "not_found": "Diese Order oder Position gibt es nicht mehr.",
+      "insufficient_funds": "Das Guthaben reicht für diese Order nicht.",
+      "too_many_orders": "Zu viele offene Orders (höchstens 100).",
+      "unsupported_symbol": "Paper-Trading geht nur mit USDT-Paaren.",
+      "too_many_streams": "Chartwerk ist in zu vielen Tabs geöffnet. Schließe einige."
     }
   },
   "chart": {
@@ -253,7 +260,8 @@
       "2v": "Zwei untereinander",
       "4": "Vier Charts (2 × 2)"
     },
-    "panes": "Charts"
+    "panes": "Charts",
+    "trade": "Handel"
   },
   "indicators": {
     "pickerTitle": "Indikatoren",
@@ -642,5 +650,85 @@
     "pickHint": "Klicke in den Chart auf die Kerze, ab der du abspielen willst.",
     "atEnd": "Neueste Kerze erreicht",
     "exit": "Replay beenden"
+  },
+  "paper": {
+    "panel": "Paper-Trading",
+    "close": "Paper-Trading schließen",
+    "reset": "Konto zurücksetzen",
+    "loading": "Konto wird geladen …",
+    "summary": "Kontostand",
+    "equity": "Kontowert",
+    "cash": "Guthaben",
+    "profit": "Gewinn/Verlust",
+    "ticket": "Order aufgeben",
+    "side": "Richtung",
+    "sides": {
+      "buy": "Kaufen",
+      "sell": "Verkaufen"
+    },
+    "type": "Ordertyp",
+    "types": {
+      "market": "Market",
+      "limit": "Limit",
+      "stop": "Stop"
+    },
+    "limitPrice": "Limitpreis",
+    "stopPrice": "Stopppreis",
+    "quantity": "Menge",
+    "value": "≈ {value} {quote}",
+    "takeProfit": "Take-Profit",
+    "stopLoss": "Stop-Loss",
+    "submitBuy": "{symbol} kaufen",
+    "submitSell": "{symbol} verkaufen",
+    "filled": "Ausgeführt: {side} {quantity} {symbol} zu {price}",
+    "placed": "{type}-Order aufgegeben. Sie wird ausgeführt, sobald der Kurs sie erreicht.",
+    "unsupported": "Paper-Trading geht nur mit {quote}-Paaren. {symbol} wird nicht in {quote} gehandelt.",
+    "invalidPrice": "Gib einen Preis größer 0 ein.",
+    "invalidQuantity": "Gib eine Menge größer 0 ein.",
+    "invalidTakeProfit": "Liegt auf der falschen Seite: bei Kauf über, bei Verkauf unter dem Preis.",
+    "invalidStopLoss": "Liegt auf der falschen Seite: bei Kauf unter, bei Verkauf über dem Preis.",
+    "tabs": {
+      "positions": "Positionen ({count})",
+      "orders": "Orders ({count})",
+      "history": "Historie"
+    },
+    "noPositions": "Keine offenen Positionen.",
+    "noOrders": "Keine offenen Orders.",
+    "noHistory": "Noch keine Ausführungen.",
+    "long": "Long",
+    "short": "Short",
+    "entry": "Einstieg {price}",
+    "brackets": "TP {takeProfit} · SL {stopLoss}",
+    "editBrackets": "TP/SL ändern",
+    "closeShort": "Schließen",
+    "closePosition": "Position {symbol} schließen",
+    "cancelOrder": "Order für {symbol} stornieren",
+    "actionFailed": "Das hat nicht geklappt. Versuche es erneut.",
+    "reasons": {
+      "order": "Order",
+      "takeProfit": "Take-Profit",
+      "stopLoss": "Stop-Loss",
+      "close": "Geschlossen"
+    },
+    "bracketsTitle": "Take-Profit und Stop-Loss für {symbol}",
+    "bracketsDescription": "Leere Felder entfernen den Wert. Die Position wird zum jeweiligen Preis geschlossen.",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "resetTitle": "Konto zurücksetzen?",
+    "resetDescription": "Alle Positionen, Orders und die Historie werden gelöscht. Das Konto startet mit dem neuen Guthaben.",
+    "startingBalance": "Startguthaben ({quote})",
+    "invalidBalance": "Zwischen 100 und 100.000.000.",
+    "resetConfirm": "Zurücksetzen",
+    "disclaimer": "Spielgeld. Ausführung zum Order- oder letzten Kurs, ohne Slippage, Gebühr {fee} pro Ausführung.",
+    "toastRegion": "Meldungen aus dem Paper-Trading",
+    "toastFill": "{reason}: {side} {quantity} {symbol} zu {price}",
+    "toastRejected": "Order für {symbol} abgelehnt: Das Guthaben reicht nicht.",
+    "dismiss": "Meldung schließen",
+    "lines": {
+      "position": "Position {side}",
+      "takeProfit": "TP",
+      "stopLoss": "SL",
+      "order": "{type} {side}"
+    }
   }
 }

@@ -10,6 +10,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AlertDialog, type AlertDefaults } from "@/components/alerts/alert-dialog";
 import { AlertsPanel } from "@/components/alerts/alerts-panel";
+import { TradingPanel } from "@/components/paper/trading-panel";
 import { WatchlistPanel } from "@/components/watchlist/watchlist-panel";
 import { Button } from "@/components/ui/button";
 import { findCandleIndex } from "@/features/chart/candles";
@@ -29,6 +30,7 @@ import { useMarketData } from "@/features/chart/use-market-data";
 import { useReplay } from "@/features/chart/use-replay";
 import { useOptionalAlerts } from "@/features/alerts/alerts-provider";
 import type { Alert } from "@/features/alerts/types";
+import { useOptionalPaper } from "@/features/paper/paper-provider";
 import { useDrawingSession, type DrawingSession } from "@/features/drawings/use-drawing-session";
 import { createIndicatorConfig, MAX_INDICATORS } from "@/features/indicators/registry";
 import type { IndicatorConfig, IndicatorDefinition } from "@/features/indicators/types";
@@ -47,16 +49,17 @@ import { DrawingToolbar } from "./drawing-toolbar";
 import { IndicatorLegend } from "./indicator-legend";
 import { IndicatorPicker } from "./indicator-picker";
 import { IndicatorSettings } from "./indicator-settings";
-import { PriceChart } from "./price-chart";
+import { PriceChart, type PriceLevel } from "./price-chart";
 import { SymbolSearch } from "./symbol-search";
 
-type SidePanel = "watchlist" | "alerts";
+type SidePanel = "watchlist" | "alerts" | "trade";
 
 /** Controls that exist once for the whole screen; the active pane shows them in its toolbar. */
 type SharedControls = {
   sidePanel: SidePanel | null;
   onToggleSidePanel: (panel: SidePanel) => void;
   alertsAvailable: boolean;
+  tradingAvailable: boolean;
   unseenAlerts?: number;
   layout: ChartLayout;
   onLayoutChange: (layout: ChartLayout) => void;
@@ -70,6 +73,11 @@ const GRID: Record<ChartLayout, string> = {
 };
 
 const NARROW_QUERY = "(max-width: 767px)";
+
+/** Colours of paper trading lines (the design's market colours and a neutral blue). */
+const POSITION_COLOR = "#38bdf8";
+const UP_COLOR = "#26a69a";
+const DOWN_COLOR = "#ef5350";
 
 /** True on phone-sized screens, where only the active pane is shown. */
 function useIsNarrow(): boolean {
@@ -89,6 +97,7 @@ export function ChartWorkspace() {
   const [preferences, update] = useChartPreferences();
   const [reloads, setReloads] = useState<number[]>(() => Array.from({ length: MAX_PANES }, () => 0));
   const alerts = useOptionalAlerts();
+  const paper = useOptionalPaper();
   const narrow = useIsNarrow();
   const [sidePanel, setSidePanel] = useState<SidePanel | null>(null);
   const [alertDialog, setAlertDialog] = useState<{ alert?: Alert; defaults?: AlertDefaults } | null>(null);
@@ -114,6 +123,7 @@ export function ChartWorkspace() {
     sidePanel,
     onToggleSidePanel: (panel) => setSidePanel((open) => (open === panel ? null : panel)),
     alertsAvailable: alerts !== null,
+    tradingAvailable: paper !== null,
     unseenAlerts: alerts?.unseen,
     layout: preferences.layout,
     onLayoutChange: (layout) => update({ layout, activePane: Math.min(active, LAYOUT_PANES[layout] - 1) }),
@@ -172,6 +182,7 @@ export function ChartWorkspace() {
           onEdit={(alert) => setAlertDialog({ alert })}
         />
       ) : null}
+      {paper && sidePanel === "trade" ? <TradingPanel symbol={activeView.symbol} onClose={() => setSidePanel(null)} /> : null}
       {sidePanel === "watchlist" ? (
         <WatchlistPanel
           activeSymbol={activeView.symbol}
@@ -232,10 +243,27 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
   const alerts = useOptionalAlerts();
   const lastPrice = candles.at(-1)?.close;
   const pricePrecision = data.symbolInfo?.pricePrecision ?? 2;
-  const alertLevels = useMemo(
-    () => (alerts?.alerts ?? []).filter((alert) => alert.symbol === preferences.symbol && alert.status === "active").map((alert) => ({ id: alert.id, price: alert.price })),
-    [alerts?.alerts, preferences.symbol],
-  );
+  const paper = useOptionalPaper();
+  const tp = useTranslations("paper");
+  const levels = useMemo<PriceLevel[]>(() => {
+    const symbol = preferences.symbol;
+    const result: PriceLevel[] = (alerts?.alerts ?? [])
+      .filter((alert) => alert.symbol === symbol && alert.status === "active")
+      .map((alert) => ({ id: `alert-${alert.id}`, price: alert.price, title: t("alertLine") }));
+    const position = paper?.snapshot?.positions.find((entry) => entry.symbol === symbol);
+    if (position) {
+      result.push({ id: "position", price: position.avgPrice, title: tp("lines.position", { side: position.quantity > 0 ? tp("long") : tp("short") }), color: POSITION_COLOR, style: "solid" });
+      if (position.takeProfit !== null) result.push({ id: "takeProfit", price: position.takeProfit, title: tp("lines.takeProfit"), color: UP_COLOR, style: "dashed" });
+      if (position.stopLoss !== null) result.push({ id: "stopLoss", price: position.stopLoss, title: tp("lines.stopLoss"), color: DOWN_COLOR, style: "dashed" });
+    }
+    for (const order of paper?.snapshot?.orders ?? []) {
+      const price = order.limitPrice ?? order.stopPrice;
+      if (order.symbol === symbol && price !== null) {
+        result.push({ id: `order-${order.id}`, price, title: tp("lines.order", { type: tp(`types.${order.type}`), side: tp(`sides.${order.side}`) }), style: "dotted" });
+      }
+    }
+    return result;
+  }, [alerts?.alerts, paper?.snapshot, preferences.symbol, t, tp]);
   const hoverIndex = hoverTime === null ? -1 : findCandleIndex(candles, hoverTime);
   const legendIndex = hoverIndex === -1 ? candles.length - 1 : hoverIndex;
   const legendCandle = candles[legendIndex] ?? null;
@@ -281,6 +309,7 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
         unseenAlerts={shared?.unseenAlerts}
         sidePanel={shared?.sidePanel}
         onOpenWatchlist={shared ? () => shared.onToggleSidePanel("watchlist") : undefined}
+        onOpenTrade={shared?.tradingAvailable ? () => shared.onToggleSidePanel("trade") : undefined}
         layout={shared?.layout}
         onLayoutChange={shared?.onLayoutChange}
         onOpenExport={() => setExportOpen(true)}
@@ -336,9 +365,8 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
             showSeconds={barSeconds < 60}
             onHover={setHoverTime}
             onReachHistoryEdge={onReachHistoryEdge}
-            alertLevels={alertLevels}
+            levels={levels}
             onChartClick={replay.picking ? (time) => time !== null && replay.pickTime(time) : undefined}
-            alertLabel={t("alertLine")}
           />
           <a
             href="https://www.tradingview.com/"
