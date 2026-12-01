@@ -49,6 +49,7 @@ func newTestRouter(t *testing.T) *chi.Mux {
 		Auth:         handlers.NewAuthHandler(nil, security.NewClientIPResolver("", logger), logger),
 		Users:        handlers.NewUsersHandler(nil, logger),
 		Market:       handlers.NewMarketHandler(nil, nil, logger),
+		Drawings:     handlers.NewDrawingsHandler(nil, logger),
 	})
 }
 
@@ -87,6 +88,7 @@ func TestRouterDeniesEveryNonPublicRouteWithoutASession(t *testing.T) {
 		}
 		protected++
 		path := strings.ReplaceAll(route, "{"+handlers.URLParamUserID+"}", "00000000-0000-4000-8000-000000000000")
+		path = strings.ReplaceAll(path, "{"+handlers.URLParamDrawingID+"}", "00000000-0000-4000-8000-000000000000")
 		recorder := request(router, method, path)
 		assert.Equal(t, http.StatusUnauthorized, recorder.Code, "%s %s must require a session", method, route)
 		assert.Contains(t, recorder.Body.String(), `"code":"auth.unauthenticated"`)

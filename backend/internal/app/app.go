@@ -56,7 +56,8 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 		return nil, fmt.Errorf("connect to database: %w", err)
 	}
 
-	service := accounts.NewService(store.New(pool), security.NewPasswordHasher(), cfg.Auth.SetupCode, logger)
+	st := store.New(pool)
+	service := accounts.NewService(st, security.NewPasswordHasher(), cfg.Auth.SetupCode, logger)
 	if err := reportSetupState(ctx, service, logger); err != nil {
 		pool.Close()
 		return nil, err
@@ -73,6 +74,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 		Auth:         handlers.NewAuthHandler(service, clientIP, logger),
 		Users:        handlers.NewUsersHandler(service, logger),
 		Market:       handlers.NewMarketHandler(marketService, hub, logger),
+		Drawings:     handlers.NewDrawingsHandler(st, logger),
 	})
 
 	// Background jobs outlive the start-up context and stop only through Close.
