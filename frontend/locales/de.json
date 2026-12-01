@@ -242,7 +242,8 @@
     "alerts": "Alarme, {count} neu",
     "alertsShort": "Alarme",
     "alertLine": "Alarm",
-    "watchlist": "Watchlist"
+    "watchlist": "Watchlist",
+    "export": "Chartdaten als CSV exportieren"
   },
   "indicators": {
     "pickerTitle": "Indikatoren",
@@ -600,5 +601,22 @@
     "deleteTitle": "Watchlist löschen?",
     "deleteDescription": "Die Liste „{name}“ wird gelöscht. Die Symbole selbst bleiben verfügbar.",
     "deleteConfirm": "Löschen"
+  },
+  "export": {
+    "title": "Chartdaten exportieren",
+    "description": "{bars} geladene Kerzen von {symbol} mit {indicators, plural, =0 {keinem Indikator} one {# Indikator} other {# Indikatoren}} als CSV-Datei. Zeiten in UTC.",
+    "format": "Format",
+    "formats": {
+      "excel": {
+        "label": "Excel (deutsch)",
+        "hint": "Semikolon und Dezimalkomma, öffnet sich direkt in Excel."
+      },
+      "standard": {
+        "label": "Standard-CSV",
+        "hint": "Komma und Dezimalpunkt, für Skripte und andere Programme."
+      }
+    },
+    "cancel": "Abbrechen",
+    "download": "Herunterladen"
   }
 }

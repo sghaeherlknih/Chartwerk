@@ -4,7 +4,7 @@
  * Chart toolbar: symbol, timeframes, chart style, price scale options and connection state.
  * On narrow screens it scrolls horizontally instead of wrapping.
  */
-import { Activity, Bell, ChevronDown, ListOrdered, Search } from "lucide-react";
+import { Activity, Bell, ChevronDown, Download, ListOrdered, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,6 +44,7 @@ type ChartToolbarProps = {
   /** Which side panel is open, for the pressed state of its button. */
   sidePanel?: "watchlist" | "alerts" | null;
   onOpenWatchlist?: () => void;
+  onOpenExport?: () => void;
 };
 
 export function ChartToolbar(props: ChartToolbarProps) {
@@ -117,6 +118,11 @@ export function ChartToolbar(props: ChartToolbarProps) {
         <Activity aria-hidden="true" className="size-4" />
         {t("indicators")}
       </Button>
+      {props.onOpenExport ? (
+        <Button variant="ghost" size="sm" className="shrink-0" onClick={props.onOpenExport} aria-label={t("export")} title={t("export")}>
+          <Download aria-hidden="true" className="size-4" />
+        </Button>
+      ) : null}
       <Separator />
       <div role="group" aria-label={t("priceScale")} className="flex shrink-0 items-center">
         <ToolbarToggle pressed={props.autoScale} onClick={() => props.onAutoScaleChange(!props.autoScale)} label={t("autoScale")}>

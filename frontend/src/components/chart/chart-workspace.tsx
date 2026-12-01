@@ -24,6 +24,7 @@ import { useErrorMessage } from "@/lib/use-error-message";
 import { ChartLegend } from "./chart-legend";
 import { ChartToolbar } from "./chart-toolbar";
 import { CustomTimeframeDialog } from "./custom-timeframe-dialog";
+import { ExportDialog } from "./export-dialog";
 import { ClearDrawingsDialog, DrawingTextDialog } from "./drawing-dialogs";
 import { useDrawingLabels } from "./drawing-labels";
 import { DrawingProperties } from "./drawing-properties";
@@ -55,6 +56,7 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const data = useMarketData(preferences.symbol, preferences.interval);
   const indicators = useRenderedIndicators(data.candles, preferences.indicators);
   const timeframe = findTimeframe(preferences.interval);
@@ -117,6 +119,7 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
         unseenAlerts={alerts?.unseen}
         sidePanel={sidePanel}
         onOpenWatchlist={() => togglePanel("watchlist")}
+        onOpenExport={() => setExportOpen(true)}
       />
       <div className="relative flex min-h-0 flex-1">
         <DrawingToolbar
@@ -239,6 +242,14 @@ function ChartScreen({ preferences, update, onRetry }: ChartScreenProps) {
           defaults={alertDialog?.defaults}
         />
       ) : null}
+      <ExportDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        symbol={preferences.symbol}
+        interval={preferences.interval}
+        candles={data.candles}
+        indicators={indicators}
+      />
       <CustomTimeframeDialog
         open={customOpen}
         onOpenChange={setCustomOpen}

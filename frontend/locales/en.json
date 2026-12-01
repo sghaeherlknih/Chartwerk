@@ -242,7 +242,8 @@
     "alerts": "Alerts, {count} new",
     "alertsShort": "Alerts",
     "alertLine": "Alert",
-    "watchlist": "Watchlist"
+    "watchlist": "Watchlist",
+    "export": "Export chart data as CSV"
   },
   "indicators": {
     "pickerTitle": "Indicators",
@@ -600,5 +601,22 @@
     "deleteTitle": "Delete watchlist?",
     "deleteDescription": "The list “{name}” will be deleted. The symbols themselves stay available.",
     "deleteConfirm": "Delete"
+  },
+  "export": {
+    "title": "Export chart data",
+    "description": "{bars} loaded bars of {symbol} with {indicators, plural, =0 {no indicators} one {# indicator} other {# indicators}} as a CSV file. Times in UTC.",
+    "format": "Format",
+    "formats": {
+      "excel": {
+        "label": "Excel (German)",
+        "hint": "Semicolon and decimal comma, opens directly in a German Excel."
+      },
+      "standard": {
+        "label": "Standard CSV",
+        "hint": "Comma and decimal point, for scripts and other tools."
+      }
+    },
+    "cancel": "Cancel",
+    "download": "Download"
   }
 }
