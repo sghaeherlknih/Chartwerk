@@ -54,6 +54,7 @@ func newTestRouter(t *testing.T) *chi.Mux {
 		Watchlists:   handlers.NewWatchlistsHandler(nil, nil, logger),
 		Settings:     handlers.NewSettingsHandler(nil, logger),
 		Paper:        handlers.NewPaperHandler(nil, nil, logger),
+		Scripts:      handlers.NewScriptsHandler(nil, logger),
 	})
 }
 

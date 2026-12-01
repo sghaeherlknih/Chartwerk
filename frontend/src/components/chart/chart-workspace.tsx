@@ -11,10 +11,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { AlertDialog, type AlertDefaults } from "@/components/alerts/alert-dialog";
 import { AlertsPanel } from "@/components/alerts/alerts-panel";
 import { TradingPanel } from "@/components/paper/trading-panel";
+import { ScriptPanel, checkScript } from "@/components/script/script-panel";
 import { StrategyPanel } from "@/components/strategy/strategy-panel";
 import { WatchlistPanel } from "@/components/watchlist/watchlist-panel";
 import { Button } from "@/components/ui/button";
-import { useStrategyTester } from "@/features/backtest/use-strategy-tester";
+import { SCRIPT_STRATEGY_PREFIX, useStrategyTester } from "@/features/backtest/use-strategy-tester";
 import { findCandleIndex } from "@/features/chart/candles";
 import {
   LAYOUT_PANES,
@@ -34,6 +35,9 @@ import { useReplay } from "@/features/chart/use-replay";
 import { useOptionalAlerts } from "@/features/alerts/alerts-provider";
 import type { Alert } from "@/features/alerts/types";
 import { useOptionalPaper } from "@/features/paper/paper-provider";
+import type { ScriptError } from "@/features/script/language";
+import { MAX_APPLIED_SCRIPTS, scriptIndicators, SCRIPT_INDICATOR_PREFIX } from "@/features/script/script-indicators";
+import { useOptionalScripts } from "@/features/script/scripts-provider";
 import { useDrawingSession, type DrawingSession } from "@/features/drawings/use-drawing-session";
 import { createIndicatorConfig, MAX_INDICATORS } from "@/features/indicators/registry";
 import type { IndicatorConfig, IndicatorDefinition } from "@/features/indicators/types";
@@ -234,13 +238,29 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
   const [clearOpen, setClearOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [strategyOpen, setStrategyOpen] = useState(false);
+  const [bottomPanel, setBottomPanel] = useState<"strategy" | "script" | null>(null);
+  const [scriptToOpen, setScriptToOpen] = useState<string | null>(null);
+  const strategyOpen = bottomPanel === "strategy";
+  const scriptsApi = useOptionalScripts();
+  const tscript = useTranslations("script");
   const data = useMarketData(preferences.symbol, preferences.interval);
   // During a replay everything below works on the bars up to the replay point.
   const replay = useReplay(data.candles, `${preferences.symbol}|${preferences.interval}`);
   const candles = replay.candles;
-  const indicators = useRenderedIndicators(candles, preferences.indicators);
-  const tester = useStrategyTester(candles, strategyOpen);
+  const builtIn = useRenderedIndicators(candles, preferences.indicators);
+  const scriptList = scriptsApi?.scripts;
+  const scriptRendered = useMemo(
+    () =>
+      scriptList
+        ? scriptIndicators(preferences.scripts, scriptList, candles, (error: ScriptError) =>
+            tscript("errorAt", { line: error.line, column: error.column, message: tscript(`errors.${error.code}`, error.detail) }),
+          )
+        : [],
+    [scriptList, preferences.scripts, candles, tscript],
+  );
+  const indicators = useMemo(() => [...builtIn, ...scriptRendered], [builtIn, scriptRendered]);
+  const tester = useStrategyTester(candles, strategyOpen, scriptList);
+  const strategyScripts = useMemo(() => (scriptList ?? []).filter((script) => checkScript(script.source).signals), [scriptList]);
   const ts = useTranslations("strategy");
   const markers = useMemo<ChartMarker[] | undefined>(
     () =>
@@ -334,7 +354,16 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
         onLayoutChange={shared?.onLayoutChange}
         onOpenExport={() => setExportOpen(true)}
         strategyOpen={strategyOpen}
-        onToggleStrategy={() => setStrategyOpen((open) => !open)}
+        onToggleStrategy={() => setBottomPanel((open) => (open === "strategy" ? null : "strategy"))}
+        scriptsOpen={bottomPanel === "script"}
+        onToggleScripts={
+          scriptsApi
+            ? () => {
+                setScriptToOpen(null);
+                setBottomPanel((open) => (open === "script" ? null : "script"));
+              }
+            : undefined
+        }
         replayActive={replay.active}
         onToggleReplay={replay.active ? replay.stop : replay.start}
       />
@@ -359,9 +388,24 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
               indicators={indicators}
               index={legendIndex}
               pricePrecision={pricePrecision}
-              onToggle={(id) => changeIndicators((current) => current.map((c) => (c.id === id ? { ...c, visible: !c.visible } : c)))}
-              onSettings={setEditingId}
-              onRemove={(id) => changeIndicators((current) => current.filter((c) => c.id !== id))}
+              onToggle={(id) =>
+                id.startsWith(SCRIPT_INDICATOR_PREFIX)
+                  ? update((current) => ({ scripts: current.scripts.map((s) => (`${SCRIPT_INDICATOR_PREFIX}${s.id}` === id ? { ...s, visible: !s.visible } : s)) }))
+                  : changeIndicators((current) => current.map((c) => (c.id === id ? { ...c, visible: !c.visible } : c)))
+              }
+              onSettings={(id) => {
+                if (id.startsWith(SCRIPT_INDICATOR_PREFIX)) {
+                  setScriptToOpen(id.slice(SCRIPT_INDICATOR_PREFIX.length));
+                  setBottomPanel("script");
+                } else {
+                  setEditingId(id);
+                }
+              }}
+              onRemove={(id) =>
+                id.startsWith(SCRIPT_INDICATOR_PREFIX)
+                  ? update((current) => ({ scripts: current.scripts.filter((s) => `${SCRIPT_INDICATOR_PREFIX}${s.id}` !== id) }))
+                  : changeIndicators((current) => current.filter((c) => c.id !== id))
+              }
             />
           </ChartLegend>
           <PriceChart
@@ -437,15 +481,36 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
         </section>
       </div>
       {replay.active ? <ReplayBar replay={replay} showSeconds={barSeconds < 60} /> : null}
+      {bottomPanel === "script" && scriptsApi ? (
+        <ScriptPanel
+          key={scriptToOpen ?? "scripts"}
+          applied={preferences.scripts.map((script) => script.id)}
+          initialId={scriptToOpen}
+          onToggleApplied={(id) =>
+            update((current) => ({
+              scripts: current.scripts.some((script) => script.id === id)
+                ? current.scripts.filter((script) => script.id !== id)
+                : [...current.scripts, { id, visible: true }].slice(0, MAX_APPLIED_SCRIPTS),
+            }))
+          }
+          onTest={(id) => {
+            tester.setConfig({ ...tester.config, type: `${SCRIPT_STRATEGY_PREFIX}${id}`, inputs: {} });
+            setBottomPanel("strategy");
+          }}
+          onClose={() => setBottomPanel(null)}
+        />
+      ) : null}
       {strategyOpen ? (
         <StrategyPanel
+          scripts={strategyScripts}
+          scriptError={tester.scriptError}
           config={tester.config}
           onConfigChange={tester.setConfig}
           result={tester.result}
           candles={candles}
           formatPrice={priceFormatter(locale, pricePrecision)}
           formatTime={(time) => formatCrosshairTime(time, barSeconds < 60, locale)}
-          onClose={() => setStrategyOpen(false)}
+          onClose={() => setBottomPanel(null)}
         />
       ) : null}
       <SymbolSearch open={searchOpen} onOpenChange={setSearchOpen} onSelect={(symbol) => update({ symbol: symbol.symbol })} />

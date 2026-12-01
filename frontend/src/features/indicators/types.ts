@@ -80,4 +80,8 @@ export type RenderedIndicator = {
   config: IndicatorConfig;
   definition: IndicatorDefinition;
   output: IndicatorOutput;
+  /** Shown instead of the built-in name, e.g. a script's name. */
+  label?: string;
+  /** Why nothing is drawn, e.g. a script error. */
+  error?: string;
 };

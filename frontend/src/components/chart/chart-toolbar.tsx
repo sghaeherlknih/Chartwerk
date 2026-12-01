@@ -4,7 +4,7 @@
  * Chart toolbar: symbol, timeframes, chart style, price scale options and connection state.
  * On narrow screens it scrolls horizontally instead of wrapping.
  */
-import { Activity, ArrowLeftRight, Bell, ChevronDown, Columns2, Download, FlaskConical, History, LayoutGrid, ListOrdered, Rows2, Search, Square } from "lucide-react";
+import { Activity, ArrowLeftRight, Bell, ChevronDown, Code2, Columns2, Download, FlaskConical, History, LayoutGrid, ListOrdered, Rows2, Search, Square } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
@@ -51,6 +51,8 @@ type ChartToolbarProps = {
   onToggleReplay?: () => void;
   strategyOpen?: boolean;
   onToggleStrategy?: () => void;
+  scriptsOpen?: boolean;
+  onToggleScripts?: () => void;
   /** Number and arrangement of charts; without onLayoutChange the toolbar shows no layout menu. */
   layout?: ChartLayout;
   onLayoutChange?: (layout: ChartLayout) => void;
@@ -146,6 +148,20 @@ export function ChartToolbar(props: ChartToolbarProps) {
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+      ) : null}
+      {props.onToggleScripts ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={cn("shrink-0", props.scriptsOpen && "text-primary")}
+          aria-pressed={props.scriptsOpen ?? false}
+          onClick={props.onToggleScripts}
+          aria-label={t("scripts")}
+          title={t("scripts")}
+        >
+          <Code2 aria-hidden="true" className="size-4" />
+          <span className="hidden lg:inline">{t("scriptsShort")}</span>
+        </Button>
       ) : null}
       {props.onToggleStrategy ? (
         <Button

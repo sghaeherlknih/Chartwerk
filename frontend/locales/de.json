@@ -176,6 +176,10 @@
       "too_many_orders": "Zu viele offene Orders (höchstens 100).",
       "unsupported_symbol": "Paper-Trading geht nur mit USDT-Paaren.",
       "too_many_streams": "Chartwerk ist in zu vielen Tabs geöffnet. Schließe einige."
+    },
+    "scripts": {
+      "not_found": "Dieses Skript gibt es nicht mehr.",
+      "limit_reached": "Du hast die Höchstzahl von 50 Skripten erreicht."
     }
   },
   "chart": {
@@ -263,7 +267,9 @@
     "panes": "Charts",
     "trade": "Handel",
     "strategy": "Strategietester",
-    "strategyShort": "Strategie"
+    "strategyShort": "Strategie",
+    "scripts": "Skripte",
+    "scriptsShort": "Skripte"
   },
   "indicators": {
     "pickerTitle": "Indikatoren",
@@ -410,6 +416,10 @@
       "vrvp": {
         "short": "VRVP",
         "name": "Volumenprofil (sichtbarer Bereich)"
+      },
+      "script": {
+        "short": "Skript",
+        "name": "Skript"
       }
     },
     "inputs": {
@@ -826,6 +836,92 @@
       "supertrendFlip": {
         "name": "Supertrend-Wechsel",
         "description": "Handelt jeden Richtungswechsel des Supertrends."
+      }
+    },
+    "builtIn": "Eingebaut",
+    "scripts": "Eigene Skripte",
+    "missingScript": "Skript nicht mehr vorhanden",
+    "scriptDescription": "Die Signale kommen aus dem Skript (buy, sell, short, cover). Ändere sie im Skript-Editor."
+  },
+  "script": {
+    "panel": "Skripte",
+    "choose": "Skript wählen",
+    "unsaved": "Neues Skript (nicht gespeichert)",
+    "new": "Neu",
+    "newName": "Mein Skript",
+    "help": "Sprachreferenz",
+    "close": "Skripte schließen",
+    "name": "Name",
+    "source": "Quelltext",
+    "ok": "Keine Fehler. {plots, plural, =0 {Keine Linien} one {# Linie} other {# Linien}}{signals, select, yes {, mit Strategie-Signalen} other {}}.",
+    "errorAt": "Zeile {line}, Spalte {column}: {message}",
+    "save": "Speichern",
+    "applyToChart": "Auf Chart anzeigen",
+    "removeFromChart": "Vom Chart entfernen",
+    "test": "Im Strategietester testen",
+    "delete": "Löschen",
+    "deleteTitle": "Skript löschen?",
+    "deleteDescription": "„{name}“ wird gelöscht und von allen Charts entfernt.",
+    "deleteConfirm": "Löschen",
+    "cancel": "Abbrechen",
+    "errors": {
+      "tooLong": "Das Skript ist zu lang (höchstens {max} Zeichen).",
+      "unterminatedString": "Der Text in Anführungszeichen wird nicht geschlossen.",
+      "unexpectedCharacter": "Unerwartetes Zeichen „{character}“.",
+      "expected": "Erwartet wurde „{expected}“, gefunden „{found}“.",
+      "tooDeep": "Zu tief verschachtelt (höchstens {max} Ebenen).",
+      "badOffset": "In [ ] gehört eine ganze Zahl von 0 bis 5000.",
+      "unexpected": "Unerwartet: „{found}“.",
+      "expectedLineEnd": "Hier sollte die Zeile enden, gefunden „{found}“.",
+      "unknownName": "Unbekannter Name „{name}“. Variablen müssen vorher zugewiesen werden.",
+      "unknownFunction": "Unbekannte Funktion „{name}“.",
+      "argumentCount": "„{name}“ braucht {min, plural, other {#}} bis {max, plural, other {#}} Angaben.",
+      "unexpectedString": "Text in Anführungszeichen ist nur als Titel oder Farbe von plot erlaubt.",
+      "outputInExpression": "„{name}“ muss für sich in einer Zeile stehen.",
+      "reservedName": "„{name}“ ist schon vergeben und kann nicht überschrieben werden.",
+      "statementWithoutEffect": "Diese Zeile bewirkt nichts. Weise sie einer Variable zu oder gib sie mit plot aus.",
+      "badLength": "Die Länge muss eine ganze Zahl von 1 bis {max} sein.",
+      "tooMuchWork": "Das Skript rechnet zu viel. Vereinfache es oder lade weniger Kerzen.",
+      "tooManyPlots": "Höchstens {max} Linien pro Skript.",
+      "badColor": "Farben werden als #rrggbb angegeben, z. B. \"#f9ad2b\"."
+    },
+    "reference": {
+      "title": "ChartScript in Kürze",
+      "series": {
+        "title": "Kursreihen",
+        "text": "open high low close volume hl2 hlc3 ohlc4 bar_index"
+      },
+      "operators": {
+        "title": "Rechnen und Vergleichen",
+        "text": "+ - * / %  < <= > >= == !=  and or not  bedingung ? a : b"
+      },
+      "history": {
+        "title": "Rückblick",
+        "text": "close[1] = Schlusskurs der vorigen Kerze"
+      },
+      "averages": {
+        "title": "Durchschnitte",
+        "text": "sma(x, n) ema(x, n) wma(x, n) rma(x, n) hma(x, n)"
+      },
+      "oscillators": {
+        "title": "Oszillatoren und Bereich",
+        "text": "rsi(x, n) atr(n) stdev(x, n) highest(x, n) lowest(x, n) change(x, n)"
+      },
+      "crosses": {
+        "title": "Kreuzungen",
+        "text": "crossover(a, b) crossunder(a, b)"
+      },
+      "math": {
+        "title": "Mathematik",
+        "text": "abs min max sqrt log pow round nz(x, ersatz)"
+      },
+      "outputs": {
+        "title": "Ausgabe",
+        "text": "plot(x, \"Titel\", \"#f9ad2b\")  pane() = eigenes Fenster"
+      },
+      "signals": {
+        "title": "Strategie",
+        "text": "buy(bed.) sell(bed.) short(bed.) cover(bed.)"
       }
     }
   }

@@ -43,6 +43,7 @@ type RouterConfig struct {
 	Watchlists   *handlers.WatchlistsHandler
 	Settings     *handlers.SettingsHandler
 	Paper        *handlers.PaperHandler
+	Scripts      *handlers.ScriptsHandler
 }
 
 // NewRouter returns the backend router with the shared middleware chain and all routes.
@@ -100,6 +101,12 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 			paperRoutes.Post("/positions/{"+handlers.URLParamPaperSymbol+"}/close", cfg.Paper.ClosePosition)
 			paperRoutes.Put("/positions/{"+handlers.URLParamPaperSymbol+"}/brackets", cfg.Paper.SetBrackets)
 			paperRoutes.Post("/reset", cfg.Paper.Reset)
+		})
+		api.Route("/scripts", func(scriptRoutes chi.Router) {
+			scriptRoutes.Get("/", cfg.Scripts.List)
+			scriptRoutes.Post("/", cfg.Scripts.Create)
+			scriptRoutes.Put("/{"+handlers.URLParamScriptID+"}", cfg.Scripts.Update)
+			scriptRoutes.Delete("/{"+handlers.URLParamScriptID+"}", cfg.Scripts.Delete)
 		})
 		api.Get("/settings/chart", cfg.Settings.GetChart)
 		api.Put("/settings/chart", cfg.Settings.PutChart)

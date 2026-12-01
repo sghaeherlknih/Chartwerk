@@ -14,6 +14,7 @@ import { SessionProvider } from "@/components/session-provider";
 import { AlertsProvider } from "@/features/alerts/alerts-provider";
 import { PreferencesSync } from "@/features/chart/preferences-sync";
 import { PaperProvider } from "@/features/paper/paper-provider";
+import { ScriptsProvider } from "@/features/script/scripts-provider";
 import { getSession } from "@/lib/api.server";
 import { ROUTES } from "@/lib/constants";
 
@@ -29,10 +30,12 @@ export default async function AppLayout({ children }: Readonly<{ children: React
     <SessionProvider session={session}>
       <AlertsProvider>
         <PaperProvider>
-          <div className="flex h-full flex-col">
-            <AppHeader />
-            <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
-          </div>
+          <ScriptsProvider>
+            <div className="flex h-full flex-col">
+              <AppHeader />
+              <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
+            </div>
+          </ScriptsProvider>
           <AlertToasts />
           <PaperToasts />
           <PreferencesSync />

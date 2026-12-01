@@ -54,6 +54,9 @@ const (
 	CodePaperUnsupportedSymbol = "paper.unsupported_symbol"
 	CodePaperTooManyStreams    = "paper.too_many_streams"
 
+	CodeScriptNotFound = "scripts.not_found"
+	CodeScriptLimit    = "scripts.limit_reached"
+
 	CodeUserNotFound      = "users.not_found"
 	CodeUsernameTaken     = "users.username_taken"
 	CodeSelfModification  = "users.self_modification"

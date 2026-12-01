@@ -10,7 +10,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import type { BacktestResult, BacktestSettings, Direction } from "@/features/backtest/engine";
 import { defaultInputs, findStrategy, STRATEGIES } from "@/features/backtest/strategies";
-import type { StrategyConfig } from "@/features/backtest/use-strategy-tester";
+import { SCRIPT_STRATEGY_PREFIX, type StrategyConfig } from "@/features/backtest/use-strategy-tester";
+import type { ScriptError } from "@/features/script/language";
 import { formatPercent } from "@/features/chart/format";
 import type { Candle } from "@/features/chart/types";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,9 @@ import { cn } from "@/lib/utils";
 type Tab = "overview" | "trades" | "settings";
 
 type StrategyPanelProps = {
+  /** Scripts with signals, offered as strategies. */
+  scripts?: { id: string; name: string }[];
+  scriptError?: ScriptError | "missing" | null;
   config: StrategyConfig;
   onConfigChange: (config: StrategyConfig) => void;
   result: BacktestResult | null;
@@ -27,8 +31,9 @@ type StrategyPanelProps = {
   onClose: () => void;
 };
 
-export function StrategyPanel({ config, onConfigChange, result, candles, formatPrice, formatTime, onClose }: StrategyPanelProps) {
+export function StrategyPanel({ scripts = [], scriptError = null, config, onConfigChange, result, candles, formatPrice, formatTime, onClose }: StrategyPanelProps) {
   const t = useTranslations("strategy");
+  const ts = useTranslations("script");
   const [tab, setTab] = useState<Tab>("overview");
   return (
     <section aria-label={t("panel")} className="flex h-[45vh] shrink-0 flex-col border-t bg-card md:h-72">
@@ -38,16 +43,34 @@ export function StrategyPanel({ config, onConfigChange, result, candles, formatP
           aria-label={t("strategy")}
           value={config.type}
           onChange={(event) => {
+            if (event.target.value.startsWith(SCRIPT_STRATEGY_PREFIX)) {
+              onConfigChange({ ...config, type: event.target.value, inputs: {} });
+              return;
+            }
             const strategy = findStrategy(event.target.value) ?? STRATEGIES[0];
             onConfigChange({ ...config, type: strategy.type, inputs: defaultInputs(strategy) });
           }}
           className="h-8 min-w-0 border border-input bg-field px-2 text-sm"
         >
-          {STRATEGIES.map((strategy) => (
-            <option key={strategy.type} value={strategy.type}>
-              {t(`strategies.${strategy.type}.name`)}
-            </option>
-          ))}
+          <optgroup label={t("builtIn")}>
+            {STRATEGIES.map((strategy) => (
+              <option key={strategy.type} value={strategy.type}>
+                {t(`strategies.${strategy.type}.name`)}
+              </option>
+            ))}
+          </optgroup>
+          {scripts.length > 0 || config.type.startsWith(SCRIPT_STRATEGY_PREFIX) ? (
+            <optgroup label={t("scripts")}>
+              {scripts.map((script) => (
+                <option key={script.id} value={`${SCRIPT_STRATEGY_PREFIX}${script.id}`}>
+                  {script.name}
+                </option>
+              ))}
+              {config.type.startsWith(SCRIPT_STRATEGY_PREFIX) && !scripts.some((script) => `${SCRIPT_STRATEGY_PREFIX}${script.id}` === config.type) ? (
+                <option value={config.type}>{t("missingScript")}</option>
+              ) : null}
+            </optgroup>
+          ) : null}
         </select>
         <div role="tablist" aria-label={t("panel")} className="ml-auto flex text-xs">
           {(["overview", "trades", "settings"] as const).map((key) => (
@@ -70,6 +93,12 @@ export function StrategyPanel({ config, onConfigChange, result, candles, formatP
       <div role="tabpanel" className="min-h-0 flex-1 overflow-auto">
         {tab === "settings" ? (
           <Settings config={config} onConfigChange={onConfigChange} />
+        ) : scriptError ? (
+          <p role="alert" className="p-3 text-sm text-destructive">
+            {scriptError === "missing"
+              ? t("missingScript")
+              : ts("errorAt", { line: scriptError.line, column: scriptError.column, message: ts(`errors.${scriptError.code}`, scriptError.detail) })}
+          </p>
         ) : !result ? (
           <p className="p-3 text-sm text-muted-foreground">{t("noData")}</p>
         ) : tab === "overview" ? (
@@ -181,6 +210,7 @@ function Trades({ result, formatPrice, formatTime }: { result: BacktestResult; f
 
 function Settings({ config, onConfigChange }: { config: StrategyConfig; onConfigChange: (config: StrategyConfig) => void }) {
   const t = useTranslations("strategy");
+  const isScript = config.type.startsWith(SCRIPT_STRATEGY_PREFIX);
   const strategy = findStrategy(config.type) ?? STRATEGIES[0];
   const setSettings = (patch: Partial<BacktestSettings>) => onConfigChange({ ...config, settings: { ...config.settings, ...patch } });
   const numberField = (id: string, label: string, value: number | null, onChange: (value: number | null) => void, optional = false) => (
@@ -190,8 +220,8 @@ function Settings({ config, onConfigChange }: { config: StrategyConfig; onConfig
     <div className="grid gap-4 p-3 md:grid-cols-2">
       <fieldset className="grid content-start gap-2">
         <legend className="eyebrow mb-1">{t("inputs")}</legend>
-        <p className="text-xs text-muted-foreground">{t(`strategies.${strategy.type}.description`)}</p>
-        {strategy.inputs.map((input) =>
+        <p className="text-xs text-muted-foreground">{isScript ? t("scriptDescription") : t(`strategies.${strategy.type}.description`)}</p>
+        {(isScript ? [] : strategy.inputs).map((input) =>
           input.kind === "source"
             ? null
             : numberField(`strategy-${strategy.type}-${input.key}`, t(`inputLabels.${input.key}`), Number(config.inputs[input.key]), (value) =>

@@ -10,6 +10,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { MAX_INDICATORS, sanitizeIndicatorConfig } from "@/features/indicators/registry";
 import type { IndicatorConfig } from "@/features/indicators/types";
+import { MAX_APPLIED_SCRIPTS, type AppliedScript } from "@/features/script/script-indicators";
 import { DEFAULT_TIMEFRAME, findTimeframe, isPreset } from "./timeframes";
 import { CHART_TYPES, SCALE_MODES, type ChartType, type ScaleMode } from "./types";
 
@@ -27,9 +28,11 @@ export type PaneSettings = {
   scaleMode: ScaleMode;
   autoScale: boolean;
   indicators: IndicatorConfig[];
+  /** Scripts shown on the pane. */
+  scripts: AppliedScript[];
 };
 
-const PANE_KEYS = ["symbol", "interval", "chartType", "scaleMode", "autoScale", "indicators"] as const satisfies readonly (keyof PaneSettings)[];
+const PANE_KEYS = ["symbol", "interval", "chartType", "scaleMode", "autoScale", "indicators", "scripts"] as const satisfies readonly (keyof PaneSettings)[];
 
 export type ChartPreferences = PaneSettings & {
   /** Recently used custom timeframes, newest first (shared by all panes). */
@@ -51,6 +54,7 @@ const DEFAULT_PANE: PaneSettings = {
   scaleMode: "normal",
   autoScale: true,
   indicators: [],
+  scripts: [],
 };
 
 /** Symbols of panes 2 to 4 until the user picks others. */
@@ -137,7 +141,27 @@ function parsePane(stored: Record<string, unknown>, defaults: PaneSettings): Pan
     scaleMode: (SCALE_MODES as readonly unknown[]).includes(stored.scaleMode) ? (stored.scaleMode as ScaleMode) : defaults.scaleMode,
     autoScale: typeof stored.autoScale === "boolean" ? stored.autoScale : defaults.autoScale,
     indicators: parseIndicators(stored.indicators),
+    scripts: parseScripts(stored.scripts),
   };
+}
+
+const SCRIPT_ID_PATTERN = /^[0-9a-f-]{36}$/;
+
+/** Keeps applied scripts with a valid id, each once, at most MAX_APPLIED_SCRIPTS. */
+function parseScripts(raw: unknown): AppliedScript[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const scripts: AppliedScript[] = [];
+  for (const entry of raw) {
+    const candidate = entry as Partial<AppliedScript> | null;
+    if (typeof candidate?.id === "string" && SCRIPT_ID_PATTERN.test(candidate.id) && !seen.has(candidate.id) && scripts.length < MAX_APPLIED_SCRIPTS) {
+      seen.add(candidate.id);
+      scripts.push({ id: candidate.id, visible: candidate.visible !== false });
+    }
+  }
+  return scripts;
 }
 
 /** Puts a custom timeframe first in the remembered list; presets are not remembered. */

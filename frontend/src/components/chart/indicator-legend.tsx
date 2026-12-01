@@ -49,12 +49,17 @@ export function IndicatorLegend({ indicators, index, pricePrecision, onToggle, o
       </button>
       {expanded ? (
         <ul id="indicator-legend" aria-label={t("legend")} className="grid gap-0.5">
-          {indicators.map(({ config, definition, output }) => {
-            const name = t(`types.${config.type}.short`);
-            const label = indicatorLabel(config, name);
+          {indicators.map(({ config, definition, output, label: customLabel, error }) => {
+            const name = customLabel ?? t(`types.${config.type}.short`);
+            const label = customLabel ?? indicatorLabel(config, name);
             return (
               <li key={config.id} className={cn("group pointer-events-auto flex items-center gap-2", !config.visible && "opacity-50")}>
                 <span className="text-foreground">{label}</span>
+                {error ? (
+                  <span role="alert" className="max-w-56 truncate text-destructive" title={error}>
+                    {error}
+                  </span>
+                ) : null}
                 {definition.plots.map((plot) => {
                   const value = output.plots[plot.key]?.[index];
                   if (value === undefined || !Number.isFinite(value)) {

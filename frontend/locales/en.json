@@ -176,6 +176,10 @@
       "too_many_orders": "Too many open orders (at most 100).",
       "unsupported_symbol": "Paper trading works with USDT pairs only.",
       "too_many_streams": "Chartwerk is open in too many tabs. Close some of them."
+    },
+    "scripts": {
+      "not_found": "This script no longer exists.",
+      "limit_reached": "You have reached the maximum of 50 scripts."
     }
   },
   "chart": {
@@ -263,7 +267,9 @@
     "panes": "Charts",
     "trade": "Trade",
     "strategy": "Strategy tester",
-    "strategyShort": "Strategy"
+    "strategyShort": "Strategy",
+    "scripts": "Scripts",
+    "scriptsShort": "Scripts"
   },
   "indicators": {
     "pickerTitle": "Indicators",
@@ -410,6 +416,10 @@
       "vrvp": {
         "short": "VRVP",
         "name": "Volume profile (visible range)"
+      },
+      "script": {
+        "short": "Script",
+        "name": "Script"
       }
     },
     "inputs": {
@@ -826,6 +836,92 @@
       "supertrendFlip": {
         "name": "Supertrend flip",
         "description": "Trades every direction change of the Supertrend."
+      }
+    },
+    "builtIn": "Built in",
+    "scripts": "Own scripts",
+    "missingScript": "Script no longer exists",
+    "scriptDescription": "The signals come from the script (buy, sell, short, cover). Change them in the script editor."
+  },
+  "script": {
+    "panel": "Scripts",
+    "choose": "Choose script",
+    "unsaved": "New script (not saved)",
+    "new": "New",
+    "newName": "My script",
+    "help": "Language reference",
+    "close": "Close scripts",
+    "name": "Name",
+    "source": "Source",
+    "ok": "No errors. {plots, plural, =0 {No lines} one {# line} other {# lines}}{signals, select, yes {, with strategy signals} other {}}.",
+    "errorAt": "Line {line}, column {column}: {message}",
+    "save": "Save",
+    "applyToChart": "Show on chart",
+    "removeFromChart": "Remove from chart",
+    "test": "Test in strategy tester",
+    "delete": "Delete",
+    "deleteTitle": "Delete script?",
+    "deleteDescription": "“{name}” will be deleted and removed from all charts.",
+    "deleteConfirm": "Delete",
+    "cancel": "Cancel",
+    "errors": {
+      "tooLong": "The script is too long (at most {max} characters).",
+      "unterminatedString": "The quoted text is not closed.",
+      "unexpectedCharacter": "Unexpected character “{character}”.",
+      "expected": "Expected “{expected}”, found “{found}”.",
+      "tooDeep": "Nested too deeply (at most {max} levels).",
+      "badOffset": "[ ] needs a whole number from 0 to 5000.",
+      "unexpected": "Unexpected: “{found}”.",
+      "expectedLineEnd": "The line should end here, found “{found}”.",
+      "unknownName": "Unknown name “{name}”. Variables must be assigned first.",
+      "unknownFunction": "Unknown function “{name}”.",
+      "argumentCount": "“{name}” takes {min, plural, other {#}} to {max, plural, other {#}} arguments.",
+      "unexpectedString": "Quoted text is only allowed as title or colour of plot.",
+      "outputInExpression": "“{name}” must stand on a line of its own.",
+      "reservedName": "“{name}” is taken and cannot be overwritten.",
+      "statementWithoutEffect": "This line does nothing. Assign it to a variable or output it with plot.",
+      "badLength": "The length must be a whole number from 1 to {max}.",
+      "tooMuchWork": "The script computes too much. Simplify it or load fewer bars.",
+      "tooManyPlots": "At most {max} lines per script.",
+      "badColor": "Colours are written as #rrggbb, e.g. \"#f9ad2b\"."
+    },
+    "reference": {
+      "title": "ChartScript in brief",
+      "series": {
+        "title": "Price series",
+        "text": "open high low close volume hl2 hlc3 ohlc4 bar_index"
+      },
+      "operators": {
+        "title": "Arithmetic and comparison",
+        "text": "+ - * / %  < <= > >= == !=  and or not  condition ? a : b"
+      },
+      "history": {
+        "title": "History",
+        "text": "close[1] = close of the previous bar"
+      },
+      "averages": {
+        "title": "Averages",
+        "text": "sma(x, n) ema(x, n) wma(x, n) rma(x, n) hma(x, n)"
+      },
+      "oscillators": {
+        "title": "Oscillators and range",
+        "text": "rsi(x, n) atr(n) stdev(x, n) highest(x, n) lowest(x, n) change(x, n)"
+      },
+      "crosses": {
+        "title": "Crosses",
+        "text": "crossover(a, b) crossunder(a, b)"
+      },
+      "math": {
+        "title": "Math",
+        "text": "abs min max sqrt log pow round nz(x, fallback)"
+      },
+      "outputs": {
+        "title": "Output",
+        "text": "plot(x, \"Title\", \"#f9ad2b\")  pane() = own pane"
+      },
+      "signals": {
+        "title": "Strategy",
+        "text": "buy(cond) sell(cond) short(cond) cover(cond)"
       }
     }
   }
