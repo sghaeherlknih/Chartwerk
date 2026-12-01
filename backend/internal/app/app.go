@@ -7,23 +7,36 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"backend/internal/accounts"
 	"backend/internal/config"
 	"backend/internal/database"
+	"backend/internal/handlers"
 	"backend/internal/health"
 	"backend/internal/httpserver"
 	"backend/internal/logging"
+	"backend/internal/security"
+	"backend/internal/store"
 	"backend/migrations"
 )
 
-const eventMigrated = "database.migrated"
+const (
+	eventMigrated         = "database.migrated"
+	eventSetupUnavailable = "auth.setup_unavailable"
+	eventSetupStillOpen   = "auth.setup_code_unused"
+
+	sessionCleanupInterval = time.Hour
+)
 
 // App owns the long-lived resources of the backend. Create it with New and release it with Close.
 type App struct {
-	pool    *pgxpool.Pool
-	handler http.Handler
+	pool        *pgxpool.Pool
+	handler     http.Handler
+	stopCleanup context.CancelFunc
+	cleanupDone chan struct{}
 }
 
 // New brings the schema up to date, connects to the database and builds the HTTP handler.
@@ -41,13 +54,31 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 		return nil, fmt.Errorf("connect to database: %w", err)
 	}
 
+	service := accounts.NewService(store.New(pool), security.NewPasswordHasher(), cfg.Auth.SetupCode, logger)
+	if err := reportSetupState(ctx, service, logger); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	clientIP := security.NewClientIPResolver(cfg.Auth.ClientIPHeader, logger)
 	router := httpserver.NewRouter(httpserver.RouterConfig{
 		Logger:       logger,
 		MaxBodyBytes: cfg.HTTP.MaxBodyBytes,
 		Liveness:     health.Liveness(),
 		Readiness:    health.Readiness(pool, cfg.Database.ConnectTimeout, logger),
+		Sessions:     service,
+		Auth:         handlers.NewAuthHandler(service, clientIP, logger),
+		Users:        handlers.NewUsersHandler(service, logger),
 	})
-	return &App{pool: pool, handler: router}, nil
+
+	// The cleanup job outlives the start-up context and stops only through Close.
+	cleanupCtx, stopCleanup := context.WithCancel(context.WithoutCancel(ctx))
+	cleanupDone := make(chan struct{})
+	go func() {
+		defer close(cleanupDone)
+		service.RunSessionCleanup(cleanupCtx, sessionCleanupInterval)
+	}()
+
+	return &App{pool: pool, handler: router, stopCleanup: stopCleanup, cleanupDone: cleanupDone}, nil
 }
 
 // Handler returns the HTTP handler that serves every backend route.
@@ -55,7 +86,28 @@ func (a *App) Handler() http.Handler {
 	return a.handler
 }
 
-// Close releases the database connections. Call it once, after the HTTP server has stopped.
+// Close stops the background job and releases the database connections. Call it once, after the
+// HTTP server has stopped.
 func (a *App) Close() {
+	a.stopCleanup()
+	<-a.cleanupDone
 	a.pool.Close()
+}
+
+// reportSetupState tells the operator when nobody can sign in yet, or when the setup code is
+// still configured although it is no longer needed.
+func reportSetupState(ctx context.Context, service *accounts.Service, logger *logging.Logger) error {
+	status, err := service.SetupStatus(ctx)
+	if err != nil {
+		return fmt.Errorf("read setup state: %w", err)
+	}
+	switch {
+	case status.Required && !status.Enabled:
+		logger.Warn(ctx, eventSetupUnavailable,
+			"no account exists and SETUP_CODE is not set; set it to create the first administrator")
+	case !status.Required && status.Enabled:
+		logger.Info(ctx, eventSetupStillOpen,
+			"setup is complete; SETUP_CODE is no longer needed and can be removed")
+	}
+	return nil
 }

@@ -21,6 +21,23 @@ const (
 	CodeBodyTooLarge       = "request.body_too_large"
 	CodeInvalidBody        = "request.invalid_body"
 	CodeValidationFailed   = "request.validation_failed"
+	CodeRateLimited        = "request.rate_limited"
+	CodeUnsupportedMedia   = "request.unsupported_media_type"
+
+	CodeUnauthenticated        = "auth.unauthenticated"
+	CodeInvalidCredentials     = "auth.invalid_credentials"
+	CodeForbidden              = "auth.forbidden"
+	CodeCSRFInvalid            = "auth.csrf_invalid"
+	CodePasswordChangeRequired = "auth.password_change_required"
+	CodeWrongCurrentPassword   = "auth.wrong_current_password"
+	CodeSetupDisabled          = "auth.setup_disabled"
+	CodeSetupCompleted         = "auth.setup_completed"
+	CodeSetupCodeInvalid       = "auth.setup_code_invalid"
+
+	CodeUserNotFound      = "users.not_found"
+	CodeUsernameTaken     = "users.username_taken"
+	CodeSelfModification  = "users.self_modification"
+	CodeLastAdministrator = "users.last_administrator"
 )
 
 // Envelope is the JSON body of every error response.
@@ -29,27 +46,45 @@ type Envelope struct {
 }
 
 // Detail describes one error. RequestID lets a user quote the failing request to an operator.
+// Fields lists per-field problems for validation errors.
 type Detail struct {
-	Code      string `json:"code"`
-	Message   string `json:"message"`
-	RequestID string `json:"requestId,omitempty"`
+	Code      string       `json:"code"`
+	Message   string       `json:"message"`
+	RequestID string       `json:"requestId,omitempty"`
+	Fields    []FieldIssue `json:"fields,omitempty"`
+}
+
+// FieldIssue names one invalid input field and a stable code for the problem, for example
+// {"field": "password", "code": "too_short"}.
+type FieldIssue struct {
+	Field string `json:"field"`
+	Code  string `json:"code"`
 }
 
 // Write sends an error response with the given status, code and developer message.
 // The request's correlation ID is added automatically.
 func Write(w http.ResponseWriter, r *http.Request, status int, code, message string) {
-	envelope := Envelope{Error: Detail{
-		Code:      code,
-		Message:   message,
-		RequestID: logging.RequestIDFromContext(r.Context()),
-	}}
-	// Envelope holds only strings, so encoding cannot fail; a write error means the client is
-	// gone and there is nobody left to tell.
-	_ = respond.JSON(w, status, envelope)
+	writeDetail(w, r, status, Detail{Code: code, Message: message})
+}
+
+// WriteValidation sends a 400 response listing every invalid field.
+func WriteValidation(w http.ResponseWriter, r *http.Request, issues []FieldIssue) {
+	writeDetail(w, r, http.StatusBadRequest, Detail{
+		Code:    CodeValidationFailed,
+		Message: "One or more fields are invalid.",
+		Fields:  issues,
+	})
 }
 
 // Internal sends the generic 500 response. Callers log the real cause themselves; it is never
 // part of the response.
 func Internal(w http.ResponseWriter, r *http.Request) {
 	Write(w, r, http.StatusInternalServerError, CodeInternal, "An internal error occurred.")
+}
+
+func writeDetail(w http.ResponseWriter, r *http.Request, status int, detail Detail) {
+	detail.RequestID = logging.RequestIDFromContext(r.Context())
+	// Envelope holds only strings, so encoding cannot fail; a write error means the client is
+	// gone and there is nobody left to tell.
+	_ = respond.JSON(w, status, Envelope{Error: detail})
 }

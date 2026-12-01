@@ -1,0 +1,62 @@
+package handlers
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"backend/internal/accounts"
+	"backend/internal/apierror"
+	"backend/internal/logging"
+	"backend/internal/security"
+)
+
+const eventInternalError = "request.internal_error"
+
+// accountErrorResponse describes how one accounts error is presented to the client.
+type accountErrorResponse struct {
+	status  int
+	code    string
+	message string
+	field   string
+}
+
+// accountErrors maps every business error of the accounts package to a stable response.
+var accountErrors = map[error]accountErrorResponse{
+	accounts.ErrInvalidCredentials:   {http.StatusUnauthorized, apierror.CodeInvalidCredentials, "Username or password is wrong.", ""},
+	accounts.ErrSetupDisabled:        {http.StatusNotFound, apierror.CodeSetupDisabled, "Setup is not enabled on this server.", ""},
+	accounts.ErrSetupCompleted:       {http.StatusConflict, apierror.CodeSetupCompleted, "Setup has already been completed.", ""},
+	accounts.ErrSetupCodeInvalid:     {http.StatusForbidden, apierror.CodeSetupCodeInvalid, "The setup code is wrong.", ""},
+	accounts.ErrWrongCurrentPassword: {http.StatusBadRequest, apierror.CodeWrongCurrentPassword, "The current password is wrong.", ""},
+	accounts.ErrUserNotFound:         {http.StatusNotFound, apierror.CodeUserNotFound, "The user does not exist.", ""},
+	accounts.ErrUsernameTaken:        {http.StatusConflict, apierror.CodeUsernameTaken, "The username is already taken.", ""},
+	accounts.ErrSelfModification:     {http.StatusConflict, apierror.CodeSelfModification, "Administrators cannot do this to their own account.", ""},
+	accounts.ErrLastAdministrator:    {http.StatusConflict, apierror.CodeLastAdministrator, "The last active administrator cannot be removed.", ""},
+	accounts.ErrPasswordUnchanged:    {http.StatusBadRequest, apierror.CodeValidationFailed, "", security.FieldNewPassword},
+}
+
+// issueSameAsCurrent is the field issue code for a new password equal to the current one.
+const issueSameAsCurrent = "same_as_current"
+
+// writeKnownAccountError writes the response for a known accounts error and reports whether err
+// was one. Unknown errors are left to the caller, which logs them and answers 500.
+func writeKnownAccountError(w http.ResponseWriter, r *http.Request, err error) bool {
+	for known, response := range accountErrors {
+		if !errors.Is(err, known) {
+			continue
+		}
+		if response.field != "" {
+			apierror.WriteValidation(w, r, []apierror.FieldIssue{{Field: response.field, Code: issueSameAsCurrent}})
+			return true
+		}
+		apierror.Write(w, r, response.status, response.code, response.message)
+		return true
+	}
+	return false
+}
+
+// logInternalError records an unexpected failure. The error text goes to the log only.
+func logInternalError(logger *logging.Logger, r *http.Request, operation string, err error) {
+	logger.Error(r.Context(), eventInternalError, "request failed unexpectedly",
+		slog.String("operation", operation), slog.String("error", err.Error()))
+}

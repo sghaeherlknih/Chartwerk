@@ -18,12 +18,13 @@ import (
 	"backend/internal/testsupport"
 )
 
-// loadTestConfig returns the full configuration for the disposable test database.
+// loadTestConfig returns a full configuration pointing at a fresh, empty test database.
 func loadTestConfig(t *testing.T) config.Config {
 	t.Helper()
-	testsupport.DatabaseConfig(t) // fails with setup instructions when the database is not configured
+	database := testsupport.NewDatabase(t)
 	cfg, err := config.Load(os.Getenv)
 	require.NoError(t, err)
+	cfg.Database = database
 	return cfg
 }
 
@@ -43,6 +44,18 @@ func TestNewServesProbesAgainstARealDatabase(t *testing.T) {
 	assert.Equal(t, http.StatusOK, get(t, application.Handler(), "/healthz").Code)
 	assert.Equal(t, http.StatusOK, get(t, application.Handler(), "/readyz").Code)
 	assert.Contains(t, logs.String(), "database.migrated")
+}
+
+func TestNewWarnsWhenNobodyCanSignIn(t *testing.T) {
+	var logs bytes.Buffer
+	cfg := loadTestConfig(t)
+	cfg.Auth.SetupCode = ""
+
+	application, err := app.New(context.Background(), cfg, logging.New(&logs, slog.LevelInfo))
+	require.NoError(t, err)
+	defer application.Close()
+
+	assert.Contains(t, logs.String(), "auth.setup_unavailable")
 }
 
 func TestReadinessFailsOnceTheDatabaseIsGoneWhileLivenessStaysUp(t *testing.T) {

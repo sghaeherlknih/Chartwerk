@@ -2,11 +2,13 @@ package httpserver_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -15,10 +17,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"backend/internal/handlers"
 	"backend/internal/health"
 	"backend/internal/httpserver"
 	"backend/internal/httpserver/middleware"
 	"backend/internal/logging"
+	"backend/internal/security"
 )
 
 // routeContractPath is the route list shared with the frontend's contract test. Both sides are
@@ -31,14 +35,27 @@ type contractRoute struct {
 	Path   string `json:"path"`
 }
 
+// newTestRouter wires the router without a database. Handlers that would need one are never
+// reached in these tests: the session middleware rejects the requests first.
 func newTestRouter(t *testing.T) *chi.Mux {
 	t.Helper()
+	logger := logging.New(&bytes.Buffer{}, slog.LevelInfo)
 	return httpserver.NewRouter(httpserver.RouterConfig{
-		Logger:       logging.New(&bytes.Buffer{}, slog.LevelInfo),
+		Logger:       logger,
 		MaxBodyBytes: 1024,
 		Liveness:     health.Liveness(),
 		Readiness:    health.Liveness(),
+		Sessions:     rejectingSessions{},
+		Auth:         handlers.NewAuthHandler(nil, security.NewClientIPResolver("", logger), logger),
+		Users:        handlers.NewUsersHandler(nil, logger),
 	})
+}
+
+// rejectingSessions knows no session at all.
+type rejectingSessions struct{}
+
+func (rejectingSessions) Authenticate(_ context.Context, _ string) (security.Principal, error) {
+	return security.Principal{}, security.ErrSessionNotFound
 }
 
 func request(router http.Handler, method, path string) *httptest.ResponseRecorder {
@@ -56,6 +73,26 @@ func TestRouterServesProbesWithoutAuthentication(t *testing.T) {
 		assert.Equal(t, http.StatusOK, recorder.Code, path)
 		assert.NotEmpty(t, recorder.Header().Get(middleware.HeaderRequestID), path)
 	}
+}
+
+func TestRouterDeniesEveryNonPublicRouteWithoutASession(t *testing.T) {
+	router := newTestRouter(t)
+	protected := 0
+
+	walk := func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		route = strings.TrimSuffix(route, "/")
+		if slices.Contains(httpserver.PublicRoutes, method+" "+route) {
+			return nil
+		}
+		protected++
+		path := strings.ReplaceAll(route, "{"+handlers.URLParamUserID+"}", "00000000-0000-4000-8000-000000000000")
+		recorder := request(router, method, path)
+		assert.Equal(t, http.StatusUnauthorized, recorder.Code, "%s %s must require a session", method, route)
+		assert.Contains(t, recorder.Body.String(), `"code":"auth.unauthenticated"`)
+		return nil
+	}
+	require.NoError(t, chi.Walk(router, walk))
+	assert.Positive(t, protected, "the walk must have checked protected routes")
 }
 
 func TestRouterAnswersUnknownRoutesWithTheErrorEnvelope(t *testing.T) {

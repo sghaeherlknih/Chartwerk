@@ -1,4 +1,15 @@
 [
   { "method": "GET", "path": "/healthz" },
-  { "method": "GET", "path": "/readyz" }
+  { "method": "GET", "path": "/readyz" },
+  { "method": "GET", "path": "/auth/v1/setup" },
+  { "method": "POST", "path": "/auth/v1/setup" },
+  { "method": "POST", "path": "/auth/v1/login" },
+  { "method": "GET", "path": "/auth/v1/session" },
+  { "method": "POST", "path": "/auth/v1/logout" },
+  { "method": "POST", "path": "/auth/v1/password" },
+  { "method": "GET", "path": "/api/v1/admin/users" },
+  { "method": "POST", "path": "/api/v1/admin/users" },
+  { "method": "PATCH", "path": "/api/v1/admin/users/{userID}" },
+  { "method": "POST", "path": "/api/v1/admin/users/{userID}/password" },
+  { "method": "DELETE", "path": "/api/v1/admin/users/{userID}" }
 ]

@@ -14,7 +14,7 @@ import (
 )
 
 func TestMigrateCreatesTheSchemaAndIsRepeatable(t *testing.T) {
-	cfg := testsupport.DatabaseConfig(t)
+	cfg := testsupport.NewDatabase(t)
 	ctx := context.Background()
 
 	firstVersion, err := database.Migrate(ctx, cfg, migrations.Files)
@@ -28,13 +28,15 @@ func TestMigrateCreatesTheSchemaAndIsRepeatable(t *testing.T) {
 	pool, err := database.Connect(ctx, cfg)
 	require.NoError(t, err)
 	defer pool.Close()
-	var usersTableExists bool
-	require.NoError(t, pool.QueryRow(ctx, "SELECT to_regclass('public.users') IS NOT NULL").Scan(&usersTableExists))
-	assert.True(t, usersTableExists)
+	for _, table := range []string{"public.users", "public.sessions"} {
+		var exists bool
+		require.NoError(t, pool.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists))
+		assert.True(t, exists, table)
+	}
 }
 
 func TestMigrateRefusesADatabaseVersionWithoutMatchingFile(t *testing.T) {
-	cfg := testsupport.DatabaseConfig(t)
+	cfg := testsupport.NewDatabase(t)
 	ctx := context.Background()
 	_, err := database.Migrate(ctx, cfg, migrations.Files)
 	require.NoError(t, err)
@@ -51,7 +53,7 @@ func TestMigrateRefusesADatabaseVersionWithoutMatchingFile(t *testing.T) {
 }
 
 func TestMigrateFailsOnAnEmptySource(t *testing.T) {
-	cfg := testsupport.DatabaseConfig(t)
+	cfg := testsupport.NewDatabase(t)
 
 	_, err := database.Migrate(context.Background(), cfg, fstest.MapFS{})
 

@@ -106,6 +106,51 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 	}
 }
 
+func TestLoadReadsAuthSettings(t *testing.T) {
+	environment := validEnvironment()
+	environment[config.EnvSetupCode] = "synthetic-setup-code-for-tests"
+	environment[config.EnvClientIPHeader] = "X-Real-Ip"
+
+	cfg, err := config.Load(lookupIn(environment))
+
+	require.NoError(t, err)
+	assert.Equal(t, "synthetic-setup-code-for-tests", cfg.Auth.SetupCode)
+	assert.Equal(t, "X-Real-Ip", cfg.Auth.ClientIPHeader)
+}
+
+func TestLoadLeavesSetupDisabledByDefault(t *testing.T) {
+	cfg, err := config.Load(lookupIn(validEnvironment()))
+
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Auth.SetupCode, "setup must be off unless a code is configured")
+	assert.Empty(t, cfg.Auth.ClientIPHeader)
+}
+
+func TestLoadRejectsWeakSetupCodesAndOddHeaders(t *testing.T) {
+	cases := map[string]struct {
+		variable string
+		value    string
+	}{
+		"setup code too short":      {config.EnvSetupCode, "short-code"},
+		"setup code far too long":   {config.EnvSetupCode, string(make([]byte, 300))},
+		"header with a colon":       {config.EnvClientIPHeader, "X-Real-Ip: 1.2.3.4"},
+		"header with a line break":  {config.EnvClientIPHeader, "X-Real\nIp"},
+		"header with an underscore": {config.EnvClientIPHeader, "X_Real_Ip"},
+	}
+	for name, testCase := range cases {
+		t.Run(name, func(t *testing.T) {
+			environment := validEnvironment()
+			environment[testCase.variable] = testCase.value
+
+			_, err := config.Load(lookupIn(environment))
+
+			require.Error(t, err)
+			assert.ErrorContains(t, err, testCase.variable)
+			assert.NotContains(t, err.Error(), "short-code", "the code itself must not be echoed")
+		})
+	}
+}
+
 func TestLoadNeverEchoesSecretValues(t *testing.T) {
 	environment := validEnvironment()
 	environment[config.EnvPort] = "not-a-port"

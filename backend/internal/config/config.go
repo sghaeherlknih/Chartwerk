@@ -24,6 +24,9 @@ const (
 	EnvDBUser     = "DB_USER"
 	EnvDBPassword = "DB_PASSWORD"
 	EnvDBSSLMode  = "DB_SSLMODE"
+
+	EnvSetupCode      = "SETUP_CODE"
+	EnvClientIPHeader = "CLIENT_IP_HEADER"
 )
 
 // SSL modes accepted for the database connection. Modes that encrypt without verifying the
@@ -55,11 +58,18 @@ const (
 	defaultDBConnectTimeout   = 5 * time.Second
 	defaultDBStatementTimeout = 5 * time.Second
 	defaultDBMigrationTimeout = 5 * time.Minute
+
+	// A setup code protects the creation of the first administrator; short codes are guessable.
+	minSetupCodeLength = 16
+	maxSetupCodeBytes  = 256
 )
 
 // identifierPattern restricts host, database and user names to characters that cannot break out
 // of the key/value connection string (prevents connection-string injection).
 var identifierPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,63}$`)
+
+// headerNamePattern accepts plain HTTP header names such as "X-Real-Ip".
+var headerNamePattern = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
 
 // LookupFunc returns the value of an environment variable, or "" when it is unset.
 type LookupFunc func(name string) string
@@ -69,6 +79,17 @@ type Config struct {
 	LogLevel slog.Level
 	HTTP     HTTPConfig
 	Database DatabaseConfig
+	Auth     AuthConfig
+}
+
+// AuthConfig holds the sign-in settings.
+// Data classification: SetupCode is Confidential and must never be logged or returned.
+type AuthConfig struct {
+	// SetupCode allows creating the first administrator while no account exists. Empty disables setup.
+	SetupCode string
+	// ClientIPHeader names the header the trusted reverse proxy sets to the client address.
+	// Empty means requests arrive without a proxy and the TCP peer address is used.
+	ClientIPHeader string
 }
 
 // HTTPConfig holds the listener port and the limits that bound every request.
@@ -105,6 +126,7 @@ func Load(lookup LookupFunc) (Config, error) {
 		LogLevel: reader.logLevel(),
 		HTTP:     reader.httpConfig(),
 		Database: reader.databaseConfig(),
+		Auth:     reader.authConfig(),
 	}
 	if err := errors.Join(reader.problems...); err != nil {
 		return Config{}, fmt.Errorf("invalid configuration: %w", err)
@@ -199,4 +221,30 @@ func (r *envReader) databaseConfig() DatabaseConfig {
 		StatementTimeout: defaultDBStatementTimeout,
 		MigrationTimeout: defaultDBMigrationTimeout,
 	}
+}
+
+func (r *envReader) authConfig() AuthConfig {
+	return AuthConfig{
+		SetupCode:      r.setupCode(),
+		ClientIPHeader: r.clientIPHeader(),
+	}
+}
+
+func (r *envReader) setupCode() string {
+	code := r.lookup(EnvSetupCode)
+	if code == "" {
+		return ""
+	}
+	if len([]rune(code)) < minSetupCodeLength || len(code) > maxSetupCodeBytes {
+		r.fail(EnvSetupCode, fmt.Sprintf("must be between %d characters and %d bytes long", minSetupCodeLength, maxSetupCodeBytes))
+	}
+	return code
+}
+
+func (r *envReader) clientIPHeader() string {
+	header := strings.TrimSpace(r.lookup(EnvClientIPHeader))
+	if header != "" && !headerNamePattern.MatchString(header) {
+		r.fail(EnvClientIPHeader, "must be a plain HTTP header name such as X-Real-Ip")
+	}
+	return header
 }

@@ -6,8 +6,10 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"backend/internal/apierror"
+	"backend/internal/handlers"
 	"backend/internal/httpserver/middleware"
 	"backend/internal/logging"
+	"backend/internal/security"
 )
 
 // Operational routes. They stay unversioned at the root (api-versioning.md).
@@ -16,12 +18,25 @@ const (
 	RouteReadiness = "/readyz"
 )
 
+// PublicRoutes is the explicit allowlist of routes reachable without a session. Every other route
+// requires one: the router denies by default (security.md).
+var PublicRoutes = []string{
+	"GET " + RouteLiveness,
+	"GET " + RouteReadiness,
+	"GET /auth/v1/setup",
+	"POST /auth/v1/setup",
+	"POST /auth/v1/login",
+}
+
 // RouterConfig carries everything the router needs to wire the routes.
 type RouterConfig struct {
 	Logger       *logging.Logger
 	MaxBodyBytes int64
 	Liveness     http.HandlerFunc
 	Readiness    http.HandlerFunc
+	Sessions     security.SessionAuthenticator
+	Auth         *handlers.AuthHandler
+	Users        *handlers.UsersHandler
 }
 
 // NewRouter returns the backend router with the shared middleware chain and all routes.
@@ -41,6 +56,33 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 
 	router.Get(RouteLiveness, cfg.Liveness)
 	router.Get(RouteReadiness, cfg.Readiness)
+
+	requireSession := security.RequireSession(cfg.Sessions, cfg.Logger)
+	requireCSRF := security.RequireCSRF(cfg.Logger)
+
+	router.Route("/auth/v1", func(auth chi.Router) {
+		auth.Get("/setup", cfg.Auth.SetupStatus)
+		auth.Post("/setup", cfg.Auth.Setup)
+		auth.Post("/login", cfg.Auth.Login)
+		auth.Group(func(signedIn chi.Router) {
+			signedIn.Use(requireSession, requireCSRF)
+			signedIn.Get("/session", cfg.Auth.Session)
+			signedIn.Post("/logout", cfg.Auth.Logout)
+			signedIn.Post("/password", cfg.Auth.ChangePassword)
+		})
+	})
+
+	router.Route("/api/v1", func(api chi.Router) {
+		api.Use(requireSession, requireCSRF, security.RequireCurrentPassword(cfg.Logger))
+		api.Route("/admin", func(admin chi.Router) {
+			admin.Use(security.RequireAdmin(cfg.Logger))
+			admin.Get("/users", cfg.Users.List)
+			admin.Post("/users", cfg.Users.Create)
+			admin.Patch("/users/{"+handlers.URLParamUserID+"}", cfg.Users.Update)
+			admin.Post("/users/{"+handlers.URLParamUserID+"}/password", cfg.Users.ResetPassword)
+			admin.Delete("/users/{"+handlers.URLParamUserID+"}", cfg.Users.Delete)
+		})
+	})
 	return router
 }
 

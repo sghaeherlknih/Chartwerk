@@ -22,3 +22,6 @@ Dated one-line decisions and findings with their reason. No secrets, no PII, no 
 - 2026-12-01 — The tool will be shared with a colleague, so it needs simple user management: admin role, list/create/disable/delete users, password reset by the admin — planned for M2; also replaces the missing e-mail password reset.
 - 2026-12-01 — Local Node is 24.14.0 while jsdom 31.0.1 asks for >=24.15.0 (npm EBADENGINE warning) — watch for test-runner problems; containers use node:26-alpine.
 - 2026-12-01 — TypeScript pinned to 6.0.3 instead of 7.0.2: typescript-eslint 8.74.0 (via eslint-config-next) supports only <6.1; move to 7 in its own change once it does (user approved).
+- 2026-12-01 — Accounts: the admin creates all accounts with a start password that must be changed at first login; `SETUP_CODE` only allows creating the very first admin while no user exists — supersedes "registration with code for everyone".
+- 2026-12-01 — No second factor for now (password + brute-force limits); passkey or TOTP can follow as its own change — user decision, the tool holds play money only.
+- 2026-12-01 — Network path on the VM: Internet -> Traefik -> frontend, no Cloudflare. Client IP comes from `X-Real-Ip`, which Traefik overwrites for untrusted sources, so `CLIENT_IP_HEADER=X-Real-Ip` (not CF-Connecting-IP).

@@ -37,6 +37,10 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
       # Plain connection is acceptable only inside the stack's Docker network (security.md).
       DB_SSLMODE: disable
+      # Optional one-time code that allows creating the first administrator.
+      SETUP_CODE: ${SETUP_CODE:-}
+      # Traefik sets X-Real-Ip to the client address and overwrites values sent by clients.
+      CLIENT_IP_HEADER: X-Real-Ip
     depends_on:
       chartwerk-db:
         condition: service_healthy

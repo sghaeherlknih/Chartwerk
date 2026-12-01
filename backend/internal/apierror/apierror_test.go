@@ -43,6 +43,33 @@ func TestWriteOmitsRequestIDWhenUnknown(t *testing.T) {
 	assert.NotContains(t, recorder.Body.String(), "requestId")
 }
 
+func TestWriteValidationListsEveryField(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/anything", nil)
+
+	apierror.WriteValidation(recorder, request, []apierror.FieldIssue{
+		{Field: "username", Code: "invalid_format"},
+		{Field: "password", Code: "too_short"},
+	})
+
+	assert.Equal(t, http.StatusBadRequest, recorder.Code)
+	envelope := decodeEnvelope(t, recorder)
+	assert.Equal(t, apierror.CodeValidationFailed, envelope.Error.Code)
+	assert.Equal(t, []apierror.FieldIssue{
+		{Field: "username", Code: "invalid_format"},
+		{Field: "password", Code: "too_short"},
+	}, envelope.Error.Fields)
+}
+
+func TestWriteOmitsFieldsWhenThereAreNone(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/anything", nil)
+
+	apierror.Write(recorder, request, http.StatusForbidden, apierror.CodeForbidden, "No.")
+
+	assert.NotContains(t, recorder.Body.String(), "fields")
+}
+
 func TestInternalHidesDetails(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/anything", nil)
