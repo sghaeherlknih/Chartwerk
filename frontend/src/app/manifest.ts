@@ -1,7 +1,7 @@
 /**
  * Web app manifest (/manifest.webmanifest): lets phones and desktop browsers install Chartwerk
- * as an app with its own icon and window. There is no service worker: the app needs live data,
- * so it does not work offline.
+ * as an app with its own icon and window. The service worker (/sw.js) only shows push
+ * notifications and caches nothing: the app needs live data, so it does not work offline.
  */
 import type { MetadataRoute } from "next";
 import { ROUTES } from "@/lib/constants";

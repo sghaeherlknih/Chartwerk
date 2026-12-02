@@ -57,7 +57,8 @@
     "changePassword": "Change password",
     "logout": "Sign out",
     "roleAdmin": "Admin",
-    "roleUser": "User"
+    "roleUser": "User",
+    "notifications": "Notifications"
   },
   "users": {
     "eyebrow": "Administration",
@@ -182,6 +183,11 @@
     "scripts": {
       "not_found": "This script no longer exists.",
       "limit_reached": "You have reached the maximum of 50 scripts."
+    },
+    "push": {
+      "disabled": "Push is not set up on this server.",
+      "not_found": "This device is no longer set up. Reload the page.",
+      "limit_reached": "10 devices are already set up. Remove one first."
     }
   },
   "chart": {
@@ -605,7 +611,8 @@
     "sound": "Play a sound",
     "desktop": "System notification while Chartwerk is in the background",
     "desktopDenied": "The browser blocks notifications for this site. You can allow them in the site settings.",
-    "backgroundHint": "While Chartwerk is closed, fired alerts go to the log."
+    "backgroundHint": "While Chartwerk is closed, fired alerts go to the log.",
+    "pushLink": "Send alerts to your phone"
   },
   "watchlist": {
     "panel": "Watchlist",
@@ -976,6 +983,61 @@
       "signals": {
         "title": "Strategy",
         "text": "buy(cond) sell(cond) short(cond) cover(cond)"
+      }
+    }
+  },
+  "push": {
+    "eyebrow": "Notifications",
+    "title": "Push to your phone",
+    "intro": "Fired alerts and paper orders executed in the background arrive as notifications on your phone or computer, even while Chartwerk is closed.",
+    "thisDevice": "This device",
+    "otherDevices": "Other devices",
+    "noOtherDevices": "Not set up on any other device.",
+    "enable": "Turn on push for this device",
+    "disable": "Turn off on this device",
+    "active": "Push is on for this device.",
+    "inactive": "Push is off for this device.",
+    "topicAlerts": "Fired alerts",
+    "topicOrders": "Paper orders (executed or rejected)",
+    "test": "Send test message",
+    "testAll": "Test all devices",
+    "testResult": "{delivered, plural, =0 {Nothing delivered.} one {Delivered to # device.} other {Delivered to # devices.}}",
+    "testFailed": "{failed, plural, one {# delivery failed.} other {# deliveries failed.}}",
+    "testRemoved": "{removed, plural, one {# expired device was removed.} other {# expired devices were removed.}}",
+    "remove": "Remove {label}",
+    "lastSuccess": "Last delivered: {time}",
+    "neverDelivered": "Nothing delivered yet",
+    "services": {
+      "google": "Chrome · Android",
+      "apple": "Safari · Apple",
+      "mozilla": "Firefox",
+      "microsoft": "Edge · Windows",
+      "other": "Other service"
+    },
+    "serverOff": "Push is not set up on this server. An admin sets PUSH_VAPID_PRIVATE_KEY and PUSH_SUBJECT for it (see README).",
+    "unsupported": "This browser cannot receive push notifications.",
+    "insecure": "Push only works over a secure HTTPS connection.",
+    "iosInstall": "On iPhone and iPad, push only reaches the installed app: in Safari tap “Share”, choose “Add to Home Screen” and open Chartwerk from the new icon.",
+    "denied": "The browser blocks notifications for Chartwerk. Allow them in the site or system settings and reload the page.",
+    "subscribeFailed": "Push could not be turned on. Check that notifications are allowed and try again.",
+    "privacy": "Messages travel encrypted through your browser’s push service (Google, Apple, Mozilla or Microsoft). The service sees when a message arrives, but not its content.",
+    "loading": "Loading …",
+    "sw": {
+      "appName": "Chartwerk",
+      "alertTitle": "{symbol} {condition} {level}",
+      "alertBody": "Price {price}",
+      "fillTitle": "{symbol}: {reason} executed",
+      "fillBody": "{side} {quantity} at {price}",
+      "fillResult": "Result {pnl}",
+      "rejectedTitle": "{symbol}: order rejected",
+      "rejectedFunds": "{type} {side} {quantity}: not enough balance.",
+      "rejectedOther": "{type} {side} {quantity} was not executed.",
+      "testTitle": "Chartwerk",
+      "testBody": "Test message: push works on this device.",
+      "fallbackBody": "New notification",
+      "sides": {
+        "buy": "Buy",
+        "sell": "Sell"
       }
     }
   }

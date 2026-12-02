@@ -15,6 +15,7 @@ import { SessionProvider } from "@/components/session-provider";
 import { AlertsProvider } from "@/features/alerts/alerts-provider";
 import { PreferencesSync } from "@/features/chart/preferences-sync";
 import { PaperProvider } from "@/features/paper/paper-provider";
+import { PushSync } from "@/features/push/push-sync";
 import { ScriptsProvider } from "@/features/script/scripts-provider";
 import { getSession } from "@/lib/api.server";
 import { ROUTES } from "@/lib/constants";
@@ -50,6 +51,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
           <AlertToasts />
           <PaperToasts />
           <PreferencesSync />
+          <PushSync />
         </PaperProvider>
       </AlertsProvider>
     </SessionProvider>

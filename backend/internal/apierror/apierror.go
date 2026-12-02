@@ -57,6 +57,10 @@ const (
 	CodeScriptNotFound = "scripts.not_found"
 	CodeScriptLimit    = "scripts.limit_reached"
 
+	CodePushDisabled = "push.disabled"
+	CodePushNotFound = "push.not_found"
+	CodePushLimit    = "push.limit_reached"
+
 	CodeUserNotFound      = "users.not_found"
 	CodeUsernameTaken     = "users.username_taken"
 	CodeSelfModification  = "users.self_modification"

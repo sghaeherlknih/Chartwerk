@@ -2,7 +2,7 @@
 
 Selbst gehostete Chart-Plattform für Krypto: Live-Kurse von Binance (ohne API-Key), Indikatoren,
 Zeichenwerkzeuge, Alarme, Paper-Trading, Strategietester, eigene Skripte und Screener. Anmeldung mit
-Nutzerverwaltung, Weboberfläche für PC und Handy, am Handy als App installierbar.
+Nutzerverwaltung, Weboberfläche für PC und Handy, am Handy als App installierbar und mit Push-Mitteilungen.
 
 ## Funktionen
 
@@ -15,6 +15,7 @@ Nutzerverwaltung, Weboberfläche für PC und Handy, am Handy als App installierb
 | **Watchlists** | Mehrere Listen mit Live-Kursen und 24h-Änderung, sortierbar. |
 | **Screener** | Alle gehandelten Paare mit Kurs, 24h-Änderung, Volumen, Tagesspanne und Trades. Filter nach Gegenwährung, Name, Mindestvolumen und Änderung, Sortierung nach jeder Spalte. Aktualisiert sich alle 30 Sekunden. |
 | **Alarme** | Preis kreuzt, kreuzt nach oben/unten, über, unter. Geprüft im Backend, also auch bei geschlossenem Browser. Meldung in der App mit Ton, auf Wunsch als Systembenachrichtigung, dazu ein Protokoll. |
+| **Push aufs Handy** | Ausgelöste Alarme und im Hintergrund ausgeführte oder abgelehnte Paper-Orders kommen als Mitteilung aufs Handy oder an den PC, auch wenn Chartwerk geschlossen ist (Web Push). Pro Gerät wählbar, mit Testnachricht und Geräteliste. Ein Tipp auf die Mitteilung öffnet den Chart des Symbols. |
 | **Paper-Trading** | Spielgeld-Depot (10.000 USDT, jederzeit zurücksetzbar): Markt-, Limit- und Stop-Orders, Long und Short, Take-Profit und Stop-Loss, Linien im Chart, Historie. Ausgeführt im Backend. |
 | **Strategietester** | Sechs eingebaute Strategien oder ein eigenes Skript, getestet auf den geladenen Kerzen. Kennzahlen, Equity-Kurve, Trade-Liste, Gebühren, Stop-Loss/Take-Profit. |
 | **Skripte** | Eigene Indikatoren und Signale in der kleinen Sprache ChartScript (Editor mit Prüfung beim Tippen und Kurzreferenz). Ergebnis als Linien im Chart oder als Strategie im Tester. |
@@ -98,6 +99,33 @@ eigenem Symbol und ohne Browserleiste:
 Voraussetzung ist der Aufruf über `https://` mit der Domain. Offline funktioniert die App nicht, sie braucht
 die Live-Daten.
 
+### Push-Mitteilungen einrichten
+
+Push ist aus, bis der Server einen eigenen Schlüssel hat. Einmalig erzeugen:
+
+```sh
+docker compose -f docker-compose.yaml -f docker-compose.server.yaml run --rm --no-deps chartwerk-backend generate-push-key
+```
+
+Die ausgegebene Zeile `PUSH_VAPID_PRIVATE_KEY=…` in die `.env` übernehmen (sie ist geheim, nicht weitergeben),
+dazu einen Kontakt für die Push-Dienste, etwa `PUSH_SUBJECT=mailto:du@example.org` oder die `https://`-Adresse
+der Instanz. Danach den Stack neu starten (`up -d`). Wer den Schlüssel später wechselt, muss Push auf jedem Gerät
+neu einschalten, deshalb gehört er mit der `.env` in die Sicherung.
+
+Auf dem Gerät: Kontomenü → **Benachrichtigungen** → **Push auf diesem Gerät einschalten**, dann eine Testnachricht
+schicken. Pro Gerät lässt sich wählen, ob Alarme, Paper-Orders oder beides ankommen.
+
+- **Android:** in Chrome (oder der installierten App) direkt einschalten.
+- **iPhone und iPad (ab iOS 16.4):** nur in der installierten App. Erst wie oben zum Home-Bildschirm hinzufügen,
+  Chartwerk über das neue Symbol öffnen und dort einschalten.
+- **PC:** Chrome, Edge, Firefox und Safari.
+
+Die Nachrichten laufen über den Push-Dienst des jeweiligen Browsers (Google, Apple, Mozilla, Microsoft) und sind
+Ende-zu-Ende verschlüsselt (RFC 8291). Der Dienst sieht Zeitpunkt und Größe, nicht den Inhalt. Das Backend braucht
+dafür ausgehendes HTTPS zu `fcm.googleapis.com`, `web.push.apple.com`, `*.push.apple.com`,
+`updates.push.services.mozilla.com` und `*.notify.windows.com`; andere Ziele lehnt es ab. Beim Abmelden endet
+Push auf dem Gerät.
+
 ### Aktualisieren
 
 ```sh
@@ -158,6 +186,7 @@ Nach dem Start:
 - [ ] Chart zeigt Live-Kurse (die Kerze bewegt sich, Status „Live")
 - [ ] Ein Test-Alarm knapp am Kurs löst aus
 - [ ] Am Handy als App installiert (siehe oben)
+- [ ] Optional Push: Schlüssel und `PUSH_SUBJECT` in der `.env`, Testnachricht kommt am Handy an
 - [ ] Erste Sicherung gezogen und Wiederherstellung einmal ausprobiert
 
 Bei jedem Update: Sicherung ziehen, `git pull`, Stack neu bauen, `docker compose ps` prüfen. Ein Rollback
@@ -167,8 +196,8 @@ sind, müssen erhalten bleiben.
 ## Grenzen
 
 - Nur Krypto-Paare von Binance. Aktien, Forex und Indizes bräuchten eine zweite Datenquelle.
-- Alarme melden sich in der App und als Systembenachrichtigung des offenen Browsers. Eine Nachricht aufs
-  Handy bei geschlossener App bräuchte einen Push-Dienst (Web Push, Telegram, ntfy …) und ist nicht gebaut.
+- Push braucht `https://` und auf iPhone/iPad die installierte App. Ist ein Gerät länger als 12 Stunden
+  offline, verwirft der Push-Dienst die Nachricht; das Protokoll in der App bleibt vollständig.
 - Paper-Trading: nur USDT-Paare, feste Gebühr 0,1 %, Ausführung zum Order- bzw. letzten Kurs ohne Slippage,
   keine Mindestmengen, kein Hebel.
 - Strategietester und Replay arbeiten mit den im Chart geladenen Kerzen, nicht mit der kompletten Historie.
@@ -196,7 +225,7 @@ Das Backend-Skript startet eine frische Wegwerf-Datenbank und räumt sie danach 
 Containernamen verwendet, beendet es auch einen laufenden lokalen Test-Stack.
 
 Die Frontend-Tests enthalten automatische Barrierefreiheits-Prüfungen (axe-core, WCAG 2.2 AA) für Anmeldung,
-Kopfzeile, Nutzerverwaltung, Screener, Chart mit allen Seitenleisten und die wichtigsten Dialoge.
+Kopfzeile, Nutzerverwaltung, Screener, Benachrichtigungen, Chart mit allen Seitenleisten und die wichtigsten Dialoge.
 
 Last-Test gegen einen laufenden Stack (simuliert mehrere Nutzer mit Live-Charts):
 
@@ -221,6 +250,9 @@ Tabellen.
   seine eigenen Daten.
 - Skripte laufen nur im Browser des Nutzers in einem eigenen Interpreter (kein `eval`) mit Längen- und
   Rechenlimit. Der Server speichert sie nur als Text.
+- Push sendet das Backend nur an die bekannten Push-Dienste über HTTPS, ohne Weiterleitungen und nie an interne
+  Adressen. Adresse und Schlüssel eines Geräts gibt die API nie zurück, Testnachrichten sind auf 5 in 10 Minuten
+  begrenzt.
 - Es gibt keinen zweiten Faktor. Wer das Tool öffentlich ins Internet stellt, sollte ein langes Passwort
   nutzen oder den Zugang über VPN oder eine Traefik-Middleware zusätzlich absichern.
 - Der Code ist nicht von Dritten geprüft. Vor dem öffentlichen Betrieb gehören Review und Test durch einen

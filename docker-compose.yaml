@@ -45,6 +45,9 @@ services:
       DB_SSLMODE: disable
       # Optional one-time code that allows creating the first administrator.
       SETUP_CODE: ${SETUP_CODE:-}
+      # Optional Web Push: both set turns on notifications to phones (see README).
+      PUSH_VAPID_PRIVATE_KEY: ${PUSH_VAPID_PRIVATE_KEY:-}
+      PUSH_SUBJECT: ${PUSH_SUBJECT:-}
       # Traefik sets X-Real-Ip to the client address and overwrites values sent by clients.
       CLIENT_IP_HEADER: X-Real-Ip
     depends_on:

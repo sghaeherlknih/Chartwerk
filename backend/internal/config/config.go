@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"backend/internal/push"
 )
 
 // Names of the environment variables the backend reads.
@@ -27,6 +29,9 @@ const (
 
 	EnvSetupCode      = "SETUP_CODE"
 	EnvClientIPHeader = "CLIENT_IP_HEADER"
+
+	EnvPushPrivateKey = "PUSH_VAPID_PRIVATE_KEY"
+	EnvPushSubject    = "PUSH_SUBJECT"
 )
 
 // SSL modes accepted for the database connection. Modes that encrypt without verifying the
@@ -87,6 +92,22 @@ type Config struct {
 	Database DatabaseConfig
 	Auth     AuthConfig
 	Market   MarketConfig
+	Push     PushConfig
+}
+
+// PushConfig holds the Web Push settings. Push is off while PrivateKey is empty.
+// Data classification: PrivateKey is Confidential and must never be logged or returned.
+type PushConfig struct {
+	// PrivateKey is the VAPID private key (32 bytes, base64url), generated with
+	// "api generate-push-key".
+	PrivateKey string
+	// Subject is the operator contact the push services may use: "mailto:" or an https URL.
+	Subject string
+}
+
+// Enabled reports whether push notifications are configured.
+func (c PushConfig) Enabled() bool {
+	return c.PrivateKey != ""
 }
 
 // MarketConfig holds the market data provider endpoints.
@@ -141,6 +162,7 @@ func Load(lookup LookupFunc) (Config, error) {
 		HTTP:     reader.httpConfig(),
 		Database: reader.databaseConfig(),
 		Auth:     reader.authConfig(),
+		Push:     reader.pushConfig(),
 		Market: MarketConfig{
 			RESTURL:        defaultMarketRESTURL,
 			StreamURL:      defaultMarketStreamURL,
@@ -266,4 +288,18 @@ func (r *envReader) clientIPHeader() string {
 		r.fail(EnvClientIPHeader, "must be a plain HTTP header name such as X-Real-Ip")
 	}
 	return header
+}
+
+func (r *envReader) pushConfig() PushConfig {
+	cfg := PushConfig{PrivateKey: strings.TrimSpace(r.lookup(EnvPushPrivateKey)), Subject: strings.TrimSpace(r.lookup(EnvPushSubject))}
+	if cfg.PrivateKey == "" {
+		return PushConfig{}
+	}
+	if _, err := push.ParseKeys(cfg.PrivateKey); err != nil {
+		r.fail(EnvPushPrivateKey, "must be a key created with \"api generate-push-key\"")
+	}
+	if !push.ValidSubject(cfg.Subject) {
+		r.fail(EnvPushSubject, "is required with "+EnvPushPrivateKey+" and must be a mailto: address or an https URL")
+	}
+	return cfg
 }

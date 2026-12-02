@@ -3,7 +3,7 @@
 /**
  * Top bar of the signed-in app: brand, main navigation and the account menu with sign-out.
  */
-import { ChevronDown, KeyRound, LogOut } from "lucide-react";
+import { Bell, ChevronDown, KeyRound, LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -20,6 +20,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { releaseThisDevice } from "@/features/push/device";
 import { apiRequest, setCsrfToken } from "@/lib/api";
 import { API, ROLE_ADMIN, ROUTES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,8 @@ export function AppHeader() {
 
   async function signOut() {
     setSigningOut(true);
+    // Push for this browser ends with the session, so the next user gets nothing of this one's.
+    await releaseThisDevice();
     try {
       await apiRequest("POST", API.logout);
     } catch (error) {
@@ -90,6 +93,12 @@ export function AppHeader() {
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuLabel className="font-mono text-xs text-muted-foreground">{user.username}</DropdownMenuLabel>
             <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href={ROUTES.notifications}>
+                <Bell aria-hidden="true" />
+                {t("notifications")}
+              </Link>
+            </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link href={ROUTES.password}>
                 <KeyRound aria-hidden="true" />

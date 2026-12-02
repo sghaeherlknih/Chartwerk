@@ -57,7 +57,8 @@
     "changePassword": "Passwort ändern",
     "logout": "Abmelden",
     "roleAdmin": "Admin",
-    "roleUser": "Nutzer"
+    "roleUser": "Nutzer",
+    "notifications": "Benachrichtigungen"
   },
   "users": {
     "eyebrow": "Verwaltung",
@@ -182,6 +183,11 @@
     "scripts": {
       "not_found": "Dieses Skript gibt es nicht mehr.",
       "limit_reached": "Du hast die Höchstzahl von 50 Skripten erreicht."
+    },
+    "push": {
+      "disabled": "Push ist auf diesem Server nicht eingerichtet.",
+      "not_found": "Dieses Gerät ist nicht mehr eingerichtet. Lade die Seite neu.",
+      "limit_reached": "Es sind schon 10 Geräte eingerichtet. Entferne zuerst eines."
     }
   },
   "chart": {
@@ -605,7 +611,8 @@
     "sound": "Ton abspielen",
     "desktop": "Systembenachrichtigung, wenn Chartwerk im Hintergrund ist",
     "desktopDenied": "Der Browser blockiert Benachrichtigungen für diese Seite. Du kannst sie in den Website-Einstellungen erlauben.",
-    "backgroundHint": "Bei geschlossenem Chartwerk landen ausgelöste Alarme im Protokoll."
+    "backgroundHint": "Bei geschlossenem Chartwerk landen ausgelöste Alarme im Protokoll.",
+    "pushLink": "Alarme aufs Handy schicken"
   },
   "watchlist": {
     "panel": "Watchlist",
@@ -976,6 +983,61 @@
       "signals": {
         "title": "Strategie",
         "text": "buy(bed.) sell(bed.) short(bed.) cover(bed.)"
+      }
+    }
+  },
+  "push": {
+    "eyebrow": "Benachrichtigungen",
+    "title": "Push aufs Handy",
+    "intro": "Ausgelöste Alarme und im Hintergrund ausgeführte Paper-Orders kommen als Mitteilung aufs Handy oder an den PC, auch wenn Chartwerk geschlossen ist.",
+    "thisDevice": "Dieses Gerät",
+    "otherDevices": "Weitere Geräte",
+    "noOtherDevices": "Auf keinem weiteren Gerät eingerichtet.",
+    "enable": "Push auf diesem Gerät einschalten",
+    "disable": "Auf diesem Gerät ausschalten",
+    "active": "Push ist auf diesem Gerät eingeschaltet.",
+    "inactive": "Push ist auf diesem Gerät aus.",
+    "topicAlerts": "Ausgelöste Alarme",
+    "topicOrders": "Paper-Orders (ausgeführt oder abgelehnt)",
+    "test": "Testnachricht senden",
+    "testAll": "Test an alle Geräte",
+    "testResult": "{delivered, plural, =0 {Nichts zugestellt.} one {An # Gerät zugestellt.} other {An # Geräte zugestellt.}}",
+    "testFailed": "{failed, plural, one {# Zustellung ist fehlgeschlagen.} other {# Zustellungen sind fehlgeschlagen.}}",
+    "testRemoved": "{removed, plural, one {# abgelaufenes Gerät wurde entfernt.} other {# abgelaufene Geräte wurden entfernt.}}",
+    "remove": "{label} entfernen",
+    "lastSuccess": "Zuletzt zugestellt: {time}",
+    "neverDelivered": "Noch nichts zugestellt",
+    "services": {
+      "google": "Chrome · Android",
+      "apple": "Safari · Apple",
+      "mozilla": "Firefox",
+      "microsoft": "Edge · Windows",
+      "other": "Anderer Dienst"
+    },
+    "serverOff": "Push ist auf diesem Server nicht eingerichtet. Ein Admin setzt dafür PUSH_VAPID_PRIVATE_KEY und PUSH_SUBJECT (siehe README).",
+    "unsupported": "Dieser Browser kann keine Push-Benachrichtigungen empfangen.",
+    "insecure": "Push funktioniert nur über eine sichere HTTPS-Verbindung.",
+    "iosInstall": "Auf iPhone und iPad kommt Push nur in der installierten App an: In Safari auf „Teilen“ tippen, „Zum Home-Bildschirm“ wählen und Chartwerk dann über das neue Symbol öffnen.",
+    "denied": "Der Browser blockiert Mitteilungen für Chartwerk. Erlaube sie in den Website- oder Systemeinstellungen und lade die Seite neu.",
+    "subscribeFailed": "Push konnte nicht eingeschaltet werden. Prüfe, ob Mitteilungen erlaubt sind, und versuche es erneut.",
+    "privacy": "Die Nachrichten laufen verschlüsselt über den Push-Dienst deines Browsers (Google, Apple, Mozilla oder Microsoft). Der Dienst sieht, wann eine Nachricht kommt, aber nicht ihren Inhalt.",
+    "loading": "Lade …",
+    "sw": {
+      "appName": "Chartwerk",
+      "alertTitle": "{symbol} {condition} {level}",
+      "alertBody": "Kurs {price}",
+      "fillTitle": "{symbol}: {reason} ausgeführt",
+      "fillBody": "{side} {quantity} zu {price}",
+      "fillResult": "Ergebnis {pnl}",
+      "rejectedTitle": "{symbol}: Order abgelehnt",
+      "rejectedFunds": "{type} {side} {quantity}: Das Guthaben reicht nicht.",
+      "rejectedOther": "{type} {side} {quantity} wurde nicht ausgeführt.",
+      "testTitle": "Chartwerk",
+      "testBody": "Testnachricht: Push funktioniert auf diesem Gerät.",
+      "fallbackBody": "Neue Meldung",
+      "sides": {
+        "buy": "Kauf",
+        "sell": "Verkauf"
       }
     }
   }

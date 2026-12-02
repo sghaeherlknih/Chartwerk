@@ -4,13 +4,15 @@
  * Side panel with the user's alerts (pause, resume, edit, delete), the log of fired alerts and
  * the notification settings. On phones it covers the chart.
  */
-import { Pause, Pencil, Play, Plus, Trash2, X } from "lucide-react";
+import { BellRing, Pause, Pencil, Play, Plus, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useAlerts } from "@/features/alerts/alerts-provider";
 import { formatAlertPrice, formatAlertTime } from "@/features/alerts/format";
 import type { Alert, AlertEvent } from "@/features/alerts/types";
+import { ROUTES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 type Tab = "alerts" | "log";
@@ -223,6 +225,10 @@ function Settings() {
       </label>
       {permission === "denied" ? <p className="text-xs text-muted-foreground">{t("desktopDenied")}</p> : null}
       <p className="text-xs text-muted-foreground">{t("backgroundHint")}</p>
+      <Link href={ROUTES.notifications} className="flex items-center gap-1.5 text-xs font-medium text-primary underline-offset-4 hover:underline">
+        <BellRing aria-hidden="true" className="size-3.5" />
+        {t("pushLink")}
+      </Link>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import de from "../../locales/de.json";
 import { UserManagement } from "@/components/admin/user-management";
 import { AppHeader } from "@/components/app/app-header";
 import { LoginForm } from "@/components/auth/login-form";
+import { PushSettings } from "@/components/push/push-settings";
 import { ChartWorkspace } from "@/components/chart/chart-workspace";
 import { Screener } from "@/components/screener/screener";
 import { SessionProvider } from "@/components/session-provider";
@@ -15,6 +16,7 @@ import { accessibilityViolations } from "../support/axe";
 import { FakeEventSource } from "../support/event-source";
 import { ALERT } from "../support/alerts";
 import { SNAPSHOT } from "../support/paper";
+import { device, fakeSubscription, installPushBrowser, SERVER_KEY, uninstallPushBrowser } from "../support/push";
 import { jsonResponse, mockFetchWith, renderWithIntl } from "../support/render";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
@@ -42,6 +44,9 @@ function backend() {
     if (url === "/api/v1/paper/account") return jsonResponse(200, SNAPSHOT);
     if (url.startsWith("/api/v1/paper/history")) return jsonResponse(200, { items: [] });
     if (url === "/api/v1/scripts") return jsonResponse(200, { items: [] });
+    if (url === "/api/v1/push") {
+      return jsonResponse(200, { enabled: true, publicKey: SERVER_KEY, subscriptions: [device("d1", { label: "Pixel" }), device("d22", { label: "iPad · Safari", service: "apple" })] });
+    }
     if (url.startsWith("/api/v1/admin/users")) {
       const admin = { id: ADMIN_ID, username: "admin", role: "admin", disabled: false, mustChangePassword: false, createdAt: "2026-12-01T09:00:00Z", lastLoginAt: null };
       return jsonResponse(200, { items: [admin], total: 1, limit: 25, offset: 0 });
@@ -97,6 +102,19 @@ describe("accessibility of the main screens", () => {
     renderWithIntl(<UserManagement currentUserId={ADMIN_ID} />);
     await screen.findByText("admin");
     await expectNoViolations();
+  });
+
+  it("notifications", async () => {
+    installPushBrowser({ subscription: fakeSubscription("https://fcm.googleapis.com/fcm/send/mine") });
+    window.localStorage.setItem("chartwerk:push-device", JSON.stringify({ userId: ADMIN_ID, id: "d1", alerts: true, orders: true }));
+    renderWithIntl(
+      <SessionProvider session={{ user: { id: ADMIN_ID, username: "admin", role: "admin", mustChangePassword: false }, csrfToken: "synthetic-csrf" }}>
+        <PushSettings />
+      </SessionProvider>,
+    );
+    await screen.findByText("Push ist auf diesem Gerät eingeschaltet.", { exact: false });
+    await expectNoViolations();
+    uninstallPushBrowser();
   });
 
   it("screener", async () => {

@@ -15,6 +15,10 @@ alerts, bar replay, paper trading and a strategy tester. Web UI for desktop and 
 
 - Binance public market-data REST API (no API key, read-only market data). The backend is the
   only component that calls it; the hosts are fixed in the backend configuration.
+- Web Push services of the browser vendors (Google FCM, Apple, Mozilla, Microsoft WNS), optional:
+  the backend posts end-to-end encrypted notifications to the subscription endpoints browsers
+  registered, restricted to an allowlist of these hosts. Off unless `PUSH_VAPID_PRIVATE_KEY` and
+  `PUSH_SUBJECT` are set.
 
 ## Stack
 
@@ -23,7 +27,7 @@ Next.js + TypeScript + Tailwind CSS + Shadcn · Go (chi) · REST · PostgreSQL �
 ## Data
 
 User accounts (username, password hash), sessions, watchlists, chart layouts, drawings, alerts,
-paper-trading records and saved scripts live in PostgreSQL. Market data is fetched on demand and
+paper-trading records, saved scripts and Web Push subscriptions live in PostgreSQL. Market data is fetched on demand and
 cached in memory only.
 
 ## Hosting

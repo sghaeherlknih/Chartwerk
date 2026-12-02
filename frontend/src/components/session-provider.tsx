@@ -17,6 +17,11 @@ export function SessionProvider({ session, children }: { session: SessionRespons
   return <SessionContext.Provider value={session.user}>{children}</SessionContext.Provider>;
 }
 
+/** Returns the signed-in user, or null outside SessionProvider (e.g. in isolated tests). */
+export function useOptionalSessionUser(): SessionUser | null {
+  return useContext(SessionContext);
+}
+
 /** Returns the signed-in user. Must be used below SessionProvider. */
 export function useSessionUser(): SessionUser {
   const user = useContext(SessionContext);

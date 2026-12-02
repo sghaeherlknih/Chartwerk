@@ -8,6 +8,7 @@ import (
 
 	"backend/internal/logging"
 	"backend/internal/market"
+	"backend/internal/push"
 	"backend/internal/store"
 )
 
@@ -34,6 +35,12 @@ type Engine struct {
 	now            func() time.Time
 	refresh        chan struct{}
 	reloadInterval time.Duration
+	devices        Notifier
+}
+
+// Notifier forwards fired alerts to the user's phones and browsers (Web Push).
+type Notifier interface {
+	Notify(userID string, message push.Message)
 }
 
 // NewEngine returns an engine; start it with Run.
@@ -47,6 +54,11 @@ func NewEngine(st *store.Store, hub *market.Hub, broker *Broker, logger *logging
 		refresh:        make(chan struct{}, 1),
 		reloadInterval: reloadInterval,
 	}
+}
+
+// NotifyDevices makes the engine also send fired alerts to the user's devices. Call it before Run.
+func (e *Engine) NotifyDevices(devices Notifier) {
+	e.devices = devices
 }
 
 // Refresh asks the engine to reload the active alerts, e.g. after one was created or changed.
@@ -157,6 +169,16 @@ func (e *Engine) fire(ctx context.Context, alert store.AlertRow, price float64) 
 	}
 	e.logger.Info(ctx, eventAlertFired, "alert fired",
 		slog.String("alert_id", fired.ID), slog.String("symbol", fired.Symbol), slog.String("condition", fired.Condition))
-	e.broker.Publish(fired.UserID, Notification{Event: EventFromRow(event), Alert: FromRow(fired)})
+	notification := Notification{Event: EventFromRow(event), Alert: FromRow(fired)}
+	e.broker.Publish(fired.UserID, notification)
+	if e.devices != nil {
+		e.devices.Notify(fired.UserID, PushMessage(notification.Event))
+	}
 	return fired, nil
+}
+
+// PushMessage is the Web Push message for a fired alert; the note travels encrypted.
+func PushMessage(event Event) push.Message {
+	return push.Message{Topic: push.TopicAlerts, Kind: push.KindAlert, ID: event.ID, Symbol: event.Symbol, Condition: event.Condition,
+		Level: event.Level, Price: event.Price, Text: event.Message, At: event.TriggeredAt}
 }

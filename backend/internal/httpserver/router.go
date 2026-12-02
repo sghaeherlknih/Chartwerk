@@ -44,6 +44,7 @@ type RouterConfig struct {
 	Settings     *handlers.SettingsHandler
 	Paper        *handlers.PaperHandler
 	Scripts      *handlers.ScriptsHandler
+	Push         *handlers.PushHandler
 }
 
 // NewRouter returns the backend router with the shared middleware chain and all routes.
@@ -108,6 +109,13 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 			scriptRoutes.Post("/", cfg.Scripts.Create)
 			scriptRoutes.Put("/{"+handlers.URLParamScriptID+"}", cfg.Scripts.Update)
 			scriptRoutes.Delete("/{"+handlers.URLParamScriptID+"}", cfg.Scripts.Delete)
+		})
+		api.Route("/push", func(pushRoutes chi.Router) {
+			pushRoutes.Get("/", cfg.Push.Get)
+			pushRoutes.Post("/subscriptions", cfg.Push.Subscribe)
+			pushRoutes.Patch("/subscriptions/{"+handlers.URLParamPushSubscriptionID+"}", cfg.Push.Update)
+			pushRoutes.Delete("/subscriptions/{"+handlers.URLParamPushSubscriptionID+"}", cfg.Push.Delete)
+			pushRoutes.Post("/test", cfg.Push.Test)
 		})
 		api.Get("/settings/chart", cfg.Settings.GetChart)
 		api.Put("/settings/chart", cfg.Settings.PutChart)

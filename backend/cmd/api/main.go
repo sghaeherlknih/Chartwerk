@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"backend/internal/config"
 	"backend/internal/httpserver"
 	"backend/internal/logging"
+	"backend/internal/push"
 )
 
 const (
@@ -22,9 +24,19 @@ const (
 	eventListening     = "app.listening"
 	eventStopped       = "app.stopped"
 	exitCodeFailure    = 1
+
+	// commandGeneratePushKey prints a new VAPID private key for PUSH_VAPID_PRIVATE_KEY.
+	commandGeneratePushKey = "generate-push-key"
 )
 
 func main() {
+	if len(os.Args) > 1 {
+		if err := runCommand(os.Args[1:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(exitCodeFailure)
+		}
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	err := run(ctx)
 	stop()
@@ -62,4 +74,18 @@ func run(ctx context.Context) error {
 	}
 	logger.Info(context.Background(), eventStopped, "backend stopped cleanly")
 	return nil
+}
+
+// runCommand runs a maintenance command instead of the server. The generated key goes to stdout
+// only, for the operator to put into the secret store; it is never logged.
+func runCommand(args []string, stdout io.Writer) error {
+	if len(args) != 1 || args[0] != commandGeneratePushKey {
+		return fmt.Errorf("unknown command; the only command is %q (no arguments starts the server)", commandGeneratePushKey)
+	}
+	key, err := push.GenerateKey()
+	if err != nil {
+		return fmt.Errorf("generate push key: %w", err)
+	}
+	_, err = fmt.Fprintln(stdout, "PUSH_VAPID_PRIVATE_KEY="+key)
+	return err
 }

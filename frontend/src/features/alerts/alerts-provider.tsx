@@ -7,6 +7,8 @@
  */
 import { useLocale, useTranslations } from "next-intl";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useOptionalSessionUser } from "@/components/session-provider";
+import { pushActiveFor } from "@/features/push/device";
 import { apiRequest } from "@/lib/api";
 import { formatAlertPrice } from "./format";
 import { desktopPermission, playAlertTone, requestDesktopPermission, showDesktopNotification, type DesktopPermission } from "./notify";
@@ -86,6 +88,7 @@ function fetchAlertData() {
 export function AlertsProvider({ children }: { children: ReactNode }) {
   const t = useTranslations("alerts");
   const locale = useLocale();
+  const userId = useOptionalSessionUser()?.id ?? "";
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [events, setEvents] = useState<AlertEvent[]>([]);
   const [unseen, setUnseen] = useState(0);
@@ -101,12 +104,13 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
       if (settings.sound) {
         playAlertTone();
       }
-      if (settings.desktop) {
+      // A device with push for alerts gets the notification from its service worker already.
+      if (settings.desktop && !pushActiveFor("alerts", userId)) {
         const title = t("toastTitle", { symbol: event.symbol, condition: t(`conditions.${event.condition}`), level: formatAlertPrice(event.level, locale) });
         showDesktopNotification(title, [t("toastPrice", { price: formatAlertPrice(event.price, locale) }), event.message].filter(Boolean).join(" · "), event.id);
       }
     };
-  }, [settings, t, locale]);
+  }, [settings, t, locale, userId]);
 
   useEffect(() => {
     let cancelled = false;

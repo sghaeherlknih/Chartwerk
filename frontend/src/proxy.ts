@@ -33,11 +33,11 @@ export function proxy(request: NextRequest): NextResponse {
 export const config = {
   matcher: [
     {
-      // Pages only: backend calls, static assets, the health probe and the app manifest with its
-      // icons skip the proxy. Browsers fetch the manifest and icons without cookies, so they must
-      // not be redirected to the sign-in page.
+      // Pages only: backend calls, static assets, the health probe, the app manifest with its
+      // icons and the service worker skip the proxy. Browsers fetch these without cookies or on
+      // their own schedule, so they must not be redirected to the sign-in page.
       source:
-        "/((?!api/|auth/|_next/static|_next/image|healthz|favicon.ico|icon.svg|icon-192.png|icon-512.png|icon-maskable-512.png|apple-touch-icon.png|manifest.webmanifest).*)",
+        "/((?!api/|auth/|_next/static|_next/image|healthz|favicon.ico|icon.svg|icon-192.png|icon-512.png|icon-maskable-512.png|apple-touch-icon.png|manifest.webmanifest|sw.js).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

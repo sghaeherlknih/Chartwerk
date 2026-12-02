@@ -32,6 +32,7 @@ export const ROLE_USER = "user";
 export const ROUTES = {
   home: "/",
   screener: "/screener",
+  notifications: "/notifications",
   login: "/login",
   setup: "/setup",
   password: "/password",

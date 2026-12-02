@@ -72,6 +72,15 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	paperBroker := paper.NewBroker()
 	paperService := paper.NewService(st, marketService, paperBroker, logger)
 	paperEngine := paper.NewEngine(paperService, st, hub, logger, paper.DefaultReloadInterval)
+	pushService, err := newPushService(ctx, cfg.Push, st, logger)
+	if err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("start push notifications: %w", err)
+	}
+	if pushService != nil {
+		alertEngine.NotifyDevices(pushService)
+		paperService.NotifyDevices(pushService)
+	}
 	router := httpserver.NewRouter(httpserver.RouterConfig{
 		Logger:       logger,
 		MaxBodyBytes: cfg.HTTP.MaxBodyBytes,
@@ -87,6 +96,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 		Settings:     handlers.NewSettingsHandler(st, logger),
 		Paper:        handlers.NewPaperHandler(paperService, paperBroker, logger),
 		Scripts:      handlers.NewScriptsHandler(st, logger),
+		Push:         handlers.NewPushHandler(st, pushService, logger),
 	})
 
 	// Background jobs outlive the start-up context and stop only through Close.
@@ -96,6 +106,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	background.Go(func() { hub.Run(backgroundCtx) })
 	background.Go(func() { alertEngine.Run(backgroundCtx) })
 	background.Go(func() { paperEngine.Run(backgroundCtx) })
+	background.Go(func() { pushService.Run(backgroundCtx) })
 
 	return &App{pool: pool, handler: router, stopBackground: stopBackground, background: &background}, nil
 }

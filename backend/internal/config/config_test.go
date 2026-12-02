@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"backend/internal/config"
+	"backend/internal/push"
 )
 
 // syntheticPassword is an obviously fake value used to prove that Load never echoes secrets.
@@ -168,4 +169,35 @@ func TestLoadNeverEchoesSecretValues(t *testing.T) {
 
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), syntheticPassword)
+}
+
+func TestPushIsOffUntilAKeyIsSet(t *testing.T) {
+	cfg, err := config.Load(lookupIn(validEnvironment()))
+
+	require.NoError(t, err)
+	assert.False(t, cfg.Push.Enabled())
+}
+
+func TestPushNeedsAValidKeyAndContact(t *testing.T) {
+	key, err := push.GenerateKey()
+	require.NoError(t, err)
+
+	environment := validEnvironment()
+	environment[config.EnvPushPrivateKey] = key
+	environment[config.EnvPushSubject] = "mailto:ops@example.org"
+	cfg, err := config.Load(lookupIn(environment))
+	require.NoError(t, err)
+	assert.True(t, cfg.Push.Enabled())
+	assert.Equal(t, "mailto:ops@example.org", cfg.Push.Subject)
+
+	environment[config.EnvPushSubject] = ""
+	_, err = config.Load(lookupIn(environment))
+	assert.ErrorContains(t, err, config.EnvPushSubject)
+
+	const brokenKey = "synthetic-broken-push-key"
+	environment[config.EnvPushSubject] = "https://chart.example.org"
+	environment[config.EnvPushPrivateKey] = brokenKey
+	_, err = config.Load(lookupIn(environment))
+	require.ErrorContains(t, err, config.EnvPushPrivateKey)
+	assert.NotContains(t, err.Error(), brokenKey, "the key itself must not be echoed")
 }

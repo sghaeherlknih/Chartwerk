@@ -13,6 +13,7 @@ import (
 	"backend/internal/apierror"
 	"backend/internal/logging"
 	"backend/internal/market"
+	"backend/internal/push"
 	"backend/internal/store"
 )
 
@@ -118,6 +119,18 @@ type Service struct {
 	logger  *logging.Logger
 	mu      sync.Mutex
 	refresh func()
+	devices Notifier
+}
+
+// Notifier forwards orders executed by the engine to the user's phones and browsers (Web Push).
+type Notifier interface {
+	Notify(userID string, message push.Message)
+}
+
+// NotifyDevices makes the service also send fills and rejections of the engine to the user's
+// devices. Call it before the engine runs.
+func (s *Service) NotifyDevices(devices Notifier) {
+	s.devices = devices
 }
 
 // NewService returns the paper trading service.
@@ -370,6 +383,9 @@ func (s *Service) ExecuteOrder(ctx context.Context, order store.PaperOrderRow, p
 	closedJSON := orderJSON(closed)
 	if fill == nil {
 		s.broker.Publish(order.UserID, Notification{Kind: "rejected", Order: &closedJSON})
+		if s.devices != nil {
+			s.devices.Notify(order.UserID, RejectedPushMessage(closedJSON))
+		}
 		return nil
 	}
 	s.publishFill(ctx, order.UserID, *fill, &closedJSON)
@@ -405,6 +421,31 @@ func (s *Service) publishFill(ctx context.Context, userID string, row store.Pape
 	fill := fillJSON(row)
 	s.logger.Info(ctx, eventFilled, "paper order filled", slog.String("symbol", fill.Symbol), slog.String("reason", fill.Reason))
 	s.broker.Publish(userID, Notification{Kind: "fill", Fill: &fill, Order: order})
+	if s.devices != nil {
+		s.devices.Notify(userID, FillPushMessage(fill))
+	}
+}
+
+// FillPushMessage is the Web Push message for a fill the engine executed.
+func FillPushMessage(fill Fill) push.Message {
+	message := push.Message{Topic: push.TopicOrders, Kind: push.KindFill, ID: fill.ID, Symbol: fill.Symbol, Side: fill.Side,
+		Quantity: fill.Quantity, Price: fill.Price, Reason: fill.Reason, At: fill.CreatedAt}
+	// A fill that reduced or closed a position carries its result.
+	if fill.Reason != ReasonOrder || fill.RealizedPnL != 0 {
+		pnl := fill.RealizedPnL
+		message.PnL = &pnl
+	}
+	return message
+}
+
+// RejectedPushMessage is the Web Push message for an order the engine could not execute.
+func RejectedPushMessage(order Order) push.Message {
+	at := order.CreatedAt
+	if order.ClosedAt != nil {
+		at = *order.ClosedAt
+	}
+	return push.Message{Topic: push.TopicOrders, Kind: push.KindRejected, ID: order.ID, Symbol: order.Symbol, Side: order.Side,
+		OrderType: order.Type, Quantity: order.Quantity, Reason: order.Reason, At: at}
 }
 
 // execute applies a fill inside a transaction that holds the account lock: position, cash and
