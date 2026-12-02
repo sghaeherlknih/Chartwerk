@@ -160,3 +160,52 @@ describe("useMarketData", () => {
     expect(FakeEventSource.latest().url).toContain("symbol=ETHUSDT");
   });
 });
+
+describe("useMarketData for stocks", () => {
+  const STOCK = { symbol: "AAPL", base: "AAPL", quote: "USD", pricePrecision: 2, assetClass: "stock" as const, name: "Apple" };
+  const stockPage = (candles: Candle[]): CandleResponse => ({ symbol: STOCK, interval: "1m", candles, hasMore: false });
+
+  beforeEach(() => {
+    FakeEventSource.instances = [];
+    vi.stubGlobal("EventSource", FakeEventSource);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps a sliding window of 500 bars and draws live updates at most every 200 ms", async () => {
+    mockFetch(jsonResponse(200, stockPage(Array.from({ length: 500 }, (_, i) => bar(i * 60)))));
+    const { result } = renderHook(() => useMarketData("AAPL", "1m"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const source = FakeEventSource.latest();
+
+    act(() => {
+      source.emit("candle", { symbol: "AAPL", interval: "1m", candle: bar(500 * 60, 101), closed: false });
+      source.emit("candle", { symbol: "AAPL", interval: "1m", candle: bar(501 * 60, 102), closed: false });
+    });
+    expect(result.current.candles.at(-1)?.time).toBe(499 * 60);
+
+    await waitFor(() => expect(result.current.candles.at(-1)).toEqual(bar(501 * 60, 102)));
+    expect(result.current.candles).toHaveLength(500);
+    expect(result.current.candles[0].time).toBe(2 * 60);
+    expect(result.current.hasMoreHistory).toBe(false);
+  });
+
+  it("reports the closed market with its next opening and reloads when it opens", async () => {
+    const calls = mockFetch(jsonResponse(200, stockPage([bar(60)])), jsonResponse(200, stockPage([bar(60), bar(120)])));
+    const { result } = renderHook(() => useMarketData("AAPL", "1m"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const source = FakeEventSource.latest();
+
+    act(() => source.emit("status", { state: "closed", nextOpen: 1796049000 }));
+    expect(result.current.connection).toBe("closed");
+    expect(result.current.nextOpen).toBe(1796049000);
+
+    act(() => source.emit("status", { state: "live" }));
+    expect(result.current.connection).toBe("live");
+    expect(result.current.nextOpen).toBeNull();
+    await waitFor(() => expect(result.current.candles.map((c) => c.time)).toEqual([60, 120]));
+    expect(calls).toHaveLength(2);
+  });
+});

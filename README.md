@@ -1,7 +1,8 @@
 # Chartwerk
 
-Selbst gehostete Chart-Plattform für Krypto: Live-Kurse von Binance (ohne API-Key), Indikatoren,
-Zeichenwerkzeuge, Alarme, Paper-Trading, Strategietester, eigene Skripte und Screener. Anmeldung mit
+Selbst gehostete Chart-Plattform für Krypto und US-Aktien: Live-Kurse von Binance (ohne API-Key) und
+optional von Alpaca (kostenlose Schlüssel), Indikatoren, Zeichenwerkzeuge, Alarme, Paper-Trading,
+Strategietester, eigene Skripte und Screener. Anmeldung mit
 Nutzerverwaltung, Weboberfläche für PC und Handy, am Handy als App installierbar und mit Push-Mitteilungen.
 
 ## Funktionen
@@ -35,8 +36,9 @@ und Wiederholen, `Alt+A` öffnet einen neuen Alarm am aktuellen Kurs.
 | `chartwerk-db` | PostgreSQL 18 | 5432 | nur intern |
 
 Das Backend ist der einzige Dienst, der nach außen telefoniert: zu den öffentlichen Marktdaten-Adressen von
-Binance (`data-api.binance.vision`, `data-stream.binance.vision`). Es hält eine WebSocket-Verbindung zu Binance
-und verteilt die Kurse an alle offenen Charts. Indikatoren, Skripte, Strategietester und Replay rechnen im
+Binance (`data-api.binance.vision`, `data-stream.binance.vision`) und, wenn Aktien eingeschaltet sind, zu
+Alpaca (`data.alpaca.markets`, `stream.data.alpaca.markets`). Es hält je eine WebSocket-Verbindung und
+verteilt die Kurse an alle offenen Charts. Indikatoren, Skripte, Strategietester und Replay rechnen im
 Browser.
 
 ## Voraussetzungen
@@ -98,6 +100,32 @@ eigenem Symbol und ohne Browserleiste:
 
 Voraussetzung ist der Aufruf über `https://` mit der Domain. Offline funktioniert die App nicht, sie braucht
 die Live-Daten.
+
+### US-Aktien einschalten
+
+Aktien (QQQ für den Nasdaq-100, SPY, AAPL, MSFT, NVDA, AMZN, GOOGL, META, TSLA, AMD) kommen aus den
+kostenlosen Marktdaten von Alpaca. Einmalig ein kostenloses Konto auf alpaca.markets anlegen, unter
+**Paper Trading → API Keys** ein Schlüsselpaar erzeugen und beide Werte in die `.env` eintragen:
+
+```
+ALPACA_KEY_ID=…
+ALPACA_SECRET_KEY=…
+```
+
+Danach den Stack neu starten (`up -d`). Die Symbolsuche zeigt die Aktien dann mit dem Zusatz „Aktie";
+„NASDAQ" findet QQQ. So verhält sich ein Aktien-Chart:
+
+- Er lädt die letzten 500 Kerzen und hält dieses Fenster, auch wenn neue Kerzen dazukommen.
+- Kerzen innerhalb eines Tages umfassen nur die reguläre Handelszeit (09:30–16:00 New York, also
+  15:30–22:00 deutscher Zeit). Eine Stundenkerze beginnt mit der Eröffnung um 09:30.
+- Live-Daten fließen nur während der Handelszeit. Am Wochenende, an US-Feiertagen und außerhalb der
+  Handelszeit steht im Chart „Markt geschlossen" mit der nächsten Öffnung.
+- Das Backend abonniert nur die geöffneten Aktien und die sichtbare Watchlist und meldet sie beim Wechsel
+  sofort wieder ab. Es speichert keine einzelnen Trades, nur die laufende Kerze im Speicher.
+
+Die Schlüssel sind geheim, nicht weitergeben. Der kostenlose Zugang erlaubt eine Live-Verbindung pro Konto:
+Läuft dasselbe Schlüsselpaar zusätzlich woanders, lehnt Alpaca die zweite Verbindung ab (im Log
+`market.stock_stream_disconnected` mit Code 406).
 
 ### Push-Mitteilungen einrichten
 
@@ -187,6 +215,8 @@ Nach dem Start:
 - [ ] Ein Test-Alarm knapp am Kurs löst aus
 - [ ] Am Handy als App installiert (siehe oben)
 - [ ] Optional Push: Schlüssel und `PUSH_SUBJECT` in der `.env`, Testnachricht kommt am Handy an
+- [ ] Optional Aktien: Alpaca-Schlüssel in der `.env`, die Suche nach „AAPL" findet die Aktie, während der
+      US-Handelszeit steht der Chart auf „Live"
 - [ ] Erste Sicherung gezogen und Wiederherstellung einmal ausprobiert
 
 Bei jedem Update: Sicherung ziehen, `git pull`, Stack neu bauen, `docker compose ps` prüfen. Ein Rollback
@@ -195,7 +225,10 @@ sind, müssen erhalten bleiben.
 
 ## Grenzen
 
-- Nur Krypto-Paare von Binance. Aktien, Forex und Indizes bräuchten eine zweite Datenquelle.
+- Aktien nur mit Alpaca-Schlüsseln und nur die zehn Werte der festen Liste. Die Kurse stammen von der Börse
+  IEX, einem Teil des US-Markts: Volumen und einzelne Ausreißer weichen vom Gesamtmarkt ab. Ein
+  Aktien-Chart hält höchstens 500 Kerzen und hat keine Sekunden-Zeitrahmen. Alarme, Paper-Trading und
+  Screener gibt es vorerst nur für Krypto. Forex und Indizes fehlen.
 - Push braucht `https://` und auf iPhone/iPad die installierte App. Ist ein Gerät länger als 12 Stunden
   offline, verwirft der Push-Dienst die Nachricht; das Protokoll in der App bleibt vollständig.
 - Paper-Trading: nur USDT-Paare, feste Gebühr 0,1 %, Ausführung zum Order- bzw. letzten Kurs ohne Slippage,

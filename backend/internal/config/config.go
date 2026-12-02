@@ -32,6 +32,9 @@ const (
 
 	EnvPushPrivateKey = "PUSH_VAPID_PRIVATE_KEY"
 	EnvPushSubject    = "PUSH_SUBJECT"
+
+	EnvAlpacaKeyID     = "ALPACA_KEY_ID"
+	EnvAlpacaSecretKey = "ALPACA_SECRET_KEY"
 )
 
 // SSL modes accepted for the database connection. Modes that encrypt without verifying the
@@ -69,6 +72,13 @@ const (
 	defaultMarketRESTURL       = "https://data-api.binance.vision"
 	defaultMarketStreamURL     = "wss://data-stream.binance.vision/stream"
 	defaultMarketRequestTimout = 10 * time.Second
+
+	// US stock data (Alpaca Market Data API, free IEX feed). Used only when its keys are set;
+	// the hosts are fixed for the same reason as above.
+	defaultStocksRESTURL   = "https://data.alpaca.markets"
+	defaultStocksStreamURL = "wss://stream.data.alpaca.markets/v2/iex"
+	minAlpacaKeyLength     = 8
+	maxAlpacaKeyLength     = 128
 
 	// A setup code protects the creation of the first administrator; short codes are guessable.
 	minSetupCodeLength = 16
@@ -115,6 +125,21 @@ type MarketConfig struct {
 	RESTURL        string
 	StreamURL      string
 	RequestTimeout time.Duration
+	Stocks         StocksConfig
+}
+
+// StocksConfig holds the US stock data provider settings. Stocks are off while KeyID is empty.
+// Data classification: KeyID and SecretKey are Confidential and must never be logged or returned.
+type StocksConfig struct {
+	RESTURL   string
+	StreamURL string
+	KeyID     string
+	SecretKey string
+}
+
+// Enabled reports whether stock data is configured.
+func (c StocksConfig) Enabled() bool {
+	return c.KeyID != ""
 }
 
 // AuthConfig holds the sign-in settings.
@@ -167,6 +192,7 @@ func Load(lookup LookupFunc) (Config, error) {
 			RESTURL:        defaultMarketRESTURL,
 			StreamURL:      defaultMarketStreamURL,
 			RequestTimeout: defaultMarketRequestTimout,
+			Stocks:         reader.stocksConfig(),
 		},
 	}
 	if err := errors.Join(reader.problems...); err != nil {
@@ -288,6 +314,39 @@ func (r *envReader) clientIPHeader() string {
 		r.fail(EnvClientIPHeader, "must be a plain HTTP header name such as X-Real-Ip")
 	}
 	return header
+}
+
+// stocksConfig reads the stock provider keys: both or neither. Values are checked for shape only
+// and never appear in an error.
+func (r *envReader) stocksConfig() StocksConfig {
+	keyID := strings.TrimSpace(r.lookup(EnvAlpacaKeyID))
+	secret := strings.TrimSpace(r.lookup(EnvAlpacaSecretKey))
+	if keyID == "" && secret == "" {
+		return StocksConfig{}
+	}
+	for _, entry := range []struct{ name, value string }{{EnvAlpacaKeyID, keyID}, {EnvAlpacaSecretKey, secret}} {
+		if entry.value == "" {
+			r.fail(entry.name, "is required when "+EnvAlpacaKeyID+" or "+EnvAlpacaSecretKey+" is set")
+			continue
+		}
+		if !validAlpacaKey(entry.value) {
+			r.fail(entry.name, fmt.Sprintf("must be %d to %d letters, digits or '-', '_', '/', '+', '='", minAlpacaKeyLength, maxAlpacaKeyLength))
+		}
+	}
+	return StocksConfig{RESTURL: defaultStocksRESTURL, StreamURL: defaultStocksStreamURL, KeyID: keyID, SecretKey: secret}
+}
+
+// validAlpacaKey accepts the characters of API keys, so a pasted line break or quote is caught.
+func validAlpacaKey(value string) bool {
+	if len(value) < minAlpacaKeyLength || len(value) > maxAlpacaKeyLength {
+		return false
+	}
+	for _, r := range value {
+		if !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || strings.ContainsRune("-_/+=", r)) {
+			return false
+		}
+	}
+	return true
 }
 
 func (r *envReader) pushConfig() PushConfig {

@@ -8,7 +8,7 @@ import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { percentChange } from "@/features/chart/candles";
 import { formatPercent, formatVolume, priceFormatter } from "@/features/chart/format";
-import type { Candle, SymbolInfo, Ticker } from "@/features/chart/types";
+import { isStock, type Candle, type SymbolInfo, type Ticker } from "@/features/chart/types";
 import { cn } from "@/lib/utils";
 
 type ChartLegendProps = {
@@ -34,14 +34,15 @@ export function ChartLegend({ symbolInfo, intervalLabel, candle, ticker, childre
     <div className="pointer-events-none absolute top-2 left-3 z-10 grid gap-1 font-mono text-xs">
       <div className="flex flex-wrap items-baseline gap-x-3">
         <span className="text-sm font-semibold text-foreground">
-          {symbolInfo.base}/{symbolInfo.quote}
+          {isStock(symbolInfo) ? symbolInfo.symbol : `${symbolInfo.base}/${symbolInfo.quote}`}
         </span>
+        {isStock(symbolInfo) && symbolInfo.name ? <span className="text-muted-foreground">{symbolInfo.name}</span> : null}
         <span className="text-muted-foreground">{intervalLabel}</span>
         {ticker ? (
           <>
             <span className="text-sm text-foreground tabular-nums">{formatPrice(ticker.lastPrice)}</span>
             <span className={cn("tabular-nums", rising(ticker.changePercent))}>
-              {formatPercent(ticker.changePercent, locale)} {t("change24h")}
+              {formatPercent(ticker.changePercent, locale)} {isStock(symbolInfo) ? t("changeDay") : t("change24h")}
             </span>
           </>
         ) : null}

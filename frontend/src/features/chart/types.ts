@@ -12,12 +12,23 @@ export type Candle = {
   volume: number;
 };
 
+export type AssetClass = "crypto" | "stock";
+
 export type SymbolInfo = {
   symbol: string;
   base: string;
   quote: string;
   pricePrecision: number;
+  /** Missing in answers of older backends: treat as crypto. */
+  assetClass?: AssetClass;
+  /** Full name of a stock, e.g. "Apple". */
+  name?: string;
 };
+
+/** Whether the symbol is a US stock (regular trading hours, no second bars, 500-bar window). */
+export function isStock(info: SymbolInfo | null | undefined): boolean {
+  return info?.assetClass === "stock";
+}
 
 export type Ticker = {
   symbol: string;
@@ -45,8 +56,8 @@ export type CandleUpdate = {
   closed: boolean;
 };
 
-/** State of the live connection as shown to the user. */
-export type ConnectionState = "connecting" | "live" | "reconnecting" | "offline";
+/** State of the live connection as shown to the user ("closed": stock market outside trading hours). */
+export type ConnectionState = "connecting" | "live" | "reconnecting" | "offline" | "closed";
 
 export const CHART_TYPES = ["candles", "hollow", "bars", "heikinAshi", "line", "step", "area", "baseline"] as const;
 export type ChartType = (typeof CHART_TYPES)[number];

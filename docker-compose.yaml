@@ -48,6 +48,9 @@ services:
       # Optional Web Push: both set turns on notifications to phones (see README).
       PUSH_VAPID_PRIVATE_KEY: ${PUSH_VAPID_PRIVATE_KEY:-}
       PUSH_SUBJECT: ${PUSH_SUBJECT:-}
+      # Optional US stocks (Alpaca, free IEX feed): both set turns them on (see README).
+      ALPACA_KEY_ID: ${ALPACA_KEY_ID:-}
+      ALPACA_SECRET_KEY: ${ALPACA_SECRET_KEY:-}
       # Traefik sets X-Real-Ip to the client address and overwrites values sent by clients.
       CLIENT_IP_HEADER: X-Real-Ip
     depends_on:

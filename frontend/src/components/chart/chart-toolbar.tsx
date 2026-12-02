@@ -5,7 +5,7 @@
  * On narrow screens it scrolls horizontally instead of wrapping.
  */
 import { Activity, ArrowLeftRight, Bell, ChevronDown, Code2, Columns2, Download, FlaskConical, History, LayoutGrid, ListOrdered, Rows2, Search, Square } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -31,6 +31,10 @@ type ChartToolbarProps = {
   scaleMode: ScaleMode;
   autoScale: boolean;
   connection: ConnectionState;
+  /** Unix time the stock market opens next (connection "closed"). */
+  nextOpen?: number | null;
+  /** Stocks have no second bars, so those timeframes are not offered. */
+  stock?: boolean;
   onOpenSearch: () => void;
   onOpenIndicators: () => void;
   onIntervalChange: (interval: string) => void;
@@ -62,11 +66,14 @@ export function ChartToolbar(props: ChartToolbarProps) {
   const t = useTranslations("chart");
   const active = findTimeframe(props.interval);
   const secondaryActive = active && !active.primary ? active : undefined;
+  const offered = (timeframe: Timeframe) => !props.stock || !timeframe.value.endsWith("s");
   const groups = MENU_GROUPS.map((group) => ({
     key: group.key,
-    items: TIMEFRAMES.filter((timeframe) => !timeframe.primary && group.units.includes(timeframe.value.slice(-1))),
-  }));
-  const custom = props.customIntervals.map(findTimeframe).filter((timeframe): timeframe is Timeframe => timeframe !== undefined);
+    items: TIMEFRAMES.filter((timeframe) => !timeframe.primary && offered(timeframe) && group.units.includes(timeframe.value.slice(-1))),
+  })).filter((group) => group.items.length > 0);
+  const custom = props.customIntervals
+    .map(findTimeframe)
+    .filter((timeframe): timeframe is Timeframe => timeframe !== undefined && offered(timeframe));
 
   return (
     // Phones scroll the row sideways; from tablet width it wraps, so no control ends up off screen.
@@ -77,7 +84,7 @@ export function ChartToolbar(props: ChartToolbarProps) {
       </Button>
       <Separator />
       <div role="group" aria-label={t("timeframes")} className="flex shrink-0 items-center">
-        {TIMEFRAMES.filter((timeframe) => timeframe.primary).map((timeframe) => (
+        {TIMEFRAMES.filter((timeframe) => timeframe.primary && offered(timeframe)).map((timeframe) => (
           <ToolbarToggle
             key={timeframe.value}
             pressed={props.interval === timeframe.value}
@@ -274,7 +281,7 @@ export function ChartToolbar(props: ChartToolbarProps) {
         </>
       ) : null}
       <div className="ml-auto shrink-0 pl-2">
-        <ConnectionBadge state={props.connection} />
+        <ConnectionBadge state={props.connection} nextOpen={props.nextOpen} />
       </div>
     </div>
   );
@@ -336,14 +343,21 @@ const CONNECTION_STYLE: Record<ConnectionState, string> = {
   connecting: "bg-muted-foreground",
   reconnecting: "bg-primary animate-pulse",
   offline: "bg-market-down",
+  closed: "border border-muted-foreground",
 };
 
-export function ConnectionBadge({ state }: { state: ConnectionState }) {
+export function ConnectionBadge({ state, nextOpen }: { state: ConnectionState; nextOpen?: number | null }) {
   const t = useTranslations("chart");
+  const format = useFormatter();
+  const opens =
+    state === "closed" && nextOpen
+      ? t("connection.opens", { time: format.dateTime(new Date(nextOpen * 1000), { weekday: "short", hour: "2-digit", minute: "2-digit" }) })
+      : null;
   return (
-    <span role="status" className="flex items-center gap-2 font-mono text-xs text-muted-foreground uppercase tracking-widest">
+    <span role="status" title={opens ?? undefined} className="flex items-center gap-2 font-mono text-xs text-muted-foreground uppercase tracking-widest">
       <span aria-hidden="true" className={cn("size-2", CONNECTION_STYLE[state])} />
       {t(`connection.${state}`)}
+      {opens ? <span className="hidden normal-case tracking-normal lg:inline">· {opens}</span> : null}
     </span>
   );
 }

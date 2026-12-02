@@ -37,6 +37,8 @@ const (
 	CodeMarketUnknownSymbol  = "market.unknown_symbol"
 	CodeMarketUnavailable    = "market.unavailable"
 	CodeMarketTooManyStreams = "market.too_many_streams"
+	// CodeMarketUnsupportedInterval: the symbol has no bars of that interval (stocks: seconds).
+	CodeMarketUnsupportedInterval = "market.unsupported_interval"
 
 	CodeDrawingNotFound = "drawings.not_found"
 	CodeDrawingLimit    = "drawings.limit_reached"

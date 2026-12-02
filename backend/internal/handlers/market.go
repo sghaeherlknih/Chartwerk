@@ -33,17 +33,23 @@ const (
 var symbolQueryPattern = regexp.MustCompile(`^[A-Za-z0-9]*$`)
 
 // MarketHandler serves the market data routes under /api/v1/market. They require a session (the
-// router enforces it), so the instance is not an open proxy to the provider.
+// router enforces it), so the instance is not an open proxy to the providers.
+//
+// Symbols, candles and tickers go through markets, which routes each symbol to its provider.
+// The crypto service (market) and its hub serve crypto live data and the screener; stockHub
+// serves stock live data and is nil while stock data is off.
 type MarketHandler struct {
-	market  *market.Service
-	hub     *market.Hub
-	logger  *logging.Logger
-	streams *streamLimiter
+	markets  *market.Markets
+	market   *market.Service
+	hub      *market.Hub
+	stockHub *market.StockHub
+	logger   *logging.Logger
+	streams  *streamLimiter
 }
 
-// NewMarketHandler returns the market data handler.
-func NewMarketHandler(service *market.Service, hub *market.Hub, logger *logging.Logger) *MarketHandler {
-	return &MarketHandler{market: service, hub: hub, logger: logger, streams: newStreamLimiter()}
+// NewMarketHandler returns the market data handler. stockHub may be nil.
+func NewMarketHandler(markets *market.Markets, crypto *market.Service, hub *market.Hub, stockHub *market.StockHub, logger *logging.Logger) *MarketHandler {
+	return &MarketHandler{markets: markets, market: crypto, hub: hub, stockHub: stockHub, logger: logger, streams: newStreamLimiter()}
 }
 
 // Symbols searches the symbol catalog.
@@ -57,7 +63,7 @@ func (h *MarketHandler) Symbols(w http.ResponseWriter, r *http.Request) {
 		rejectFields(w, r, h.logger, issues)
 		return
 	}
-	symbols, err := h.market.SearchSymbols(r.Context(), query, limit)
+	symbols, err := h.markets.SearchSymbols(r.Context(), query, limit)
 	if err != nil {
 		h.writeMarketError(w, r, "search symbols", err)
 		return
@@ -78,12 +84,12 @@ func (h *MarketHandler) Candles(w http.ResponseWriter, r *http.Request) {
 		rejectFields(w, r, h.logger, issues)
 		return
 	}
-	page, err := h.market.Candles(r.Context(), symbol, interval, limit, endTime)
+	page, err := h.markets.Candles(r.Context(), symbol, interval, limit, endTime)
 	if err != nil {
 		h.writeMarketError(w, r, "load candles", err)
 		return
 	}
-	info, err := h.market.Symbol(r.Context(), symbol)
+	info, err := h.markets.Symbol(r.Context(), symbol)
 	if err != nil {
 		h.writeMarketError(w, r, "load symbol", err)
 		return
@@ -102,7 +108,7 @@ func (h *MarketHandler) Tickers(w http.ResponseWriter, r *http.Request) {
 		rejectFields(w, r, h.logger, []apierror.FieldIssue{{Field: fieldSymbols, Code: security.IssueInvalidValue}})
 		return
 	}
-	tickers, err := h.market.Tickers(r.Context(), symbols)
+	tickers, err := h.markets.Tickers(r.Context(), symbols)
 	if err != nil {
 		h.writeMarketError(w, r, "load tickers", err)
 		return
@@ -114,6 +120,8 @@ func (h *MarketHandler) writeMarketError(w http.ResponseWriter, r *http.Request,
 	switch {
 	case errors.Is(err, market.ErrUnknownSymbol):
 		reject(w, r, h.logger, http.StatusNotFound, apierror.CodeMarketUnknownSymbol, "The symbol is not traded.")
+	case errors.Is(err, market.ErrUnsupportedInterval):
+		reject(w, r, h.logger, http.StatusBadRequest, apierror.CodeMarketUnsupportedInterval, "This timeframe is not offered for the symbol.")
 	case errors.Is(err, market.ErrTooManyStreams):
 		reject(w, r, h.logger, http.StatusTooManyRequests, apierror.CodeMarketTooManyStreams, "Too many live charts are open.")
 	case errors.Is(err, market.ErrUnavailable), errors.Is(err, market.ErrInvalidResponse):

@@ -158,7 +158,8 @@
     "market": {
       "unknown_symbol": "This symbol is not traded.",
       "unavailable": "Market data is unavailable right now. Try again shortly.",
-      "too_many_streams": "Too many live charts are open. Close some tabs."
+      "too_many_streams": "Too many live charts are open. Close some tabs.",
+      "unsupported_interval": "This timeframe is not offered for this symbol."
     },
     "drawings": {
       "not_found": "This drawing no longer exists.",
@@ -238,13 +239,15 @@
       "live": "Live",
       "connecting": "Connecting",
       "reconnecting": "Connection lost",
-      "offline": "Offline"
+      "offline": "Offline",
+      "closed": "Market closed",
+      "opens": "opens {time}"
     },
     "chartRegion": "Chart {symbol}",
     "searchTitle": "Search symbol",
-    "searchDescription": "Type a coin or trading pair, for example BTC or ETHUSDT.",
+    "searchDescription": "Type a coin, trading pair or US stock, for example BTC, ETHUSDT, AAPL or NASDAQ.",
     "searchLabel": "Symbol",
-    "searchPlaceholder": "BTC, ETH, SOL …",
+    "searchPlaceholder": "BTC, ETH, AAPL …",
     "searchResults": "Search results",
     "searchEmpty": "No matching symbols.",
     "change24h": "24h",
@@ -277,7 +280,12 @@
     "strategy": "Strategy tester",
     "strategyShort": "Strategy",
     "scripts": "Scripts",
-    "scriptsShort": "Scripts"
+    "scriptsShort": "Scripts",
+    "changeDay": "day",
+    "assetClass": {
+      "crypto": "Crypto",
+      "stock": "Stock"
+    }
   },
   "indicators": {
     "pickerTitle": "Indicators",
@@ -614,7 +622,7 @@
     "price": "Price",
     "frequency": "Fire",
     "message": "Note (optional)",
-    "invalidSymbol": "This symbol does not exist.",
+    "invalidSymbol": "This symbol does not exist. Alerts are available for crypto pairs only for now.",
     "invalidPrice": "Enter a price above 0.",
     "cancel": "Cancel",
     "save": "Save",

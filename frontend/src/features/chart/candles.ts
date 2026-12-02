@@ -7,14 +7,18 @@ import type { Candle } from "./types";
 /** Upper bound of bars kept in memory per chart, so scrolling far back cannot exhaust memory. */
 export const MAX_CANDLES = 20_000;
 
+/** Stock charts keep a sliding window of this many bars (the backend sends no more). */
+export const STOCK_MAX_CANDLES = 500;
+
 /**
  * Applies a live update: replaces the bar with the same open time, appends a newer bar, and
- * ignores updates older than the last bar (late messages after a reconnect).
+ * ignores updates older than the last bar (late messages after a reconnect). The oldest bars
+ * beyond `limit` are dropped.
  */
-export function mergeCandle(candles: readonly Candle[], update: Candle): Candle[] {
+export function mergeCandle(candles: readonly Candle[], update: Candle, limit = MAX_CANDLES): Candle[] {
   const last = candles.at(-1);
   if (!last || update.time > last.time) {
-    return trimToLimit([...candles, update]);
+    return trimToLimit([...candles, update], limit);
   }
   if (update.time === last.time) {
     return [...candles.slice(0, -1), update];
@@ -24,9 +28,9 @@ export function mergeCandle(candles: readonly Candle[], update: Candle): Candle[
 
 /**
  * Combines two sorted series. Bars from `incoming` win where both have the same open time; the
- * result is sorted, free of duplicates and capped at MAX_CANDLES (keeping the newest bars).
+ * result is sorted, free of duplicates and capped at `limit` (keeping the newest bars).
  */
-export function mergeSeries(current: readonly Candle[], incoming: readonly Candle[]): Candle[] {
+export function mergeSeries(current: readonly Candle[], incoming: readonly Candle[], limit = MAX_CANDLES): Candle[] {
   const byTime = new Map<number, Candle>();
   for (const candle of current) {
     byTime.set(candle.time, candle);
@@ -35,7 +39,7 @@ export function mergeSeries(current: readonly Candle[], incoming: readonly Candl
     byTime.set(candle.time, candle);
   }
   const merged = [...byTime.values()].sort((a, b) => a.time - b.time);
-  return trimToLimit(merged);
+  return trimToLimit(merged, limit);
 }
 
 /**
@@ -65,8 +69,8 @@ export function percentChange(from: number, to: number): number {
   return from === 0 ? 0 : ((to - from) / from) * 100;
 }
 
-function trimToLimit(candles: Candle[]): Candle[] {
-  return candles.length > MAX_CANDLES ? candles.slice(candles.length - MAX_CANDLES) : candles;
+function trimToLimit(candles: Candle[], limit: number): Candle[] {
+  return candles.length > limit ? candles.slice(candles.length - limit) : candles;
 }
 
 /** Index of the bar with the given open time (binary search), or -1. */

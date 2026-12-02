@@ -30,6 +30,7 @@ import {
 } from "@/features/chart/preferences";
 import { formatCrosshairTime, priceFormatter } from "@/features/chart/format";
 import { findTimeframe } from "@/features/chart/timeframes";
+import { isStock } from "@/features/chart/types";
 import { useMarketData } from "@/features/chart/use-market-data";
 import { useReplay } from "@/features/chart/use-replay";
 import { useOptionalAlerts } from "@/features/alerts/alerts-provider";
@@ -43,6 +44,7 @@ import { useDrawingSession, type DrawingSession } from "@/features/drawings/use-
 import { createIndicatorConfig, MAX_INDICATORS } from "@/features/indicators/registry";
 import type { IndicatorConfig, IndicatorDefinition } from "@/features/indicators/types";
 import { useRenderedIndicators } from "@/features/indicators/use-indicators";
+import { ApiError } from "@/lib/api";
 import { useErrorMessage } from "@/lib/use-error-message";
 import { cn } from "@/lib/utils";
 import { ChartLegend } from "./chart-legend";
@@ -245,6 +247,13 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
   const scriptsApi = useOptionalScripts();
   const tscript = useTranslations("script");
   const data = useMarketData(preferences.symbol, preferences.interval);
+  // Stocks: no second bars, and alerts are offered for crypto pairs only.
+  const stock = isStock(data.symbolInfo);
+  const unsupportedInterval = data.error instanceof ApiError && data.error.code === "market.unsupported_interval";
+  useEffect(() => {
+    // A second timeframe carried over to a stock falls back to one minute.
+    if (unsupportedInterval) update({ interval: "1m" });
+  }, [unsupportedInterval, update]);
   // During a replay everything below works on the bars up to the replay point.
   const replay = useReplay(data.candles, `${preferences.symbol}|${preferences.interval}`);
   const candles = replay.candles;
@@ -313,7 +322,7 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
     (price?: number) => onNewAlert({ symbol: preferences.symbol, price: price ?? lastPrice ?? 0, precision: pricePrecision }),
     [onNewAlert, lastPrice, preferences.symbol, pricePrecision],
   );
-  useAlertShortcut(alerts !== null && active, openNewAlert);
+  useAlertShortcut(alerts !== null && active && !stock, openNewAlert);
   useEffect(() => {
     onInfo({ symbol: preferences.symbol, price: lastPrice ?? 0, precision: pricePrecision });
   }, [onInfo, preferences.symbol, lastPrice, pricePrecision]);
@@ -339,6 +348,8 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
         scaleMode={preferences.scaleMode}
         autoScale={preferences.autoScale}
         connection={data.connection}
+        nextOpen={data.nextOpen}
+        stock={stock}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenIndicators={() => setPickerOpen(true)}
         onIntervalChange={changeInterval}
@@ -453,7 +464,7 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
               onDuplicate={() => drawing.selected && drawing.duplicate(drawing.selected)}
               onDelete={drawing.deleteSelected}
               onCreateAlert={
-                alerts && PRICE_LEVEL_KINDS.includes(drawing.selected.kind)
+                alerts && !stock && PRICE_LEVEL_KINDS.includes(drawing.selected.kind)
                   ? () => drawing.selected && openNewAlert(drawing.selected.points[0].price)
                   : undefined
               }

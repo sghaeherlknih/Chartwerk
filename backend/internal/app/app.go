@@ -67,6 +67,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	clientIP := security.NewClientIPResolver(cfg.Auth.ClientIPHeader, logger)
 	marketService := market.NewService(cfg.Market.RESTURL, cfg.Market.RequestTimeout, logger)
 	hub := market.NewHub(cfg.Market.StreamURL, logger)
+	markets, stockHub := newMarkets(cfg.Market, marketService, logger)
 	broker := alerts.NewBroker()
 	alertEngine := alerts.NewEngine(st, hub, broker, logger, alerts.DefaultReloadInterval)
 	paperBroker := paper.NewBroker()
@@ -89,10 +90,10 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 		Sessions:     service,
 		Auth:         handlers.NewAuthHandler(service, clientIP, logger),
 		Users:        handlers.NewUsersHandler(service, logger),
-		Market:       handlers.NewMarketHandler(marketService, hub, logger),
+		Market:       handlers.NewMarketHandler(markets, marketService, hub, stockHub, logger),
 		Drawings:     handlers.NewDrawingsHandler(st, logger),
 		Alerts:       handlers.NewAlertsHandler(st, marketService, alertEngine, broker, logger),
-		Watchlists:   handlers.NewWatchlistsHandler(st, marketService, logger),
+		Watchlists:   handlers.NewWatchlistsHandler(st, markets, logger),
 		Settings:     handlers.NewSettingsHandler(st, logger),
 		Paper:        handlers.NewPaperHandler(paperService, paperBroker, logger),
 		Scripts:      handlers.NewScriptsHandler(st, logger),
@@ -104,11 +105,26 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	var background sync.WaitGroup
 	background.Go(func() { service.RunSessionCleanup(backgroundCtx, sessionCleanupInterval) })
 	background.Go(func() { hub.Run(backgroundCtx) })
+	if stockHub != nil {
+		background.Go(func() { stockHub.Run(backgroundCtx) })
+	}
 	background.Go(func() { alertEngine.Run(backgroundCtx) })
 	background.Go(func() { paperEngine.Run(backgroundCtx) })
 	background.Go(func() { pushService.Run(backgroundCtx) })
 
 	return &App{pool: pool, handler: router, stopBackground: stopBackground, background: &background}, nil
+}
+
+// newMarkets combines the market data providers: US stocks first when their keys are set (the
+// stock catalog is a fixed list, so lookups need no request), then crypto pairs. Alerts and paper
+// trading keep using the crypto service only.
+func newMarkets(cfg config.MarketConfig, crypto *market.Service, logger *logging.Logger) (*market.Markets, *market.StockHub) {
+	if !cfg.Stocks.Enabled() {
+		return market.NewMarkets(crypto), nil
+	}
+	credentials := market.Credentials{KeyID: cfg.Stocks.KeyID, SecretKey: cfg.Stocks.SecretKey}
+	stocks := market.NewStocks(cfg.Stocks.RESTURL, credentials, cfg.RequestTimeout)
+	return market.NewMarkets(stocks, crypto), market.NewStockHub(cfg.Stocks.StreamURL, credentials, stocks, logger)
 }
 
 // Handler returns the HTTP handler that serves every backend route.

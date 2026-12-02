@@ -48,7 +48,7 @@ func newTestRouter(t *testing.T) *chi.Mux {
 		Sessions:     rejectingSessions{},
 		Auth:         handlers.NewAuthHandler(nil, security.NewClientIPResolver("", logger), logger),
 		Users:        handlers.NewUsersHandler(nil, logger),
-		Market:       handlers.NewMarketHandler(nil, nil, logger),
+		Market:       handlers.NewMarketHandler(nil, nil, nil, nil, logger),
 		Drawings:     handlers.NewDrawingsHandler(nil, logger),
 		Alerts:       handlers.NewAlertsHandler(nil, nil, nil, nil, logger),
 		Watchlists:   handlers.NewWatchlistsHandler(nil, nil, logger),

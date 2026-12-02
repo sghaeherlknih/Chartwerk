@@ -1,14 +1,14 @@
 "use client";
 
 /**
- * Symbol search dialog: type a coin or pair, pick a result with the mouse or the keyboard.
+ * Symbol search dialog: type a coin, pair or stock, pick a result with the mouse or the keyboard.
  */
 import { Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import type { SymbolInfo } from "@/features/chart/types";
+import { isStock, type SymbolInfo } from "@/features/chart/types";
 import { apiRequest } from "@/lib/api";
 import { useErrorMessage } from "@/lib/use-error-message";
 import { cn } from "@/lib/utils";
@@ -117,9 +117,14 @@ export function SymbolSearch({ open, onOpenChange, onSelect }: SymbolSearchProps
               onMouseEnter={() => setActive(index)}
               className={cn("flex cursor-pointer items-center justify-between px-5 py-3 transition-colors", index === active ? "bg-accent" : "hover:bg-accent/60")}
             >
-              <span className="font-mono font-semibold">{symbol.symbol}</span>
-              <span className="text-sm text-muted-foreground">
-                {symbol.base} / {symbol.quote}
+              <span className="flex items-center gap-2">
+                <span className="font-mono font-semibold">{symbol.symbol}</span>
+                <span className="border px-1 font-mono text-[0.625rem] text-muted-foreground uppercase tracking-wider">
+                  {t(isStock(symbol) ? "assetClass.stock" : "assetClass.crypto")}
+                </span>
+              </span>
+              <span className="truncate pl-3 text-sm text-muted-foreground">
+                {isStock(symbol) ? (symbol.name ?? symbol.quote) : `${symbol.base} / ${symbol.quote}`}
               </span>
             </li>
           ))}

@@ -1,6 +1,7 @@
-// Package market provides market data: symbol catalog, historical candles, 24h tickers and live
-// updates. It talks to the configured exchange (Binance public market data) only; no user input
-// ever becomes part of a URL host or path - symbols and intervals are validated first.
+// Package market provides market data: symbol catalog, historical candles, tickers and live
+// updates. Crypto pairs come from Binance public market data (Service, Hub), US stocks from the
+// Alpaca market data API when its keys are configured (Stocks, StockHub). No user input ever
+// becomes part of a URL host or path - symbols and intervals are validated first.
 //
 // Data classification: everything in this package is Public market data.
 package market
@@ -42,12 +43,15 @@ type Ticker struct {
 }
 
 // SymbolInfo describes a tradable instrument. PricePrecision is the number of decimals of the
-// exchange's price tick, used by the chart to format prices.
+// exchange's price tick, used by the chart to format prices. AssetClass is AssetClassCrypto or
+// AssetClassStock; Name is the full name of a stock.
 type SymbolInfo struct {
 	Symbol         string `json:"symbol"`
 	Base           string `json:"base"`
 	Quote          string `json:"quote"`
 	PricePrecision int    `json:"pricePrecision"`
+	AssetClass     string `json:"assetClass"`
+	Name           string `json:"name,omitempty"`
 }
 
 // intervals lists the provider's native candle intervals with their nominal length. Second candles

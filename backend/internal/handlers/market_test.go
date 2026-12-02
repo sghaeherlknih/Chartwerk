@@ -33,7 +33,7 @@ func TestSymbolSearchReturnsCatalogMatches(t *testing.T) {
 	response := client.Do(http.MethodGet, "/api/v1/market/symbols?query=btc&limit=5", nil)
 
 	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
-	assert.JSONEq(t, `{"items":[{"symbol":"BTCUSDT","base":"BTC","quote":"USDT","pricePrecision":2}]}`, string(response.Body))
+	assert.JSONEq(t, `{"items":[{"symbol":"BTCUSDT","base":"BTC","quote":"USDT","pricePrecision":2,"assetClass":"crypto"}]}`, string(response.Body))
 }
 
 func TestSymbolSearchValidatesItsInput(t *testing.T) {
@@ -54,7 +54,7 @@ func TestCandlesReturnSymbolInfoAndBars(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
 	assert.JSONEq(t, `{
-		"symbol":{"symbol":"BTCUSDT","base":"BTC","quote":"USDT","pricePrecision":2},
+		"symbol":{"symbol":"BTCUSDT","base":"BTC","quote":"USDT","pricePrecision":2,"assetClass":"crypto"},
 		"interval":"1m",
 		"candles":[{"time":1700000000,"open":100,"high":110,"low":90,"close":105,"volume":12}],
 		"hasMore":true
@@ -69,7 +69,7 @@ func TestCandlesBuildCustomIntervalsFromNativeBars(t *testing.T) {
 	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
 	// The fake provider has a single bar, so the start of data is reached.
 	assert.JSONEq(t, `{
-		"symbol":{"symbol":"BTCUSDT","base":"BTC","quote":"USDT","pricePrecision":2},
+		"symbol":{"symbol":"BTCUSDT","base":"BTC","quote":"USDT","pricePrecision":2,"assetClass":"crypto"},
 		"interval":"45m",
 		"candles":[{"time":1699998300,"open":100,"high":110,"low":90,"close":105,"volume":12}],
 		"hasMore":false

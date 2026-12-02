@@ -1,0 +1,165 @@
+package market
+
+import (
+	"bytes"
+	"context"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"backend/internal/logging"
+	"backend/internal/testsupport/fakestocks"
+)
+
+// A Monday at 10:47:30 New York time, during regular hours.
+var sessionMoment = time.Date(2026, time.November, 30, 15, 47, 30, 0, time.UTC)
+
+func newTestStockHub(t *testing.T, now time.Time) (*StockHub, *fakestocks.Provider, *bytes.Buffer) {
+	t.Helper()
+	provider := fakestocks.New(t)
+	stocks := NewStocks(provider.REST.URL, testCredentials, 5*time.Second)
+	stocks.now = func() time.Time { return now }
+	var logs bytes.Buffer
+	hub := NewStockHub(provider.StreamURL(), testCredentials, stocks, logging.New(&logs, slog.LevelDebug))
+	hub.now = func() time.Time { return now }
+	return hub, provider, &logs
+}
+
+func runHub(t *testing.T, hub *StockHub) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		hub.Run(ctx)
+		close(done)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+}
+
+func nextStockEvent(t *testing.T, events <-chan Event, kind EventKind) Event {
+	t.Helper()
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case event := <-events:
+			if event.Kind == kind {
+				return event
+			}
+		case <-timeout:
+			t.Fatalf("no %s event arrived", kind)
+			return Event{}
+		}
+	}
+}
+
+func TestStockHubBuildsTheLiveBarFromSeedAndTrades(t *testing.T) {
+	hub, provider, logs := newTestStockHub(t, sessionMoment)
+	provider.Minutes = []string{`{"t":"2026-11-30T15:30:00Z","o":103,"h":104,"l":102,"c":103.5,"v":10}`}
+	hour, _ := ParseInterval("1h")
+	subscription, err := hub.SubscribeChart("AAPL", hour)
+	require.NoError(t, err)
+	defer subscription.Close()
+	runHub(t, hub)
+
+	action := provider.WaitForAction(t)
+	assert.Equal(t, "subscribe", action["action"])
+	assert.Equal(t, []any{"AAPL"}, action["trades"])
+	assert.Equal(t, []any{"AAPL"}, action["bars"])
+	assert.Equal(t, StatusLive, nextStockEvent(t, subscription.Events(), EventStatus).Status)
+
+	// Wait until the seed has loaded, then trade within the forming minute.
+	require.Eventually(t, func() bool {
+		hub.mu.Lock()
+		defer hub.mu.Unlock()
+		topic := hub.topics["AAPL"]
+		return topic.charts["1h"].seeded && topic.ticker.seeded
+	}, 5*time.Second, 20*time.Millisecond)
+	provider.Push(t, `[{"T":"t","S":"AAPL","i":1,"x":"V","p":106,"s":5,"t":"2026-11-30T15:47:10.5Z","c":["@"],"z":"C"},
+		{"T":"t","S":"AAPL","i":2,"x":"V","p":200,"s":1,"t":"2026-11-30T21:30:00Z","c":["@"],"z":"C"}]`)
+
+	candle := nextStockEvent(t, subscription.Events(), EventCandle).Candle
+	assert.Equal(t, CandleUpdate{
+		Symbol: "AAPL", Interval: "1h",
+		Candle: Candle{Time: utc(2026, time.November, 30, 15, 30), Open: 103, High: 106, Low: 102, Close: 106, Volume: 15},
+	}, candle, "the after-hours trade is ignored")
+	ticker := nextStockEvent(t, subscription.Events(), EventTicker).Ticker
+	assert.Equal(t, 106.0, ticker.LastPrice)
+	assert.InDelta(t, (106-97)/97.0*100, ticker.ChangePercent, 1e-9)
+	assert.NotContains(t, logs.String(), fakestocks.SecretKey)
+	assert.NotContains(t, logs.String(), fakestocks.KeyID)
+}
+
+func TestStockHubSwitchesSymbolsRightAway(t *testing.T) {
+	hub, provider, _ := newTestStockHub(t, sessionMoment)
+	minute, _ := ParseInterval("1m")
+	first, err := hub.SubscribeChart("AAPL", minute)
+	require.NoError(t, err)
+	runHub(t, hub)
+	assert.Equal(t, []any{"AAPL"}, provider.WaitForAction(t)["trades"])
+
+	second, err := hub.SubscribeChart("NVDA", minute)
+	require.NoError(t, err)
+	defer second.Close()
+	first.Close()
+
+	actions := map[string]map[string]any{}
+	for len(actions) < 2 {
+		action := provider.WaitForAction(t)
+		actions[action["action"].(string)] = action
+	}
+	assert.Equal(t, []any{"NVDA"}, actions["subscribe"]["trades"])
+	assert.Equal(t, []any{"AAPL"}, actions["unsubscribe"]["trades"])
+	assert.Equal(t, []any{"AAPL"}, actions["unsubscribe"]["bars"])
+}
+
+func TestStockHubStaysOfflineWhileTheMarketIsClosed(t *testing.T) {
+	saturday := time.Date(2026, time.December, 5, 15, 0, 0, 0, time.UTC)
+	hub, provider, _ := newTestStockHub(t, saturday)
+	minute, _ := ParseInterval("1m")
+	subscription, err := hub.SubscribeChart("AAPL", minute)
+	require.NoError(t, err)
+	defer subscription.Close()
+	runHub(t, hub)
+
+	status := hub.Status()
+	assert.Equal(t, StatusClosed, status.Status)
+	assert.Equal(t, time.Date(2026, time.December, 7, 14, 30, 0, 0, time.UTC).Unix(), status.NextOpen)
+	time.Sleep(300 * time.Millisecond)
+	assert.Empty(t, provider.Requests())
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	assert.False(t, hub.connected, "no connection outside regular hours")
+}
+
+func TestStockHubReportsRejectedKeys(t *testing.T) {
+	hub, _, _ := newTestStockHub(t, sessionMoment)
+	hub.credentials = Credentials{KeyID: "PKWRONGKEY000001", SecretKey: "wrong-secret-000000000"}
+	hub.topic("AAPL")
+
+	err := hub.session(context.Background())
+
+	require.ErrorIs(t, err, errStreamRejected)
+	assert.Contains(t, err.Error(), "402")
+	assert.NotContains(t, err.Error(), "wrong-secret")
+}
+
+func TestStockHubLimitsTheNumberOfSymbols(t *testing.T) {
+	hub, _, _ := newTestStockHub(t, sessionMoment)
+	symbols := make([]string, maxAlpacaSymbols+1)
+	for i := range symbols {
+		symbols[i] = string(rune('A'+i/26)) + string(rune('A'+i%26))
+	}
+
+	_, err := hub.SubscribeTickers(symbols)
+
+	assert.ErrorIs(t, err, ErrTooManyStreams)
+	seconds, _ := ParseInterval("1s")
+	_, err = hub.SubscribeChart("AAPL", seconds)
+	assert.ErrorIs(t, err, ErrUnsupportedInterval)
+}

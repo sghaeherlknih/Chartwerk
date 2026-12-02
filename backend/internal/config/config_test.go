@@ -201,3 +201,53 @@ func TestPushNeedsAValidKeyAndContact(t *testing.T) {
 	require.ErrorContains(t, err, config.EnvPushPrivateKey)
 	assert.NotContains(t, err.Error(), brokenKey, "the key itself must not be echoed")
 }
+
+// Synthetic stock provider keys: shaped like real ones, valid nowhere.
+const (
+	syntheticAlpacaKeyID  = "PKSYNTHETIC00000001"
+	syntheticAlpacaSecret = "synthetic-alpaca-secret-not-real-000000"
+)
+
+func TestStocksAreOffUntilKeysAreSet(t *testing.T) {
+	cfg, err := config.Load(lookupIn(validEnvironment()))
+
+	require.NoError(t, err)
+	assert.False(t, cfg.Market.Stocks.Enabled())
+}
+
+func TestStocksUseTheFixedProviderWithTheGivenKeys(t *testing.T) {
+	environment := validEnvironment()
+	environment[config.EnvAlpacaKeyID] = syntheticAlpacaKeyID
+	environment[config.EnvAlpacaSecretKey] = syntheticAlpacaSecret
+
+	cfg, err := config.Load(lookupIn(environment))
+
+	require.NoError(t, err)
+	assert.True(t, cfg.Market.Stocks.Enabled())
+	assert.Equal(t, "https://data.alpaca.markets", cfg.Market.Stocks.RESTURL)
+	assert.Equal(t, "wss://stream.data.alpaca.markets/v2/iex", cfg.Market.Stocks.StreamURL)
+	assert.Equal(t, syntheticAlpacaKeyID, cfg.Market.Stocks.KeyID)
+	assert.Equal(t, syntheticAlpacaSecret, cfg.Market.Stocks.SecretKey)
+}
+
+func TestStocksNeedBothKeysInAPlainShape(t *testing.T) {
+	cases := map[string]map[string]string{
+		"key only":     {config.EnvAlpacaKeyID: syntheticAlpacaKeyID},
+		"secret only":  {config.EnvAlpacaSecretKey: syntheticAlpacaSecret},
+		"line break":   {config.EnvAlpacaKeyID: syntheticAlpacaKeyID, config.EnvAlpacaSecretKey: syntheticAlpacaSecret + "\nX"},
+		"quoted value": {config.EnvAlpacaKeyID: `"` + syntheticAlpacaKeyID + `"`, config.EnvAlpacaSecretKey: syntheticAlpacaSecret},
+	}
+	for name, extra := range cases {
+		environment := validEnvironment()
+		for key, value := range extra {
+			environment[key] = value
+		}
+
+		_, err := config.Load(lookupIn(environment))
+
+		require.Error(t, err, name)
+		assert.Contains(t, err.Error(), "ALPACA_", name)
+		assert.NotContains(t, err.Error(), syntheticAlpacaSecret, name)
+		assert.NotContains(t, err.Error(), syntheticAlpacaKeyID, name)
+	}
+}

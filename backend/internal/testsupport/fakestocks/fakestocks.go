@@ -1,0 +1,179 @@
+// Package fakestocks imitates the stock data provider (Alpaca Market Data: REST and the IEX
+// WebSocket stream) with synthetic data, so tests never call the real service. It is imported
+// by tests only.
+package fakestocks
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+// Test credentials accepted by the fake (not real keys).
+const (
+	KeyID     = "PKTESTKEY0000001"
+	SecretKey = "fake-secret-for-tests-only-0000000000000"
+)
+
+// Bars of Monday 2026-11-30 (New York is UTC-5): a pre-market bar the app must drop, then the
+// first two regular-hours hours in 30-minute bars.
+var bars30 = []string{
+	`{"t":"2026-11-30T14:00:00Z","o":99,"h":99.5,"l":98,"c":99,"v":100}`,
+	`{"t":"2026-11-30T14:30:00Z","o":100,"h":102,"l":99,"c":101,"v":1000}`,
+	`{"t":"2026-11-30T15:00:00Z","o":101,"h":104,"l":100,"c":103,"v":800}`,
+	`{"t":"2026-11-30T15:30:00Z","o":103,"h":103.5,"l":101,"c":102,"v":600}`,
+	`{"t":"2026-11-30T16:00:00Z","o":102,"h":105,"l":101.5,"c":104,"v":700}`,
+}
+
+// Day bars are stamped with midnight New York time.
+var bars1Day = []string{
+	`{"t":"2026-11-27T05:00:00Z","o":95,"h":98,"l":94,"c":97,"v":5000}`,
+	`{"t":"2026-11-30T05:00:00Z","o":100,"h":105,"l":98,"c":104,"v":6000}`,
+}
+
+const snapshot = `{"latestTrade":{"t":"2026-11-30T16:10:00Z","p":104.5,"s":10},
+ "dailyBar":{"t":"2026-11-30T05:00:00Z","o":100,"h":105,"l":98,"c":104,"v":6000},
+ "prevDailyBar":{"t":"2026-11-27T05:00:00Z","o":95,"h":98,"l":94,"c":97,"v":5000}}`
+
+// Provider is a fake REST API plus a fake stream endpoint.
+type Provider struct {
+	REST   *httptest.Server
+	Stream *httptest.Server
+
+	mu       sync.Mutex
+	conns    []*websocket.Conn
+	requests []*http.Request
+	actions  chan map[string]any
+	// Minute bars returned for "1Min" requests (seeds), as JSON objects.
+	Minutes []string
+}
+
+// New starts both fake endpoints; they stop when the test ends.
+func New(t *testing.T) *Provider {
+	t.Helper()
+	provider := &Provider{actions: make(chan map[string]any, 32)}
+	provider.REST = httptest.NewServer(http.HandlerFunc(provider.serveREST))
+	provider.Stream = httptest.NewServer(http.HandlerFunc(provider.serveStream))
+	t.Cleanup(func() {
+		provider.Stream.Close()
+		provider.REST.Close()
+	})
+	return provider
+}
+
+// StreamURL returns the ws:// address of the fake stream endpoint.
+func (p *Provider) StreamURL() string {
+	return "ws" + strings.TrimPrefix(p.Stream.URL, "http")
+}
+
+// Requests returns the REST requests received so far.
+func (p *Provider) Requests() []*http.Request {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.requests)
+}
+
+// WaitForAction returns the next subscribe or unsubscribe message.
+func (p *Provider) WaitForAction(t *testing.T) map[string]any {
+	t.Helper()
+	select {
+	case action := <-p.actions:
+		return action
+	case <-time.After(5 * time.Second):
+		t.Fatal("no subscribe message arrived at the fake stock stream")
+		return nil
+	}
+}
+
+// Push sends a raw message (a JSON array) to every authenticated client.
+func (p *Provider) Push(t *testing.T, message string) {
+	t.Helper()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, conn := range p.conns {
+		if err := conn.Write(context.Background(), websocket.MessageText, []byte(message)); err != nil {
+			t.Fatalf("push to fake stock stream: %v", err)
+		}
+	}
+}
+
+func (p *Provider) serveREST(w http.ResponseWriter, r *http.Request) {
+	p.mu.Lock()
+	p.requests = append(p.requests, r)
+	minutes := slices.Clone(p.Minutes)
+	p.mu.Unlock()
+	if r.Header.Get("APCA-API-KEY-ID") != KeyID || r.Header.Get("APCA-API-SECRET-KEY") != SecretKey {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	query := r.URL.Query()
+	switch {
+	case r.URL.Path == "/v2/stocks/snapshots":
+		parts := make([]string, 0)
+		for _, symbol := range strings.Split(query.Get("symbols"), ",") {
+			parts = append(parts, `"`+symbol+`":`+snapshot)
+		}
+		_, _ = w.Write([]byte("{" + strings.Join(parts, ",") + "}"))
+	case strings.HasPrefix(r.URL.Path, "/v2/stocks/") && strings.HasSuffix(r.URL.Path, "/bars"):
+		var rows []string
+		switch query.Get("timeframe") {
+		case "30Min":
+			rows = slices.Clone(bars30)
+		case "1Day":
+			rows = slices.Clone(bars1Day)
+		case "1Min":
+			rows = minutes
+		}
+		if query.Get("sort") == "desc" {
+			slices.Reverse(rows)
+		}
+		_, _ = w.Write([]byte(`{"bars":[` + strings.Join(rows, ",") + `],"symbol":"X","next_page_token":null}`))
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+func (p *Provider) serveStream(w http.ResponseWriter, r *http.Request) {
+	conn, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	ctx := r.Context()
+	if err := conn.Write(ctx, websocket.MessageText, []byte(`[{"T":"success","msg":"connected"}]`)); err != nil {
+		return
+	}
+	_, data, err := conn.Read(ctx)
+	if err != nil {
+		return
+	}
+	var auth map[string]string
+	if json.Unmarshal(data, &auth) != nil || auth["action"] != "auth" || auth["key"] != KeyID || auth["secret"] != SecretKey {
+		_ = conn.Write(ctx, websocket.MessageText, []byte(`[{"T":"error","code":402,"msg":"auth failed"}]`))
+		_ = conn.Close(websocket.StatusPolicyViolation, "auth failed")
+		return
+	}
+	if err := conn.Write(ctx, websocket.MessageText, []byte(`[{"T":"success","msg":"authenticated"}]`)); err != nil {
+		return
+	}
+	p.mu.Lock()
+	p.conns = append(p.conns, conn)
+	p.mu.Unlock()
+	for {
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			return
+		}
+		var action map[string]any
+		if json.Unmarshal(data, &action) == nil {
+			p.actions <- action
+		}
+	}
+}

@@ -31,3 +31,20 @@ describe("ChartLegend", () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+describe("ChartLegend for stocks", () => {
+  it("shows the ticker with its name and the change of the day", () => {
+    renderWithIntl(
+      <ChartLegend
+        symbolInfo={{ symbol: "AAPL", base: "AAPL", quote: "USD", pricePrecision: 2, assetClass: "stock", name: "Apple" }}
+        intervalLabel="1H"
+        candle={null}
+        ticker={{ symbol: "AAPL", lastPrice: 104.5, openPrice: 97, highPrice: 0, lowPrice: 0, volume: 0, quoteVolume: 0, changePercent: 7.73 }}
+      />,
+    );
+
+    expect(screen.getByText("AAPL")).toBeInTheDocument();
+    expect(screen.getByText("Apple")).toBeInTheDocument();
+    expect(screen.getByText(/7,73\s%\s+Tag/)).toBeInTheDocument();
+  });
+});

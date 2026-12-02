@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -70,8 +71,9 @@ func (l *streamLimiter) release(userID string) {
 
 // Stream sends live candle and ticker updates of one symbol as Server-Sent Events.
 //
-// Events: "status" ({"state":"live"|"reconnecting"}), "candle" (the forming bar) and "ticker"
-// (24h statistics). The browser's EventSource reconnects on its own after the stream ends.
+// Events: "status" ({"state":"live"|"reconnecting"}, for stocks also "closed" with "nextOpen"),
+// "candle" (the forming bar) and "ticker" (24h or day statistics). The browser's EventSource
+// reconnects on its own after the stream ends.
 func (h *MarketHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	principal, ok := security.PrincipalFromContext(r.Context())
 	if !ok {
@@ -84,8 +86,14 @@ func (h *MarketHandler) Stream(w http.ResponseWriter, r *http.Request) {
 		rejectFields(w, r, h.logger, issues)
 		return
 	}
-	if _, err := h.market.Symbol(r.Context(), symbol); err != nil {
+	info, err := h.markets.Symbol(r.Context(), symbol)
+	if err != nil {
 		h.writeMarketError(w, r, "stream symbol", err)
+		return
+	}
+	parsed, _ := market.ParseInterval(interval) // validated above
+	if info.AssetClass == market.AssetClassStock && (h.stockHub == nil || !market.StockIntervalSupported(parsed)) {
+		h.writeMarketError(w, r, "stream symbol", market.ErrUnsupportedInterval)
 		return
 	}
 	if !h.streams.acquire(principal.UserID) {
@@ -94,7 +102,10 @@ func (h *MarketHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	}
 	defer h.streams.release(principal.UserID)
 
-	parsed, _ := market.ParseInterval(interval) // validated above
+	if info.AssetClass == market.AssetClassStock {
+		h.streamStock(w, r, symbol, parsed)
+		return
+	}
 	subscription, err := h.hub.Subscribe(market.CandleStream(symbol, parsed.Base), market.TickerStream(symbol))
 	if err != nil {
 		h.writeMarketError(w, r, "subscribe stream", err)
@@ -107,10 +118,35 @@ func (h *MarketHandler) Stream(w http.ResponseWriter, r *http.Request) {
 		// Seeded after subscribing, so no base update between seed and stream is lost.
 		filter = h.aggregatingFilter(r, symbol, parsed)
 	}
-	if err := h.pump(w, r, subscription, filter); err != nil {
+	if err := h.pump(w, r, subscription, filter, h.cryptoStatus()); err != nil {
 		h.logger.Info(r.Context(), eventStreamWriteFailed, "live stream ended by a write error",
 			slog.String("error", err.Error()))
 	}
+}
+
+// streamStock sends the live bar and day statistics of a stock. The stock hub builds the bar
+// itself (from the loaded minutes, minute bars and trades) and sends at most four updates a
+// second; outside regular trading hours the stream only reports "closed".
+func (h *MarketHandler) streamStock(w http.ResponseWriter, r *http.Request, symbol string, interval market.Interval) {
+	subscription, err := h.stockHub.SubscribeChart(symbol, interval)
+	if err != nil {
+		h.writeMarketError(w, r, "subscribe stock stream", err)
+		return
+	}
+	defer subscription.Close()
+	if err := h.pump(w, r, subscription, passThrough, h.stockHub.Status()); err != nil {
+		h.logger.Info(r.Context(), eventStreamWriteFailed, "live stream ended by a write error",
+			slog.String("error", err.Error()))
+	}
+}
+
+func (h *MarketHandler) cryptoStatus() market.Event {
+	return market.Event{Kind: market.EventStatus, Status: h.hub.Status()}
+}
+
+// liveFeed is a source of live events: a crypto hub or stock hub subscription.
+type liveFeed interface {
+	Events() <-chan market.Event
 }
 
 // eventFilter turns a hub event into the event sent to the client; false drops it.
@@ -164,11 +200,16 @@ func (h *MarketHandler) TickerStream(w http.ResponseWriter, r *http.Request) {
 		rejectFields(w, r, h.logger, []apierror.FieldIssue{{Field: fieldSymbols, Code: security.IssueInvalidValue}})
 		return
 	}
-	streams := make([]string, 0, len(symbols))
+	var streams, stocks []string
 	for _, symbol := range symbols {
-		if _, err := h.market.Symbol(r.Context(), symbol); err != nil {
+		info, err := h.markets.Symbol(r.Context(), symbol)
+		if err != nil {
 			h.writeMarketError(w, r, "ticker stream symbol", err)
 			return
+		}
+		if info.AssetClass == market.AssetClassStock {
+			stocks = append(stocks, symbol)
+			continue
 		}
 		streams = append(streams, market.TickerStream(symbol))
 	}
@@ -177,20 +218,66 @@ func (h *MarketHandler) TickerStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.streams.release(principal.UserID)
-	subscription, err := h.hub.Subscribe(streams...)
-	if err != nil {
-		h.writeMarketError(w, r, "subscribe tickers", err)
-		return
+	var feeds []liveFeed
+	status := h.cryptoStatus()
+	if len(streams) > 0 {
+		subscription, err := h.hub.Subscribe(streams...)
+		if err != nil {
+			h.writeMarketError(w, r, "subscribe tickers", err)
+			return
+		}
+		defer subscription.Close()
+		feeds = append(feeds, subscription)
 	}
-	defer subscription.Close()
-	if err := h.pump(w, r, subscription, passThrough); err != nil {
+	if len(stocks) > 0 && h.stockHub != nil {
+		subscription, err := h.stockHub.SubscribeTickers(stocks)
+		if err != nil {
+			h.writeMarketError(w, r, "subscribe stock tickers", err)
+			return
+		}
+		defer subscription.Close()
+		feeds = append(feeds, subscription)
+		if len(streams) == 0 {
+			status = h.stockHub.Status()
+		}
+	}
+	if err := h.pump(w, r, mergeFeeds(r.Context(), feeds), passThrough, status); err != nil {
 		h.logger.Info(r.Context(), eventStreamWriteFailed, "ticker stream ended by a write error", slog.String("error", err.Error()))
 	}
 }
 
+// mergeFeeds delivers the events of several feeds on one channel until ctx ends.
+func mergeFeeds(ctx context.Context, feeds []liveFeed) liveFeed {
+	if len(feeds) == 1 {
+		return feeds[0]
+	}
+	merged := make(chan market.Event)
+	for _, feed := range feeds {
+		go func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case event := <-feed.Events():
+					select {
+					case merged <- event:
+					case <-ctx.Done():
+						return
+					}
+				}
+			}
+		}()
+	}
+	return channelFeed(merged)
+}
+
+type channelFeed chan market.Event
+
+func (c channelFeed) Events() <-chan market.Event { return c }
+
 // pump writes events to the client until it disconnects, the maximum duration passes, or a
-// write fails.
-func (h *MarketHandler) pump(w http.ResponseWriter, r *http.Request, subscription *market.Subscription, filter eventFilter) error {
+// write fails. initial is the status sent first.
+func (h *MarketHandler) pump(w http.ResponseWriter, r *http.Request, subscription liveFeed, filter eventFilter, initial market.Event) error {
 	controller := http.NewResponseController(w)
 	header := w.Header()
 	header.Set("Content-Type", "text/event-stream")
@@ -215,7 +302,7 @@ func (h *MarketHandler) pump(w http.ResponseWriter, r *http.Request, subscriptio
 		if _, err := fmt.Fprintf(out, "retry: %d\n\n", streamRetryMillis); err != nil {
 			return err
 		}
-		return writeSSE(out, string(market.EventStatus), statusPayload{State: h.hub.Status()})
+		return writeSSE(out, string(market.EventStatus), statusPayload{State: initial.Status, NextOpen: initial.NextOpen})
 	}); err != nil {
 		return err
 	}
@@ -248,6 +335,8 @@ func (h *MarketHandler) pump(w http.ResponseWriter, r *http.Request, subscriptio
 
 type statusPayload struct {
 	State string `json:"state"`
+	// NextOpen is the Unix time the market opens next (stocks, state "closed").
+	NextOpen int64 `json:"nextOpen,omitempty"`
 }
 
 func writeMarketEvent(out io.Writer, event market.Event) error {
@@ -257,7 +346,7 @@ func writeMarketEvent(out io.Writer, event market.Event) error {
 	case market.EventTicker:
 		return writeSSE(out, string(event.Kind), event.Ticker)
 	default:
-		return writeSSE(out, string(market.EventStatus), statusPayload{State: event.Status})
+		return writeSSE(out, string(market.EventStatus), statusPayload{State: event.Status, NextOpen: event.NextOpen})
 	}
 }
 

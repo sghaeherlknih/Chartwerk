@@ -95,3 +95,23 @@ describe("ChartToolbar", () => {
     expect(props.onOpenCustomInterval).toHaveBeenCalled();
   });
 });
+
+describe("ChartToolbar for stocks", () => {
+  it("offers no second timeframes", async () => {
+    renderToolbar({ symbol: "AAPL", stock: true, customIntervals: ["10s", "45m"] });
+
+    expect(screen.queryByRole("button", { name: "Zeitrahmen 1s" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Zeitrahmen 1m" })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: de.chart.moreTimeframes }));
+    expect(screen.queryByRole("menuitemradio", { name: "10s" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("menuitemradio", { name: "45m" }).length).toBeGreaterThan(0);
+  });
+
+  it("shows the closed market with its next opening", () => {
+    renderToolbar({ symbol: "AAPL", stock: true, connection: "closed", nextOpen: 1796049000 });
+
+    const badge = screen.getByRole("status");
+    expect(badge).toHaveTextContent(de.chart.connection.closed);
+    expect(badge.getAttribute("title")).toMatch(/^öffnet /);
+  });
+});

@@ -169,7 +169,9 @@ func (c *binanceClient) symbols(ctx context.Context) ([]SymbolInfo, error) {
 				precision = decimalsOf(filter.TickSize)
 			}
 		}
-		symbols = append(symbols, SymbolInfo{Symbol: item.Symbol, Base: item.BaseAsset, Quote: item.QuoteAsset, PricePrecision: precision})
+		symbols = append(symbols, SymbolInfo{
+			Symbol: item.Symbol, Base: item.BaseAsset, Quote: item.QuoteAsset, PricePrecision: precision, AssetClass: AssetClassCrypto,
+		})
 	}
 	return symbols, nil
 }

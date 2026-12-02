@@ -27,13 +27,13 @@ const (
 // query is scoped to the user from the session (object-level authorization).
 type WatchlistsHandler struct {
 	store  *store.Store
-	market *market.Service
+	market *market.Markets
 	logger *logging.Logger
 	limit  int
 }
 
 // NewWatchlistsHandler returns the watchlists handler.
-func NewWatchlistsHandler(st *store.Store, marketService *market.Service, logger *logging.Logger) *WatchlistsHandler {
+func NewWatchlistsHandler(st *store.Store, marketService *market.Markets, logger *logging.Logger) *WatchlistsHandler {
 	return &WatchlistsHandler{store: st, market: marketService, logger: logger, limit: watchlists.MaxWatchlistsPerUser}
 }
 

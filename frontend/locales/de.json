@@ -158,7 +158,8 @@
     "market": {
       "unknown_symbol": "Dieses Symbol wird nicht gehandelt.",
       "unavailable": "Die Kursdaten sind gerade nicht erreichbar. Versuche es gleich erneut.",
-      "too_many_streams": "Zu viele Live-Charts gleichzeitig geöffnet. Schließe einige Tabs."
+      "too_many_streams": "Zu viele Live-Charts gleichzeitig geöffnet. Schließe einige Tabs.",
+      "unsupported_interval": "Diesen Zeitrahmen gibt es für dieses Symbol nicht."
     },
     "drawings": {
       "not_found": "Diese Zeichnung gibt es nicht mehr.",
@@ -238,13 +239,15 @@
       "live": "Live",
       "connecting": "Verbinde",
       "reconnecting": "Verbindung unterbrochen",
-      "offline": "Offline"
+      "offline": "Offline",
+      "closed": "Markt geschlossen",
+      "opens": "öffnet {time}"
     },
     "chartRegion": "Chart {symbol}",
     "searchTitle": "Symbol suchen",
-    "searchDescription": "Coin oder Handelspaar eingeben, zum Beispiel BTC oder ETHUSDT.",
+    "searchDescription": "Coin, Handelspaar oder US-Aktie eingeben, zum Beispiel BTC, ETHUSDT, AAPL oder NASDAQ.",
     "searchLabel": "Symbol",
-    "searchPlaceholder": "BTC, ETH, SOL …",
+    "searchPlaceholder": "BTC, ETH, AAPL …",
     "searchResults": "Suchergebnisse",
     "searchEmpty": "Keine passenden Symbole.",
     "change24h": "24 h",
@@ -277,7 +280,12 @@
     "strategy": "Strategietester",
     "strategyShort": "Strategie",
     "scripts": "Skripte",
-    "scriptsShort": "Skripte"
+    "scriptsShort": "Skripte",
+    "changeDay": "Tag",
+    "assetClass": {
+      "crypto": "Krypto",
+      "stock": "Aktie"
+    }
   },
   "indicators": {
     "pickerTitle": "Indikatoren",
@@ -614,7 +622,7 @@
     "price": "Preis",
     "frequency": "Auslösen",
     "message": "Notiz (optional)",
-    "invalidSymbol": "Dieses Symbol gibt es nicht.",
+    "invalidSymbol": "Dieses Symbol gibt es nicht. Alarme gibt es vorerst nur für Krypto-Paare.",
     "invalidPrice": "Gib einen Preis größer 0 ein.",
     "cancel": "Abbrechen",
     "save": "Speichern",

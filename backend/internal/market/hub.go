@@ -55,6 +55,8 @@ type Event struct {
 	Candle CandleUpdate
 	Ticker Ticker
 	Status string
+	// NextOpen is the Unix time the market opens next; set with the stock status "closed".
+	NextOpen int64
 }
 
 // CandleUpdate is the current state of a forming (or just closed) bar.

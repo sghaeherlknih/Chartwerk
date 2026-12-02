@@ -64,3 +64,26 @@ describe("SymbolSearch", () => {
     expect(await screen.findByText(de.errors.market.unavailable)).toBeInTheDocument();
   });
 });
+
+describe("SymbolSearch with stocks", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("marks stocks and shows their names", async () => {
+    mockFetch(
+      jsonResponse(200, {
+        items: [
+          { symbol: "QQQ", base: "QQQ", quote: "USD", pricePrecision: 2, assetClass: "stock", name: "Invesco QQQ Trust (Nasdaq-100)" },
+          { symbol: "BTCUSDT", base: "BTC", quote: "USDT", pricePrecision: 2, assetClass: "crypto" },
+        ],
+      }),
+    );
+    renderWithIntl(<SymbolSearch open onOpenChange={vi.fn()} onSelect={vi.fn()} />);
+
+    const qqq = await screen.findByRole("option", { name: /QQQ/ });
+    expect(qqq).toHaveTextContent(de.chart.assetClass.stock);
+    expect(qqq).toHaveTextContent("Invesco QQQ Trust (Nasdaq-100)");
+    expect(screen.getByRole("option", { name: /BTCUSDT/ })).toHaveTextContent(de.chart.assetClass.crypto);
+  });
+});
