@@ -37,6 +37,7 @@ import type { Candle, ChartType, ScaleMode } from "@/features/chart/types";
 import type { RenderLabels } from "@/features/drawings/render";
 import type { Drawing, DrawingKind } from "@/features/drawings/types";
 import { attachAxisWheel } from "./axis-wheel";
+import { attachPriceDrag } from "./price-drag";
 import { DrawingLayer } from "./drawing-layer";
 import { IndicatorLayer, type RenderedIndicator } from "./indicator-layer";
 import { VolumeProfileLayer } from "./volume-profile-layer";
@@ -148,6 +149,8 @@ export function PriceChart(props: PriceChartProps) {
   const drawingCallbacksRef = useRef({ onCreate: drawings.onCreate, onChange: drawings.onChange, onSelect: drawings.onSelect });
   /** Auto scaling as the parent last set or was told; compared with the chart after axis gestures. */
   const autoScaleRef = useRef(autoScale);
+  /** Scale mode last set on which chart instance. */
+  const appliedModeRef = useRef<{ chart: IChartApi; mode: ScaleMode } | null>(null);
 
   useEffect(() => {
     callbacksRef.current = { onHover, onReachHistoryEdge, onChartClick, onAutoScaleChange };
@@ -211,6 +214,7 @@ export function PriceChart(props: PriceChartProps) {
         reportAutoScale();
       }
     });
+    const detachDrag = attachPriceDrag(chart, container, reportAutoScale);
     container.addEventListener("pointerup", reportLater);
     container.addEventListener("dblclick", reportLater);
     chart.subscribeCrosshairMove(handleCrosshair);
@@ -233,6 +237,7 @@ export function PriceChart(props: PriceChartProps) {
 
     return () => {
       detachWheel();
+      detachDrag();
       container.removeEventListener("pointerup", reportLater);
       container.removeEventListener("dblclick", reportLater);
       drawingLayerRef.current?.destroy();
@@ -268,10 +273,26 @@ export function PriceChart(props: PriceChartProps) {
     });
   }, [locale, pricePrecision, showSeconds]);
 
-  // Price scale mode and auto scaling.
+  // Price scale mode and auto scaling. The mode is set only when it changes: setting the percentage
+  // mode makes the library switch auto scaling on, which would undo a manual range on every update.
   useEffect(() => {
-    autoScaleRef.current = autoScale;
-    chartRef.current?.priceScale("right").applyOptions({ mode: SCALE_MODE[scaleMode], autoScale });
+    const chart = chartRef.current;
+    if (!chart) {
+      return;
+    }
+    const scale = chart.priceScale("right");
+    const applied = appliedModeRef.current;
+    if (applied?.chart !== chart || applied.mode !== scaleMode) {
+      appliedModeRef.current = { chart, mode: scaleMode };
+      scale.applyOptions({ mode: SCALE_MODE[scaleMode], autoScale });
+    } else {
+      scale.applyOptions({ autoScale });
+    }
+    const actual = scale.options().autoScale;
+    autoScaleRef.current = actual;
+    if (actual !== autoScale) {
+      callbacksRef.current.onAutoScaleChange?.(actual);
+    }
   }, [scaleMode, autoScale]);
 
   // Data: full redraw when the series changes shape, cheap update for live ticks.

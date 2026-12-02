@@ -8,6 +8,7 @@ import {
   toLog,
   wheelPixels,
   zoomFactor,
+  transformPriceScale,
   zoomPriceScale,
   type LogFormula,
 } from "@/components/chart/axis-wheel";
@@ -192,5 +193,22 @@ describe("attachAxisWheel", () => {
 
     expect(library).toHaveBeenCalled();
     expect(onZoom).not.toHaveBeenCalled();
+  });
+});
+
+describe("transformPriceScale", () => {
+  it("works from the range a gesture started with, also on a log scale", () => {
+    const scale = fakeScale(1, { from: 60000, to: 70000 });
+    const start = scale.getVisibleRange();
+    const shiftUp = (range: IRange<number>) => ({ from: range.from + (range.to - range.from) / 2, to: range.to + (range.to - range.from) / 2 });
+
+    expect(transformPriceScale(asApi(scale), shiftUp, start)).toBe(true);
+    expect(transformPriceScale(asApi(scale), shiftUp, start)).toBe(true);
+
+    // Applied twice from the same start, not stacked: half the log span up from 60000–70000.
+    const range = scale.getVisibleRange();
+    expect(range.from).toBeCloseTo(Math.sqrt(60000 * 70000), 0);
+    expect(range.to / range.from).toBeCloseTo(70000 / 60000, 6);
+    expect(scale.autoScale).toBe(false);
   });
 });

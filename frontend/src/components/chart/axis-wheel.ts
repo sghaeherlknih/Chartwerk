@@ -65,23 +65,39 @@ export function zoomFactor(pixels: number): number {
 
 /**
  * Zooms one price scale and switches its auto scaling off. Returns whether the range changed.
+ */
+export function zoomPriceScale(scale: IPriceScaleApi, factor: number): boolean {
+  if (!Number.isFinite(factor) || factor <= 0) {
+    return false;
+  }
+  return transformPriceScale(scale, (range) => scaleRange(range, factor));
+}
+
+/**
+ * Sets a price scale to `transform` of a visible range (by default the current one; a gesture
+ * passes the range it started from) and switches its auto scaling off. The transform works on the
+ * scale's own units: prices, percentages, or log values, so a shift by a share of the span moves
+ * every mode by the same distance on screen. Returns whether the range changed.
  *
  * In normal and percentage mode the visible range is read and written in the same units. In log
  * mode lightweight-charts 5.3 reports prices but expects its internal log values when setting, and
  * the log formula depends on the data. Each candidate formula is tried and checked by reading the
  * range back; a wrong one is off by a factor of ten or more, so the check is unambiguous.
  */
-export function zoomPriceScale(scale: IPriceScaleApi, factor: number): boolean {
-  const visible = scale.getVisibleRange();
-  if (!visible || !(visible.to > visible.from) || !Number.isFinite(factor) || factor <= 0) {
+export function transformPriceScale(
+  scale: IPriceScaleApi,
+  transform: (range: IRange<number>) => IRange<number>,
+  visible: IRange<number> | null = scale.getVisibleRange(),
+): boolean {
+  if (!visible || !(visible.to > visible.from)) {
     return false;
   }
   if (scale.options().mode !== PriceScaleMode.Logarithmic) {
-    scale.setVisibleRange(scaleRange(visible, factor));
+    scale.setVisibleRange(transform(visible));
     return true;
   }
   for (const formula of LOG_FORMULAS) {
-    const internal = scaleRange({ from: toLog(visible.from, formula), to: toLog(visible.to, formula) }, factor);
+    const internal = transform({ from: toLog(visible.from, formula), to: toLog(visible.to, formula) });
     const expected = { from: fromLog(internal.from, formula), to: fromLog(internal.to, formula) };
     scale.setVisibleRange(internal);
     const actual = scale.getVisibleRange();

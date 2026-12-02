@@ -53,7 +53,16 @@ const fake = vi.hoisted(() => {
       return series;
     },
     removeSeries: (series: FakeSeries) => state.removed.push(series),
-    priceScale: () => ({ applyOptions: state.priceScaleOptions, options: () => ({ autoScale: state.autoScale }), width: () => 0 }),
+    priceScale: () => ({
+      applyOptions: (options: { mode?: number; autoScale?: boolean }) => {
+        state.priceScaleOptions(options);
+        if (options.autoScale !== undefined) state.autoScale = options.autoScale;
+        // Like the library: the percentage mode switches auto scaling on.
+        if (options.mode === 2) state.autoScale = true;
+      },
+      options: () => ({ autoScale: state.autoScale }),
+      width: () => 0,
+    }),
     panes: () => [{ setStretchFactor: vi.fn(), getSeries: () => state.series }],
     removePane: vi.fn(),
     applyOptions: state.applyOptions,
@@ -346,13 +355,25 @@ describe("PriceChart", () => {
     rerender(ui({ candles: [bar(60)], autoScale: true, onAutoScale }));
     rerender(ui({ candles: [bar(60)], autoScale: false, onAutoScale }));
     rerender(ui({ candles: [bar(60), bar(120)], autoScale: false, onAutoScale }));
-    expect(fake.state.priceScaleOptions).toHaveBeenLastCalledWith({ mode: 0, autoScale: false });
+    expect(fake.state.priceScaleOptions).toHaveBeenLastCalledWith({ autoScale: false });
     expect(onAutoScale).toHaveBeenCalledTimes(1);
 
     // Another chart type replaces the series, which loses the manual range.
     rerender(ui({ candles: [bar(60), bar(120)], chartType: "line", autoScale: false, onAutoScale }));
     expect(fake.state.priceScaleOptions).toHaveBeenLastCalledWith({ autoScale: true });
     expect(onAutoScale).toHaveBeenCalledTimes(2);
+  });
+
+  it("sets the scale mode only when it changes and reports when the library turned auto scaling on", () => {
+    const onAutoScale = vi.fn();
+    const { rerender } = render(ui({ candles: [bar(60)], onAutoScale }));
+    rerender(ui({ candles: [bar(60)], autoScale: false, onAutoScale }));
+    expect(fake.state.priceScaleOptions).toHaveBeenLastCalledWith({ autoScale: false });
+
+    rerender(ui({ candles: [bar(60)], autoScale: false, scaleMode: "percent", onAutoScale }));
+
+    expect(fake.state.priceScaleOptions).toHaveBeenLastCalledWith({ mode: 2, autoScale: false });
+    expect(onAutoScale).toHaveBeenLastCalledWith(true);
   });
 
   it("reports when an axis gesture switched auto scaling off or on", async () => {
