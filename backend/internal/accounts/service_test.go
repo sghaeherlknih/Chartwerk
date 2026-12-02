@@ -12,10 +12,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"backend/internal/config"
 	"backend/internal/logging"
 	"backend/internal/security"
 	"backend/internal/store"
 	"backend/internal/testsupport"
+	"backend/internal/testsupport/passkeytest"
 )
 
 // Synthetic test values - never real credentials.
@@ -24,13 +26,20 @@ const (
 	adminPassword   = "admin password for tests"
 	userPassword    = "user password for tests"
 	changedPassword = "a brand new password value"
+	testDevice      = "chrome/windows"
+	testOrigin      = "http://localhost:3000"
 )
+
+// testPasskeys binds the test service to the address the virtual devices answer for.
+var testPasskeys = config.PasskeyConfig{RelyingPartyID: "localhost", Origins: []string{testOrigin}, DisplayName: "Chartwerk"}
 
 // testService bundles a service on a fresh database with a controllable clock and captured logs.
 type testService struct {
 	*Service
 	logs  *bytes.Buffer
 	clock *time.Time
+	// devices holds one virtual passkey device per account, as a phone would.
+	devices map[string]*passkeytest.Authenticator
 }
 
 func newTestService(t *testing.T, setupCode string) testService {
@@ -38,9 +47,10 @@ func newTestService(t *testing.T, setupCode string) testService {
 	pool, _ := testsupport.NewMigratedPool(t)
 	logs := &bytes.Buffer{}
 	clock := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
-	service := NewService(store.New(pool), security.NewPasswordHasher(), setupCode, logging.New(logs, slog.LevelDebug))
+	service, err := NewService(store.New(pool), security.NewPasswordHasher(), setupCode, testPasskeys, logging.New(logs, slog.LevelDebug))
+	require.NoError(t, err)
 	service.now = func() time.Time { return clock }
-	return testService{Service: service, logs: logs, clock: &clock}
+	return testService{Service: service, logs: logs, clock: &clock, devices: map[string]*passkeytest.Authenticator{}}
 }
 
 func (ts testService) advance(d time.Duration) {
@@ -50,7 +60,7 @@ func (ts testService) advance(d time.Duration) {
 // withAdmin completes setup and returns the administrator's session.
 func (ts testService) withAdmin(t *testing.T) IssuedSession {
 	t.Helper()
-	issued, err := ts.Setup(context.Background(), testSetupCode, "admin", adminPassword)
+	issued, err := ts.Setup(context.Background(), testSetupCode, "admin", adminPassword, testDevice)
 	require.NoError(t, err)
 	return issued
 }
@@ -102,17 +112,17 @@ func TestSetupCreatesASignedInAdministrator(t *testing.T) {
 func TestSetupRefusesWithoutCodeWrongCodeOrExistingUsers(t *testing.T) {
 	ctx := context.Background()
 
-	_, err := newTestService(t, "").Setup(ctx, "", "admin", adminPassword)
+	_, err := newTestService(t, "").Setup(ctx, "", "admin", adminPassword, testDevice)
 	assert.ErrorIs(t, err, ErrSetupDisabled, "setup must be impossible without a configured code")
 
 	ts := newTestService(t, testSetupCode)
-	_, err = ts.Setup(ctx, "wrong-code", "admin", adminPassword)
+	_, err = ts.Setup(ctx, "wrong-code", "admin", adminPassword, testDevice)
 	assert.ErrorIs(t, err, ErrSetupCodeInvalid)
 	assert.Contains(t, ts.logs.String(), "auth.setup_rejected")
 	assert.NotContains(t, ts.logs.String(), "wrong-code", "submitted codes must not be logged")
 
 	ts.withAdmin(t)
-	_, err = ts.Setup(ctx, testSetupCode, "second", adminPassword)
+	_, err = ts.Setup(ctx, testSetupCode, "second", adminPassword, testDevice)
 	assert.ErrorIs(t, err, ErrSetupCompleted, "setup works only once")
 }
 
@@ -125,7 +135,7 @@ func TestConcurrentSetupCreatesExactlyOneAdministrator(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, errs[i] = ts.Setup(context.Background(), testSetupCode, "admin"+string(rune('a'+i)), adminPassword)
+			_, errs[i] = ts.Setup(context.Background(), testSetupCode, "admin"+string(rune('a'+i)), adminPassword, testDevice)
 		}()
 	}
 	wg.Wait()
@@ -153,9 +163,9 @@ func TestLoginFailuresAreIndistinguishable(t *testing.T) {
 	_, err := ts.UpdateUser(ctx, admin.Principal, disabled.ID, UserPatch{Disabled: &disable})
 	require.NoError(t, err)
 
-	_, unknownErr := ts.Login(ctx, "nobody", adminPassword)
-	_, wrongErr := ts.Login(ctx, "admin", "not the password")
-	_, disabledErr := ts.Login(ctx, "disabled-user", userPassword)
+	_, unknownErr := ts.Login(ctx, "nobody", adminPassword, testDevice)
+	_, wrongErr := ts.Login(ctx, "admin", "not the password", testDevice)
+	_, disabledErr := ts.Login(ctx, "disabled-user", userPassword, testDevice)
 
 	assert.ErrorIs(t, unknownErr, ErrInvalidCredentials)
 	assert.ErrorIs(t, wrongErr, ErrInvalidCredentials)
@@ -170,12 +180,14 @@ func TestLoginFailuresAreIndistinguishable(t *testing.T) {
 func TestLoginStartsASessionAndRecordsTheTime(t *testing.T) {
 	ctx := context.Background()
 	ts := newTestService(t, testSetupCode)
-	ts.withAdmin(t)
+	ts.confirm(t, ts.withAdmin(t))
 
-	issued, err := ts.Login(ctx, "admin", adminPassword)
+	issued, err := ts.Login(ctx, "admin", adminPassword, testDevice)
 
 	require.NoError(t, err)
-	assert.Equal(t, ts.clock.Add(SessionAbsoluteTimeout), issued.ExpiresAt)
+	assert.Equal(t, ts.clock.Add(PasswordStepTimeout), issued.ExpiresAt, "the password opens only the short second-step session")
+	assert.False(t, issued.Principal.Verified)
+	assert.True(t, issued.Principal.HasPasskey, "the administrator enrolled a passkey at setup")
 	principal, err := ts.Authenticate(ctx, issued.Token)
 	require.NoError(t, err)
 	assert.Equal(t, issued.Principal, principal)
@@ -196,7 +208,7 @@ func TestAuthenticateRejectsUnknownTokens(t *testing.T) {
 func TestSessionsExpireWhenIdleAndAfterTheAbsoluteLimit(t *testing.T) {
 	ctx := context.Background()
 	ts := newTestService(t, testSetupCode)
-	issued := ts.withAdmin(t)
+	issued := ts.confirm(t, ts.withAdmin(t))
 
 	ts.advance(SessionIdleTimeout - time.Minute)
 	_, err := ts.Authenticate(ctx, issued.Token)
@@ -210,8 +222,9 @@ func TestSessionsExpireWhenIdleAndAfterTheAbsoluteLimit(t *testing.T) {
 	_, err = ts.Authenticate(ctx, issued.Token)
 	assert.ErrorIs(t, err, security.ErrSessionNotFound, "unused for longer than the idle timeout")
 
-	fresh, err := ts.Login(ctx, "admin", adminPassword)
+	login, err := ts.Login(ctx, "admin", adminPassword, testDevice)
 	require.NoError(t, err)
+	fresh := ts.confirm(t, login)
 	for elapsed := time.Duration(0); elapsed < SessionAbsoluteTimeout; elapsed += 6 * 24 * time.Hour {
 		ts.advance(6 * 24 * time.Hour)
 		if _, err = ts.Authenticate(ctx, fresh.Token); err != nil {
@@ -225,7 +238,7 @@ func TestLogoutAndRevokeTokenEndTheSession(t *testing.T) {
 	ctx := context.Background()
 	ts := newTestService(t, testSetupCode)
 	first := ts.withAdmin(t)
-	second, err := ts.Login(ctx, "admin", adminPassword)
+	second, err := ts.Login(ctx, "admin", adminPassword, testDevice)
 	require.NoError(t, err)
 
 	require.NoError(t, ts.Logout(ctx, first.Principal))
@@ -243,14 +256,14 @@ func TestNewUsersMustChangeTheirStartPassword(t *testing.T) {
 	admin := ts.withAdmin(t)
 	ts.withUser(t, admin.Principal, "colleague")
 
-	issued, err := ts.Login(ctx, "colleague", userPassword)
+	issued, err := ts.Login(ctx, "colleague", userPassword, testDevice)
 	require.NoError(t, err)
 	assert.True(t, issued.Principal.MustChangePassword)
 
-	_, err = ts.ChangePassword(ctx, issued.Principal, userPassword, userPassword)
+	_, err = ts.ChangePassword(ctx, issued.Principal, userPassword, userPassword, testDevice)
 	assert.ErrorIs(t, err, ErrPasswordUnchanged, "the start password cannot be kept")
 
-	changed, err := ts.ChangePassword(ctx, issued.Principal, userPassword, changedPassword)
+	changed, err := ts.ChangePassword(ctx, issued.Principal, userPassword, changedPassword, testDevice)
 	require.NoError(t, err)
 	assert.False(t, changed.Principal.MustChangePassword)
 
@@ -259,9 +272,9 @@ func TestNewUsersMustChangeTheirStartPassword(t *testing.T) {
 	_, err = ts.Authenticate(ctx, changed.Token)
 	assert.NoError(t, err, "the caller continues with a fresh session")
 
-	_, err = ts.Login(ctx, "colleague", userPassword)
+	_, err = ts.Login(ctx, "colleague", userPassword, testDevice)
 	assert.ErrorIs(t, err, ErrInvalidCredentials)
-	_, err = ts.Login(ctx, "colleague", changedPassword)
+	_, err = ts.Login(ctx, "colleague", changedPassword, testDevice)
 	assert.NoError(t, err)
 }
 
@@ -269,7 +282,7 @@ func TestChangePasswordRequiresTheCurrentPassword(t *testing.T) {
 	ts := newTestService(t, testSetupCode)
 	admin := ts.withAdmin(t)
 
-	_, err := ts.ChangePassword(context.Background(), admin.Principal, "wrong current", changedPassword)
+	_, err := ts.ChangePassword(context.Background(), admin.Principal, "wrong current", changedPassword, testDevice)
 
 	assert.ErrorIs(t, err, ErrWrongCurrentPassword)
 	assert.Contains(t, ts.logs.String(), "auth.password_change_rejected")
@@ -325,7 +338,7 @@ func TestDisablingAUserEndsTheirSessionsAndEnablingRestoresSignIn(t *testing.T) 
 	ts := newTestService(t, testSetupCode)
 	admin := ts.withAdmin(t)
 	user := ts.withUser(t, admin.Principal, "colleague")
-	session, err := ts.Login(ctx, "colleague", userPassword)
+	session, err := ts.Login(ctx, "colleague", userPassword, testDevice)
 	require.NoError(t, err)
 	disable, enable := true, false
 
@@ -338,7 +351,7 @@ func TestDisablingAUserEndsTheirSessionsAndEnablingRestoresSignIn(t *testing.T) 
 	enabled, err := ts.UpdateUser(ctx, admin.Principal, user.ID, UserPatch{Disabled: &enable})
 	require.NoError(t, err)
 	assert.Nil(t, enabled.DisabledAt)
-	_, err = ts.Login(ctx, "colleague", userPassword)
+	_, err = ts.Login(ctx, "colleague", userPassword, testDevice)
 	assert.NoError(t, err)
 	assert.Contains(t, ts.logs.String(), "users.updated")
 }
@@ -348,14 +361,14 @@ func TestResetPasswordForcesAChangeAndEndsSessions(t *testing.T) {
 	ts := newTestService(t, testSetupCode)
 	admin := ts.withAdmin(t)
 	user := ts.withUser(t, admin.Principal, "colleague")
-	session, err := ts.Login(ctx, "colleague", userPassword)
+	session, err := ts.Login(ctx, "colleague", userPassword, testDevice)
 	require.NoError(t, err)
 
 	require.NoError(t, ts.ResetPassword(ctx, admin.Principal, user.ID, changedPassword))
 
 	_, err = ts.Authenticate(ctx, session.Token)
 	assert.ErrorIs(t, err, security.ErrSessionNotFound)
-	issued, err := ts.Login(ctx, "colleague", changedPassword)
+	issued, err := ts.Login(ctx, "colleague", changedPassword, testDevice)
 	require.NoError(t, err)
 	assert.True(t, issued.Principal.MustChangePassword)
 	assert.NotContains(t, ts.logs.String(), changedPassword)
@@ -379,14 +392,14 @@ func TestDeleteUserRemovesTheAccountAndItsSessions(t *testing.T) {
 	ts := newTestService(t, testSetupCode)
 	admin := ts.withAdmin(t)
 	user := ts.withUser(t, admin.Principal, "colleague")
-	session, err := ts.Login(ctx, "colleague", userPassword)
+	session, err := ts.Login(ctx, "colleague", userPassword, testDevice)
 	require.NoError(t, err)
 
 	require.NoError(t, ts.DeleteUser(ctx, admin.Principal, user.ID))
 
 	_, err = ts.Authenticate(ctx, session.Token)
 	assert.ErrorIs(t, err, security.ErrSessionNotFound)
-	_, err = ts.Login(ctx, "colleague", userPassword)
+	_, err = ts.Login(ctx, "colleague", userPassword, testDevice)
 	assert.ErrorIs(t, err, ErrInvalidCredentials)
 }
 
@@ -395,7 +408,7 @@ func TestCleanupRemovesOnlyExpiredSessions(t *testing.T) {
 	ts := newTestService(t, testSetupCode)
 	old := ts.withAdmin(t)
 	ts.advance(SessionIdleTimeout + time.Hour)
-	current, err := ts.Login(ctx, "admin", adminPassword)
+	current, err := ts.Login(ctx, "admin", adminPassword, testDevice)
 	require.NoError(t, err)
 
 	removed, err := ts.CleanupExpiredSessions(ctx)

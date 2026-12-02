@@ -33,6 +33,17 @@ var accountErrors = map[error]accountErrorResponse{
 	accounts.ErrSelfModification:     {http.StatusConflict, apierror.CodeSelfModification, "Administrators cannot do this to their own account.", ""},
 	accounts.ErrLastAdministrator:    {http.StatusConflict, apierror.CodeLastAdministrator, "The last active administrator cannot be removed.", ""},
 	accounts.ErrPasswordUnchanged:    {http.StatusBadRequest, apierror.CodeValidationFailed, "", security.FieldNewPassword},
+
+	accounts.ErrSecondFactorCompleted:    {http.StatusConflict, apierror.CodeSecondFactorCompleted, "The sign-in is already complete.", ""},
+	accounts.ErrPasskeyAlreadyEnrolled:   {http.StatusForbidden, apierror.CodePasskeyAlreadyEnrolled, "The account already has a passkey; confirm with it.", ""},
+	accounts.ErrPasskeyNotEnrolled:       {http.StatusConflict, apierror.CodePasskeyNotEnrolled, "No passkey is enrolled for this account.", ""},
+	accounts.ErrPasskeyInvalid:           {http.StatusUnauthorized, apierror.CodePasskeyInvalid, "The passkey response was not accepted.", ""},
+	accounts.ErrRecoveryCodeInvalid:      {http.StatusUnauthorized, apierror.CodeRecoveryCodeInvalid, "The recovery code is wrong or already used.", ""},
+	accounts.ErrPasskeyNotFound:          {http.StatusNotFound, apierror.CodePasskeyNotFound, "The passkey does not exist.", ""},
+	accounts.ErrLastPasskey:              {http.StatusConflict, apierror.CodePasskeyLastOne, "The only passkey of an account cannot be removed.", ""},
+	accounts.ErrPasskeyAlreadyRegistered: {http.StatusConflict, apierror.CodePasskeyAlreadyRegistered, "This passkey is already registered.", ""},
+	accounts.ErrPasskeyLimit:             {http.StatusConflict, apierror.CodePasskeyLimit, "The account has the maximum number of passkeys.", ""},
+	accounts.ErrSessionNotFound:          {http.StatusNotFound, apierror.CodeSessionNotFound, "The session does not exist.", ""},
 }
 
 // issueSameAsCurrent is the field issue code for a new password equal to the current one.

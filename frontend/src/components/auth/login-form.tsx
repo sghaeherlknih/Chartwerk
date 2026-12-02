@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Sign-in form. On success the session cookie is set by the backend; the page then moves on to
- * the workspace, or to the password page when the start password must be replaced.
+ * Sign-in form, the first of two steps. On success the backend sets a short-lived session cookie
+ * that reaches only the passkey step; the page moves on there.
  */
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -12,7 +12,8 @@ import { FormField } from "@/components/form-field";
 import { SubmitButton } from "@/components/submit-button";
 import { apiRequest, setCsrfToken } from "@/lib/api";
 import type { SessionResponse } from "@/lib/api-types";
-import { API, ROUTES, USERNAME_MAX_LENGTH } from "@/lib/constants";
+import { API, USERNAME_MAX_LENGTH } from "@/lib/constants";
+import { nextRouteFor } from "@/lib/passkeys";
 import { useFieldErrorMessage } from "@/lib/use-error-message";
 import { useFormSubmit } from "./use-form-submit";
 
@@ -31,7 +32,7 @@ export function LoginForm() {
         password: String(data.get("password") ?? ""),
       });
       setCsrfToken(session.csrfToken);
-      router.replace(session.user.mustChangePassword ? ROUTES.password : ROUTES.home);
+      router.replace(nextRouteFor(session));
       router.refresh();
     });
   }

@@ -20,6 +20,38 @@ func (s *Service) ListUsers(ctx context.Context, limit, offset int) ([]store.Use
 	return s.store.Queries().ListUsers(ctx, limit, offset)
 }
 
+// PasskeyCounts returns how many passkeys each of the given accounts has; accounts without one are
+// missing from the map.
+func (s *Service) PasskeyCounts(ctx context.Context, userIDs []string) (map[string]int, error) {
+	return s.store.Queries().CountPasskeysByUser(ctx, userIDs)
+}
+
+// ResetPasskeys removes every passkey and recovery code of another account and ends its sessions,
+// for a user who lost both their device and their codes. At their next sign-in they enroll a new
+// passkey after the password. Administrators cannot reset their own passkeys this way.
+func (s *Service) ResetPasskeys(ctx context.Context, actor security.Principal, id string) error {
+	if id == actor.UserID {
+		return ErrSelfModification
+	}
+	var removed int64
+	err := s.store.InTx(ctx, func(q *store.Queries) error {
+		if err := q.LockUser(ctx, id); err != nil {
+			return err
+		}
+		var err error
+		if removed, err = q.DeleteUserPasskeys(ctx, id); err != nil {
+			return err
+		}
+		return q.DeleteUserSessions(ctx, id)
+	})
+	if err != nil {
+		return mapUserError(err)
+	}
+	s.logger.Warn(ctx, eventUserPasskeysReset, "administrator reset the passkeys of an account",
+		slog.String("actor_id", actor.UserID), slog.String("user_id", id), slog.Int64("passkeys", removed))
+	return nil
+}
+
 // CreateUser adds an account with a start password the user must change at first sign-in.
 func (s *Service) CreateUser(ctx context.Context, actor security.Principal, username, password, role string) (store.User, error) {
 	hash, err := s.hasher.Hash(ctx, password)

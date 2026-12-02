@@ -34,6 +34,14 @@ const (
 	CodeSetupCompleted         = "auth.setup_completed"
 	CodeSetupCodeInvalid       = "auth.setup_code_invalid"
 
+	// Second sign-in step (passkeys and recovery codes).
+	CodeSecondFactorRequired   = "auth.second_factor_required"
+	CodeSecondFactorCompleted  = "auth.second_factor_completed"
+	CodePasskeyAlreadyEnrolled = "auth.passkey_already_enrolled"
+	CodePasskeyNotEnrolled     = "auth.passkey_not_enrolled"
+	CodePasskeyInvalid         = "auth.passkey_invalid"
+	CodeRecoveryCodeInvalid    = "auth.recovery_code_invalid"
+
 	CodeMarketUnknownSymbol  = "market.unknown_symbol"
 	CodeMarketUnavailable    = "market.unavailable"
 	CodeMarketTooManyStreams = "market.too_many_streams"
@@ -67,6 +75,12 @@ const (
 	CodeUsernameTaken     = "users.username_taken"
 	CodeSelfModification  = "users.self_modification"
 	CodeLastAdministrator = "users.last_administrator"
+
+	CodePasskeyNotFound          = "passkeys.not_found"
+	CodePasskeyLastOne           = "passkeys.last_one"
+	CodePasskeyAlreadyRegistered = "passkeys.already_registered"
+	CodePasskeyLimit             = "passkeys.limit_reached"
+	CodeSessionNotFound          = "sessions.not_found"
 )
 
 // Envelope is the JSON body of every error response.

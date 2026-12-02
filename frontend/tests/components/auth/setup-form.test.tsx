@@ -35,15 +35,19 @@ describe("SetupForm", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("creates the administrator and opens the workspace", async () => {
+  it("creates the administrator and continues with the passkey enrollment", async () => {
     const calls = mockFetch(
-      jsonResponse(201, { user: { id: "1", username: "admin", role: "admin", mustChangePassword: false }, csrfToken: "c" }),
+      jsonResponse(201, {
+        user: { id: "1", username: "admin", role: "admin", mustChangePassword: false },
+        csrfToken: "c",
+        secondFactor: "enroll",
+      }),
     );
     renderWithIntl(<SetupForm />);
 
     await fill({ code: "synthetic-code", username: "admin", password: "a long password", confirm: "a long password" });
 
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/passkey"));
     expect(calls[0]).toMatchObject({
       url: "/auth/v1/setup",
       body: { code: "synthetic-code", username: "admin", password: "a long password" },

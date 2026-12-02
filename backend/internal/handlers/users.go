@@ -53,6 +53,7 @@ type userResponse struct {
 	MustChangePassword bool       `json:"mustChangePassword"`
 	CreatedAt          time.Time  `json:"createdAt"`
 	LastLoginAt        *time.Time `json:"lastLoginAt"`
+	Passkeys           int        `json:"passkeys"`
 }
 
 type userPageResponse struct {
@@ -90,11 +91,39 @@ func (h *UsersHandler) List(w http.ResponseWriter, r *http.Request) {
 		h.internalError(w, r, "list users", err)
 		return
 	}
+	ids := make([]string, 0, len(users))
+	for _, user := range users {
+		ids = append(ids, user.ID)
+	}
+	passkeys, err := h.accounts.PasskeyCounts(r.Context(), ids)
+	if err != nil {
+		h.internalError(w, r, "count passkeys", err)
+		return
+	}
 	items := make([]userResponse, 0, len(users))
 	for _, user := range users {
-		items = append(items, toUserResponse(user))
+		item := toUserResponse(user)
+		item.Passkeys = passkeys[user.ID]
+		items = append(items, item)
 	}
 	writeJSON(w, r, h.logger, http.StatusOK, userPageResponse{Items: items, Total: total, Limit: limit, Offset: offset})
+}
+
+// ResetPasskeys removes every passkey and recovery code of another account and ends its sessions.
+func (h *UsersHandler) ResetPasskeys(w http.ResponseWriter, r *http.Request) {
+	actor, ok := h.actor(w, r)
+	if !ok {
+		return
+	}
+	id, ok := h.targetID(w, r)
+	if !ok {
+		return
+	}
+	if err := h.accounts.ResetPasskeys(r.Context(), actor, id); err != nil {
+		h.writeError(w, r, "reset passkeys", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // Create adds an account with a start password.

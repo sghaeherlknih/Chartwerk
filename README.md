@@ -2,7 +2,7 @@
 
 Selbst gehostete Chart-Plattform für Krypto und US-Aktien: Live-Kurse von Binance (ohne API-Key) und
 optional von Alpaca (kostenlose Schlüssel), Indikatoren, Zeichenwerkzeuge, Alarme, Paper-Trading,
-Strategietester, eigene Skripte und Screener. Anmeldung mit
+Strategietester, eigene Skripte und Screener. Anmeldung mit Passwort und Passkey,
 Nutzerverwaltung, Weboberfläche für PC und Handy, am Handy als App installierbar und mit Push-Mitteilungen.
 
 ## Funktionen
@@ -22,6 +22,7 @@ Nutzerverwaltung, Weboberfläche für PC und Handy, am Handy als App installierb
 | **Skripte** | Eigene Indikatoren und Signale in der kleinen Sprache ChartScript (Editor mit Prüfung beim Tippen und Kurzreferenz). Ergebnis als Linien im Chart oder als Strategie im Tester. |
 | **Bar-Replay** | Chart ab einem gewählten Zeitpunkt Kerze für Kerze abspielen. |
 | **Export** | Geladene Kerzen samt Indikatorwerten als CSV (Excel-Format oder Standard). |
+| **Anmeldung** | Benutzername und Passwort, danach immer ein Passkey (Fingerabdruck, Gesichtserkennung oder Geräte-PIN). Beim ersten Login richtet jeder Nutzer seinen Passkey ein und bekommt zehn Einmal-Wiederherstellungscodes. Unter **Sicherheit** weitere Passkeys hinzufügen, umbenennen und entfernen, neue Codes erzeugen und aktive Sitzungen auf anderen Geräten beenden. Admins setzen die Passkeys anderer Nutzer zurück. |
 | **Geräte** | Chart-Einstellungen, Watchlists, Zeichnungen, Alarme, Skripte und Depot liegen auf dem Server und sind auf PC und Handy gleich. |
 
 Tastatur im Chart: `Esc` bricht ab, `Entf` löscht die gewählte Zeichnung, `Strg+Z` / `Strg+Y` für Rückgängig
@@ -68,7 +69,7 @@ hängt nur das Frontend an das Traefik-Netz und setzt die Labels. Domain, Netz u
    |---|---|---|
    | `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Zugang zur mitgelieferten Datenbank | `chartwerk`, `chartwerk`, zufällig |
    | `SETUP_CODE` | einmaliger Code für das erste Admin-Konto, mindestens 16 Zeichen | zufällig |
-   | `CHARTWERK_HOST` | öffentlicher Hostname ohne `https://` | `charts.example.org` |
+   | `CHARTWERK_HOST` | öffentlicher Hostname ohne `https://`. Die Passkeys hängen daran (siehe „Passkeys“) | `charts.example.org` |
    | `TRAEFIK_NETWORK` | externes Docker-Netz, das Traefik beobachtet (Standard `proxy`) | `proxy` |
    | `TRAEFIK_ENTRYPOINT` | HTTPS-Entrypoint in deiner Traefik-Konfiguration (Standard `websecure`) | `websecure` |
    | `TRAEFIK_CERTRESOLVER` | optional: Zertifikats-Resolver, falls nicht am Entrypoint gesetzt | `letsencrypt` |
@@ -84,11 +85,12 @@ hängt nur das Frontend an das Traefik-Netz und setzt die Labels. Domain, Netz u
    Das Backend legt die Datenbanktabellen beim Start selbst an und startet erst, wenn die Datenbank bereit ist.
    `docker compose ps` zeigt nach etwa 30 Sekunden alle drei Container als `healthy`.
 4. `https://<CHARTWERK_HOST>` öffnen. Solange kein Konto existiert, erscheint die Ersteinrichtung: Setup-Code,
-   Benutzername und Passwort eingeben. Dieses Konto ist Administrator.
+   Benutzername und Passwort eingeben. Dieses Konto ist Administrator. Danach richtest du deinen Passkey ein
+   und bekommst die Wiederherstellungscodes angezeigt, einmalig. Lege sie sicher ab, etwa im Passwort-Manager.
 5. `SETUP_CODE` in der `.env` leeren und den Befehl aus Schritt 3 noch einmal ausführen. Die Ersteinrichtung
    ist ohnehin gesperrt, sobald ein Konto existiert. Ohne Code ist sie zusätzlich abgeschaltet.
 6. Konten für weitere Personen legst du unter **Nutzer → Nutzer anlegen** an. Das Startpasswort gibst du
-   weiter, beim ersten Login muss es geändert werden.
+   weiter. Beim ersten Login richtet die Person ihren Passkey ein und ändert danach das Startpasswort.
 
 ### Am Handy als App
 
@@ -100,6 +102,36 @@ eigenem Symbol und ohne Browserleiste:
 
 Voraussetzung ist der Aufruf über `https://` mit der Domain. Offline funktioniert die App nicht, sie braucht
 die Live-Daten.
+
+### Passkeys
+
+Nach dem Passwort verlangt Chartwerk bei jeder Anmeldung einen Passkey. Das Passwort allein öffnet nur diesen
+zweiten Schritt, und der läuft nach 10 Minuten ab. Der private Schlüssel bleibt auf dem Gerät, der Server
+speichert nur den öffentlichen.
+
+- **Adresse:** Ein Passkey gilt nur für den Hostnamen, auf dem er eingerichtet wurde. Compose bindet ihn an
+  `CHARTWERK_HOST`. Ändert sich die Domain, funktioniert kein Passkey mehr. Jeder meldet sich dann mit einem
+  Wiederherstellungscode an und richtet unter **Sicherheit** einen neuen Passkey ein, oder ein Admin setzt
+  die Passkeys zurück.
+- **Handy und PC:** Am besten richtet jeder einen zweiten Passkey auf einem anderen Gerät ein
+  (**Sicherheit → Passkey hinzufügen**). Passkeys aus Google- oder Apple-Konto, Windows Hello und
+  Sicherheitsschlüssel wie YubiKey funktionieren.
+- **Gerät verloren:** mit einem Wiederherstellungscode anmelden. Jeder Code gilt einmal. Unter **Sicherheit**
+  den alten Passkey entfernen und neue Codes erzeugen.
+- **Passkey und Codes verloren:** Ein Admin wählt unter **Nutzer** bei der Person **Passkeys zurücksetzen**.
+  Sie wird überall abgemeldet und richtet beim nächsten Login einen neuen Passkey ein.
+- **Notfall, einziger Admin ausgesperrt:** Auf der VM die Passkeys des Kontos in der Datenbank löschen.
+  Beim nächsten Login mit dem Passwort richtet das Konto einen neuen Passkey ein. Datenbank öffnen:
+
+  ```sh
+  docker exec -it chartwerk-db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+  ```
+
+  Dann, mit dem echten Benutzernamen statt `NAME`:
+
+  ```sql
+  DELETE FROM passkeys WHERE user_id = (SELECT id FROM users WHERE username = 'NAME');
+  ```
 
 ### US-Aktien einschalten
 
@@ -210,7 +242,8 @@ Nach dem Start:
 
 - [ ] `docker compose ps`: alle drei Container `healthy`
 - [ ] Ersteinrichtung erledigt, danach `SETUP_CODE` geleert und Stack neu gestartet
-- [ ] Anmeldung am PC und am Handy über `https://` funktioniert
+- [ ] Anmeldung am PC und am Handy über `https://` funktioniert, Passkey eingerichtet, ein zweiter Passkey auf
+      einem anderen Gerät hinzugefügt, Wiederherstellungscodes sicher abgelegt
 - [ ] Chart zeigt Live-Kurse (die Kerze bewegt sich, Status „Live")
 - [ ] Ein Test-Alarm knapp am Kurs löst aus
 - [ ] Am Handy als App installiert (siehe oben)
@@ -235,7 +268,9 @@ sind, müssen erhalten bleiben.
   keine Mindestmengen, kein Hebel.
 - Strategietester und Replay arbeiten mit den im Chart geladenen Kerzen, nicht mit der kompletten Historie.
 - ChartScript ist eine eigene kleine Sprache, kein Pine Script.
-- Kein Passwort-Reset per E-Mail: Admins setzen Passwörter unter **Nutzer** zurück.
+- Kein Passwort-Reset per E-Mail: Admins setzen Passwörter und Passkeys unter **Nutzer** zurück.
+- Passkeys brauchen `https://` mit der eingerichteten Domain (lokal geht `http://localhost`, aber nicht
+  `127.0.0.1`) und einen Browser oder ein Gerät mit Passkey-Unterstützung.
 
 ## Lokaler Test-Stack
 
@@ -243,7 +278,8 @@ sind, müssen erhalten bleiben.
 docker compose -p chartwerk-test -f docker-compose.yaml -f docker-compose.test.yaml up -d --build
 ```
 
-Oberfläche unter `http://127.0.0.1:3010`, Backend unter `http://127.0.0.1:3110/healthz`, PostgreSQL auf
+Oberfläche unter `http://localhost:3010` (nicht `127.0.0.1`: Passkeys verweigern IP-Adressen, der Test-Stack
+bindet sie an `localhost:3010`), Backend unter `http://127.0.0.1:3110/healthz`, PostgreSQL auf
 `127.0.0.1:55442`. Die Ports sind so gewählt, dass sie nicht mit anderen lokalen Projekten kollidieren.
 Wegwerfen samt Datenbank: denselben Befehl mit `down -v` statt `up -d --build`.
 
@@ -258,7 +294,9 @@ Das Backend-Skript startet eine frische Wegwerf-Datenbank und räumt sie danach 
 Containernamen verwendet, beendet es auch einen laufenden lokalen Test-Stack.
 
 Die Frontend-Tests enthalten automatische Barrierefreiheits-Prüfungen (axe-core, WCAG 2.2 AA) für Anmeldung,
-Kopfzeile, Nutzerverwaltung, Screener, Benachrichtigungen, Chart mit allen Seitenleisten und die wichtigsten Dialoge.
+Passkey-Schritt, Kopfzeile, Nutzerverwaltung, Sicherheit, Screener, Benachrichtigungen, Chart mit allen
+Seitenleisten und die wichtigsten Dialoge. Die Backend-Tests prüfen Passkeys mit einem virtuellen Gerät, das
+echte Schlüssel erzeugt und signiert (`backend/internal/testsupport/passkeytest`).
 
 Last-Test gegen einen laufenden Stack (simuliert mehrere Nutzer mit Live-Charts):
 
@@ -286,8 +324,11 @@ Tabellen.
 - Push sendet das Backend nur an die bekannten Push-Dienste über HTTPS, ohne Weiterleitungen und nie an interne
   Adressen. Adresse und Schlüssel eines Geräts gibt die API nie zurück, Testnachrichten sind auf 5 in 10 Minuten
   begrenzt.
-- Es gibt keinen zweiten Faktor. Wer das Tool öffentlich ins Internet stellt, sollte ein langes Passwort
-  nutzen oder den Zugang über VPN oder eine Traefik-Middleware zusätzlich absichern.
+- Zweiter Faktor ist Pflicht: Nach dem Passwort braucht jede Anmeldung einen Passkey (WebAuthn) oder einen
+  Einmal-Wiederherstellungscode. Erst dann gibt es eine neue Sitzung mit vollen Rechten. Das Passwort allein
+  erreicht nur den Passkey-Schritt, für höchstens 10 Minuten. Wiederherstellungscodes liegen nur als Hash in
+  der Datenbank, Versuche sind pro Konto und Adresse begrenzt. Ein kopierter Passkey (Signaturzähler steigt
+  nicht) wird abgewiesen.
 - Der Code ist nicht von Dritten geprüft. Vor dem öffentlichen Betrieb gehören Review und Test durch einen
   Menschen dazu.
 

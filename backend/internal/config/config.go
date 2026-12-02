@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -35,6 +37,10 @@ const (
 
 	EnvAlpacaKeyID     = "ALPACA_KEY_ID"
 	EnvAlpacaSecretKey = "ALPACA_SECRET_KEY"
+
+	EnvPasskeyRPID    = "WEBAUTHN_RP_ID"
+	EnvPasskeyOrigins = "WEBAUTHN_RP_ORIGINS"
+	EnvPasskeyName    = "WEBAUTHN_RP_NAME"
 )
 
 // SSL modes accepted for the database connection. Modes that encrypt without verifying the
@@ -83,6 +89,16 @@ const (
 	// A setup code protects the creation of the first administrator; short codes are guessable.
 	minSetupCodeLength = 16
 	maxSetupCodeBytes  = 256
+
+	// Passkeys are bound to the address the browser shows. The defaults fit a local run on
+	// http://localhost:3000; Compose sets the real address (README, "Passkeys").
+	DefaultPasskeyRPID    = "localhost"
+	DefaultPasskeyOrigins = "http://localhost:3000"
+	DefaultPasskeyName    = "Chartwerk"
+	maxHostnameLength     = 253
+	maxPasskeyOrigins     = 5
+	maxPasskeyNameLength  = 64
+	localHostname         = "localhost"
 )
 
 // identifierPattern restricts host, database and user names to characters that cannot break out
@@ -150,6 +166,19 @@ type AuthConfig struct {
 	// ClientIPHeader names the header the trusted reverse proxy sets to the client address.
 	// Empty means requests arrive without a proxy and the TCP peer address is used.
 	ClientIPHeader string
+	// Passkeys binds the second sign-in step to the public address of the app.
+	Passkeys PasskeyConfig
+}
+
+// PasskeyConfig binds passkeys (WebAuthn) to the address of the app. A passkey works only on the
+// hostname it was created for, so changing RelyingPartyID later makes every passkey unusable.
+type PasskeyConfig struct {
+	// RelyingPartyID is the public hostname without scheme or port, e.g. chartwerk.example.org.
+	RelyingPartyID string
+	// Origins are the full addresses a browser may use, e.g. https://chartwerk.example.org.
+	Origins []string
+	// DisplayName is the name the device shows in its passkey prompt.
+	DisplayName string
 }
 
 // HTTPConfig holds the listener port and the limits that bound every request.
@@ -294,6 +323,84 @@ func (r *envReader) authConfig() AuthConfig {
 	return AuthConfig{
 		SetupCode:      r.setupCode(),
 		ClientIPHeader: r.clientIPHeader(),
+		Passkeys:       r.passkeyConfig(),
+	}
+}
+
+// passkeyConfig reads the passkey address. Origins must be https on the hostname or one of its
+// subdomains; plain http is accepted for localhost only, because passkeys need a secure context
+// and an http origin on a real host would be a misconfiguration worth stopping on.
+func (r *envReader) passkeyConfig() PasskeyConfig {
+	cfg := PasskeyConfig{
+		RelyingPartyID: strings.ToLower(r.optional(EnvPasskeyRPID, DefaultPasskeyRPID)),
+		DisplayName:    r.optional(EnvPasskeyName, DefaultPasskeyName),
+	}
+	for _, origin := range strings.Split(r.optional(EnvPasskeyOrigins, DefaultPasskeyOrigins), ",") {
+		if trimmed := strings.TrimSpace(origin); trimmed != "" {
+			cfg.Origins = append(cfg.Origins, trimmed)
+		}
+	}
+	if !isHostname(cfg.RelyingPartyID) {
+		r.fail(EnvPasskeyRPID, "must be the hostname the browser shows, without scheme, port or path (no IP address)")
+	}
+	if len(cfg.Origins) == 0 || len(cfg.Origins) > maxPasskeyOrigins {
+		r.fail(EnvPasskeyOrigins, fmt.Sprintf("must list 1 to %d addresses such as https://host", maxPasskeyOrigins))
+	}
+	for _, origin := range cfg.Origins {
+		if !isOriginOf(origin, cfg.RelyingPartyID) {
+			r.fail(EnvPasskeyOrigins, "must contain only https addresses on "+EnvPasskeyRPID+" or its subdomains (http only for localhost)")
+			break
+		}
+	}
+	if len([]rune(cfg.DisplayName)) > maxPasskeyNameLength {
+		r.fail(EnvPasskeyName, fmt.Sprintf("must be at most %d characters", maxPasskeyNameLength))
+	}
+	return cfg
+}
+
+// isHostname accepts a DNS hostname (letters, digits, '-', dots) and rejects IP addresses, which
+// browsers do not allow as a passkey relying party.
+func isHostname(host string) bool {
+	if host == "" || len(host) > maxHostnameLength || net.ParseIP(host) != nil {
+		return false
+	}
+	for _, label := range strings.Split(host, ".") {
+		if label == "" || strings.HasPrefix(label, "-") || strings.HasSuffix(label, "-") {
+			return false
+		}
+		for _, c := range label {
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// isOriginOf reports whether origin is exactly scheme://host[:port] for hostname or one of its
+// subdomains, with https (or http on localhost).
+func isOriginOf(origin, hostname string) bool {
+	parsed, err := url.Parse(origin)
+	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host != hostname && !strings.HasSuffix(host, "."+hostname) {
+		return false
+	}
+	if port := parsed.Port(); port != "" {
+		number, err := strconv.Atoi(port)
+		if err != nil || number < minPort || number > maxPort {
+			return false
+		}
+	}
+	switch parsed.Scheme {
+	case "https":
+		return true
+	case "http":
+		return host == localHostname
+	default:
+		return false
 	}
 }
 

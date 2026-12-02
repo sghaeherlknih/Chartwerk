@@ -1,6 +1,7 @@
 /**
- * Layout of the signed-in app. It renders only for a valid session whose start password has been
- * replaced; everybody else is redirected. (The backend enforces the same rules on every request.)
+ * Layout of the signed-in app. It renders only for a valid session that passed the passkey step
+ * and whose start password has been replaced; everybody else is redirected. (The backend enforces
+ * the same rules on every request.)
  *
  * The app fills the viewport: the header stays on top and each page decides how to use the space
  * below (the chart fills it, other pages scroll inside it).
@@ -19,14 +20,15 @@ import { PushSync } from "@/features/push/push-sync";
 import { ScriptsProvider } from "@/features/script/scripts-provider";
 import { getSession } from "@/lib/api.server";
 import { ROUTES } from "@/lib/constants";
+import { nextRouteFor } from "@/lib/passkeys";
 
 export default async function AppLayout({ children }: Readonly<{ children: ReactNode }>) {
   const session = await getSession();
   if (!session) {
     redirect(ROUTES.login);
   }
-  if (session.user.mustChangePassword) {
-    redirect(ROUTES.password);
+  if (session.secondFactor !== "complete" || session.user.mustChangePassword) {
+    redirect(nextRouteFor(session));
   }
   const t = await getTranslations("nav");
   return (

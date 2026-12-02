@@ -20,6 +20,7 @@ import (
 	"backend/internal/config"
 	"backend/internal/logging"
 	"backend/internal/testsupport"
+	"backend/internal/testsupport/passkeytest"
 )
 
 // Synthetic values used by the HTTP integration tests - never real credentials.
@@ -37,6 +38,12 @@ type Server struct {
 	URL  string
 	tls  *httptest.Server
 	logs *syncBuffer
+
+	// passkeys is the relying party the virtual devices answer for; devices holds the current
+	// device of each account by username, as the account owner's phone would.
+	passkeys config.PasskeyConfig
+	mu       sync.Mutex
+	devices  map[string]*passkeytest.Authenticator
 }
 
 // NewServer starts the backend on a fresh database with setup enabled and the client IP taken
@@ -73,7 +80,40 @@ func NewServerWith(t *testing.T, configure func(cfg *config.Config)) *Server {
 		server.Close()
 		application.Close()
 	})
-	return &Server{t: t, URL: server.URL, tls: server, logs: logs}
+	return &Server{t: t, URL: server.URL, tls: server, logs: logs, passkeys: cfg.Auth.Passkeys, devices: map[string]*passkeytest.Authenticator{}}
+}
+
+// NewDevice gives the account a new virtual passkey device and returns it. It replaces the
+// device a previous enrollment left, e.g. after an administrator reset the account's passkeys.
+func (s *Server) NewDevice(username string) *passkeytest.Authenticator {
+	s.t.Helper()
+	device := s.StrayDevice()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.devices[username] = device
+	return device
+}
+
+// StrayDevice returns a virtual device for the right site that belongs to no account.
+func (s *Server) StrayDevice() *passkeytest.Authenticator {
+	s.t.Helper()
+	device, err := passkeytest.New(s.passkeys.RelyingPartyID, s.passkeys.Origins[0])
+	if err != nil {
+		s.t.Fatalf("create virtual passkey device: %v", err)
+	}
+	return device
+}
+
+// Device returns the account's current virtual device.
+func (s *Server) Device(username string) *passkeytest.Authenticator {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	device, ok := s.devices[username]
+	if !ok {
+		s.t.Fatalf("account %q has no virtual passkey device", username)
+	}
+	return device
 }
 
 // Logs returns everything the backend logged so far.
@@ -91,10 +131,11 @@ func (s *Server) NewClient() *Client {
 	// httptest.Server.Client returns one shared client; each test client needs its own jar, so
 	// only the TLS-trusting transport is reused.
 	httpClient := &http.Client{Transport: s.tls.Client().Transport, Jar: jar}
-	return &Client{t: s.t, base: s.URL, http: httpClient, headers: http.Header{}}
+	return &Client{t: s.t, server: s, base: s.URL, http: httpClient, headers: http.Header{}}
 }
 
-// AdminClient completes setup and returns the signed-in administrator's client.
+// AdminClient completes setup and the administrator's passkey enrollment, and returns the fully
+// signed-in administrator's client.
 func (s *Server) AdminClient() *Client {
 	s.t.Helper()
 	client := s.NewClient()
@@ -104,16 +145,97 @@ func (s *Server) AdminClient() *Client {
 	if response.Status != http.StatusCreated {
 		s.t.Fatalf("setup failed with %d: %s", response.Status, response.Body)
 	}
+	client.CompleteSecondStep(AdminUsername, response)
 	return client
 }
 
 // Client sends JSON requests and keeps the session cookie and CSRF token like the frontend does.
 type Client struct {
 	t       *testing.T
+	server  *Server
 	base    string
 	http    *http.Client
 	headers http.Header
 	CSRF    string
+	// RecoveryCodes holds the codes of the last passkey enrollment of this client.
+	RecoveryCodes []string
+}
+
+// Second-step states a session response reports in "secondFactor".
+const (
+	SecondFactorEnroll   = "enroll"
+	SecondFactorVerify   = "verify"
+	SecondFactorComplete = "complete"
+)
+
+// SignIn signs in like the login page and then completes the passkey step like the browser:
+// it enrolls a new virtual device when the account has no passkey and confirms with the
+// account's device otherwise. It returns the password step's response; when that fails, no
+// second step is tried.
+func (c *Client) SignIn(username, password string) Response {
+	c.t.Helper()
+	response := c.Do(http.MethodPost, "/auth/v1/login", map[string]string{"username": username, "password": password})
+	if response.Status == http.StatusOK {
+		c.CompleteSecondStep(username, response)
+	}
+	return response
+}
+
+// CompleteSecondStep finishes the passkey step the given session response asks for.
+func (c *Client) CompleteSecondStep(username string, session Response) {
+	c.t.Helper()
+	var body struct {
+		SecondFactor string `json:"secondFactor"`
+	}
+	session.Decode(c.t, &body)
+	switch body.SecondFactor {
+	case SecondFactorEnroll:
+		c.EnrollPasskey(c.server.NewDevice(username))
+	case SecondFactorVerify:
+		if response := c.VerifyPasskey(c.server.Device(username)); response.Status != http.StatusOK {
+			c.t.Fatalf("passkey verification failed with %d: %s", response.Status, response.Body)
+		}
+	case SecondFactorComplete:
+	default:
+		c.t.Fatalf("session response without second-step state: %s", session.Body)
+	}
+}
+
+// EnrollPasskey enrolls device as the account's first passkey and keeps the recovery codes.
+func (c *Client) EnrollPasskey(device *passkeytest.Authenticator) Response {
+	c.t.Helper()
+	options := c.Do(http.MethodPost, "/auth/v1/passkeys/enroll/begin", nil)
+	if options.Status != http.StatusOK {
+		c.t.Fatalf("passkey enrollment did not start (%d): %s", options.Status, options.Body)
+	}
+	answer, err := device.Register(options.Body)
+	if err != nil {
+		c.t.Fatalf("answer passkey enrollment: %v", err)
+	}
+	finish := c.DoRaw(http.MethodPost, "/auth/v1/passkeys/enroll/finish", "application/json", answer)
+	if finish.Status != http.StatusOK {
+		c.t.Fatalf("passkey enrollment failed with %d: %s", finish.Status, finish.Body)
+	}
+	var result struct {
+		RecoveryCodes []string `json:"recoveryCodes"`
+	}
+	finish.Decode(c.t, &result)
+	c.RecoveryCodes = result.RecoveryCodes
+	return finish
+}
+
+// VerifyPasskey confirms the sign-in with device and returns the finishing response.
+func (c *Client) VerifyPasskey(device *passkeytest.Authenticator) Response {
+	c.t.Helper()
+	options := c.Do(http.MethodPost, "/auth/v1/passkeys/verify/begin", nil)
+	if options.Status != http.StatusOK {
+		c.t.Fatalf("passkey verification did not start (%d): %s", options.Status, options.Body)
+	}
+	answer, err := device.Assert(options.Body)
+	if err != nil {
+		c.t.Fatalf("answer passkey verification: %v", err)
+	}
+	return c.DoRaw(http.MethodPost, "/auth/v1/passkeys/verify/finish", "application/json", answer)
 }
 
 // OpenStream starts a GET request and returns the response without reading its body, for
@@ -192,9 +314,19 @@ func (c *Client) DoRaw(method, path, contentType string, payload []byte) Respons
 func (c *Client) rememberCSRF(response Response) {
 	var session struct {
 		CSRFToken string `json:"csrfToken"`
+		// The passkey enrollment wraps the session next to the recovery codes.
+		Session struct {
+			CSRFToken string `json:"csrfToken"`
+		} `json:"session"`
 	}
-	if json.Unmarshal(response.Body, &session) == nil && session.CSRFToken != "" {
+	if json.Unmarshal(response.Body, &session) != nil {
+		return
+	}
+	switch {
+	case session.CSRFToken != "":
 		c.CSRF = session.CSRFToken
+	case session.Session.CSRFToken != "":
+		c.CSRF = session.Session.CSRFToken
 	}
 }
 

@@ -11,7 +11,7 @@ const USER = { id: "11111111-1111-4111-8111-111111111111", username: "anna", rol
 
 function renderSettings() {
   renderWithIntl(
-    <SessionProvider session={{ user: USER, csrfToken: "synthetic-csrf" }}>
+    <SessionProvider session={{ user: USER, csrfToken: "synthetic-csrf", secondFactor: "complete" }}>
       <PushSettings />
     </SessionProvider>,
   );

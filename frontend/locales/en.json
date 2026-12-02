@@ -47,6 +47,108 @@
     "back": "Back to the chart",
     "note": "Changing it signs out all your other sessions."
   },
+  "secondStep": {
+    "eyebrow": "Second step",
+    "enrollTitle": "Set up a passkey",
+    "verifyTitle": "Confirm with your passkey",
+    "signedInAs": "Password correct for {username}.",
+    "enrollIntro": "Chartwerk protects every account with a passkey as well. Set one up on this device now: a fingerprint, face recognition or the device PIN is enough. You then get recovery codes, shown once.",
+    "verifyIntro": "Confirm the sign-in with your passkey (fingerprint, face recognition or device PIN).",
+    "enrollSubmit": "Set up passkey",
+    "verifySubmit": "Confirm with passkey",
+    "working": "Waiting for your device …",
+    "useRecoveryCode": "Device not at hand? Use a recovery code",
+    "recoveryLabel": "Recovery code",
+    "recoveryHint": "Each code works once. Case and dashes do not matter.",
+    "recoverySubmit": "Sign in with code",
+    "recoveryBack": "Back to passkey",
+    "signOut": "Cancel and sign out",
+    "note": "Your passkey's private key never leaves your device. Without the second step the sign-in ends after 10 minutes."
+  },
+  "recoveryCodes": {
+    "title": "Your recovery codes",
+    "explanation": "Use these codes to sign in when your passkey is not available. Each code works exactly once. Keep them safe, for example in your password manager – they are shown only now.",
+    "listLabel": "Recovery codes",
+    "copy": "Copy all",
+    "copied": "Copied to the clipboard.",
+    "copyFailed": "Copying is not possible. Please write the codes down.",
+    "confirm": "I have saved the codes safely.",
+    "continue": "Continue to Chartwerk"
+  },
+  "security": {
+    "eyebrow": "Account",
+    "title": "Security",
+    "intro": "Your passkeys, recovery codes and the devices you are signed in on.",
+    "addressNote": "Passkeys work only for the address Chartwerk runs on. If the address changes, every account needs a new passkey.",
+    "passkeys": {
+      "title": "Passkeys",
+      "intro": "A passkey confirms every sign-in. A second passkey, for example on your phone, helps when a device gets lost.",
+      "loading": "Loading passkeys …",
+      "unnamed": "Unnamed passkey",
+      "created": "Set up on {date}",
+      "lastUsed": "last used {date}",
+      "neverUsed": "never used",
+      "nameLabel": "Name for another passkey",
+      "nameHint": "Optional, e.g. “Phone” or “YubiKey”.",
+      "add": "Add passkey",
+      "added": "The passkey was added.",
+      "rename": "Rename",
+      "renameFor": "Rename {name}",
+      "renameLabel": "New name",
+      "renamed": "The passkey was renamed.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "remove": "Remove",
+      "removeFor": "Remove {name}",
+      "confirmRemove": "Really remove",
+      "removed": "{name} was removed.",
+      "onlyOne": "Your only passkey cannot be removed. Add another one first."
+    },
+    "recoveryCodes": {
+      "title": "Recovery codes",
+      "intro": "For emergencies, when no passkey is at hand.",
+      "loading": "Loading …",
+      "unused": "{count, plural, =0 {No codes left.} one {# code left.} other {# codes left.}}",
+      "fewLeft": "Only a few codes are left. Create new ones so you are not locked out in an emergency.",
+      "renew": "Create new codes",
+      "confirmQuestion": "New codes replace all previous ones immediately. Old codes stop working.",
+      "confirmRenew": "Create new codes",
+      "cancel": "Cancel",
+      "done": "Done"
+    },
+    "sessions": {
+      "title": "Active sessions",
+      "intro": "You are signed in here right now. End sessions you do not recognise, then change your password.",
+      "loading": "Loading sessions …",
+      "device": "{browser} on {system}",
+      "signedInSince": "signed in since {date}",
+      "lastSeen": "last active {date}",
+      "current": "This device",
+      "pending": "Passkey pending",
+      "end": "End",
+      "endFor": "End session {device}",
+      "ended": "The session {device} was ended.",
+      "endOthers": "End all others",
+      "endedOthers": "{count, plural, =0 {There were no other sessions.} one {# session was ended.} other {# sessions were ended.}}"
+    },
+    "devices": {
+      "browser": {
+        "chrome": "Chrome",
+        "edge": "Edge",
+        "firefox": "Firefox",
+        "safari": "Safari",
+        "other": "Unknown browser"
+      },
+      "system": {
+        "windows": "Windows",
+        "macos": "macOS",
+        "linux": "Linux",
+        "android": "Android",
+        "ios": "iOS",
+        "other": "an unknown system"
+      }
+    }
+  },
   "nav": {
     "main": "Main navigation",
     "skipToContent": "Skip to content",
@@ -58,7 +160,8 @@
     "logout": "Sign out",
     "roleAdmin": "Admin",
     "roleUser": "User",
-    "notifications": "Notifications"
+    "notifications": "Notifications",
+    "security": "Security"
   },
   "users": {
     "eyebrow": "Administration",
@@ -77,6 +180,8 @@
     "statusActive": "Active",
     "statusDisabled": "Disabled",
     "statusMustChange": "Start password",
+    "statusNoPasskey": "No passkey",
+    "passkeyCount": "{count, plural, one {# passkey} other {# passkeys}}",
     "never": "Never",
     "you": "You",
     "actionsFor": "Actions for {username}",
@@ -85,6 +190,7 @@
     "disable": "Disable",
     "enable": "Enable",
     "resetPassword": "Reset password",
+    "resetPasskeys": "Reset passkeys",
     "delete": "Delete",
     "previous": "Previous",
     "next": "Next",
@@ -93,6 +199,7 @@
     "updated": "{username} was updated.",
     "deleted": "{username} was deleted.",
     "passwordReset": "The password of {username} was reset.",
+    "passkeysReset": "The passkeys of {username} were reset.",
     "createTitle": "Create user",
     "createDescription": "Pass the start password on to the person. They must change it at first sign-in.",
     "fieldUsername": "Username",
@@ -106,6 +213,9 @@
     "resetTitle": "Reset password",
     "resetDescription": "{username} is signed out everywhere and must choose their own password at the next sign-in.",
     "resetSubmit": "Reset",
+    "resetPasskeysTitle": "Reset passkeys?",
+    "resetPasskeysDescription": "All passkeys and recovery codes of {username} are deleted and {username} is signed out everywhere. At the next sign-in {username} sets up a new passkey.",
+    "resetPasskeysSubmit": "Reset",
     "deleteTitle": "Delete user?",
     "deleteDescription": "{username} will be deleted permanently. This cannot be undone.",
     "deleteSubmit": "Delete permanently",
@@ -131,7 +241,13 @@
       "wrong_current_password": "The current password is wrong.",
       "setup_disabled": "Setup is not enabled on this server.",
       "setup_completed": "Setup has already been completed. Please sign in.",
-      "setup_code_invalid": "The setup code is wrong."
+      "setup_code_invalid": "The setup code is wrong.",
+      "second_factor_required": "Confirm the sign-in with your passkey first.",
+      "second_factor_completed": "The sign-in is already complete. Reload the page.",
+      "passkey_already_enrolled": "This account already has a passkey. Sign in with it.",
+      "passkey_not_enrolled": "This account has no passkey yet. Reload the page.",
+      "passkey_invalid": "The passkey could not be confirmed. Try again.",
+      "recovery_code_invalid": "The recovery code is wrong or was already used."
     },
     "request": {
       "rate_limited": "Too many attempts. Wait a few minutes and try again.",
@@ -146,6 +262,22 @@
       "username_taken": "The username is already taken.",
       "self_modification": "This is not possible for your own account.",
       "last_administrator": "The last active administrator cannot be removed."
+    },
+    "passkeys": {
+      "not_found": "This passkey no longer exists.",
+      "last_one": "The last passkey cannot be removed.",
+      "already_registered": "This passkey is already set up.",
+      "limit_reached": "You reached the maximum of 10 passkeys. Remove one first."
+    },
+    "sessions": {
+      "not_found": "This session no longer exists."
+    },
+    "webauthn": {
+      "cancelled": "The prompt was cancelled or timed out. Try again.",
+      "unsupported": "This browser does not support passkeys. Use a current browser.",
+      "already_on_device": "This device already holds a passkey for your account.",
+      "wrong_address": "Passkeys work only on the configured address. Open Chartwerk there (locally: localhost instead of 127.0.0.1).",
+      "failed": "The passkey could not be used. Try again."
     },
     "network": {
       "unavailable": "The server cannot be reached. Check the connection and try again.",

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * One-time setup form that creates the first administrator.
+ * One-time setup form that creates the first administrator, who then enrolls a passkey.
  */
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -11,7 +11,8 @@ import { FormField } from "@/components/form-field";
 import { SubmitButton } from "@/components/submit-button";
 import { apiRequest, setCsrfToken } from "@/lib/api";
 import type { SessionResponse } from "@/lib/api-types";
-import { API, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, ROUTES, USERNAME_MAX_LENGTH } from "@/lib/constants";
+import { API, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, USERNAME_MAX_LENGTH } from "@/lib/constants";
+import { nextRouteFor } from "@/lib/passkeys";
 import { useFieldErrorMessage } from "@/lib/use-error-message";
 import { useFormSubmit } from "./use-form-submit";
 
@@ -36,7 +37,7 @@ export function SetupForm() {
         password,
       });
       setCsrfToken(session.csrfToken);
-      router.replace(ROUTES.home);
+      router.replace(nextRouteFor(session));
       router.refresh();
     });
   }

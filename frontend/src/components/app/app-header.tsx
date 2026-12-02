@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * Top bar of the signed-in app: brand, main navigation and the account menu with sign-out.
+ * Top bar of the signed-in app: brand, main navigation and the account menu (notifications,
+ * security, password, sign-out).
  */
-import { Bell, ChevronDown, KeyRound, LogOut } from "lucide-react";
+import { Bell, ChevronDown, KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -97,6 +98,12 @@ export function AppHeader() {
               <Link href={ROUTES.notifications}>
                 <Bell aria-hidden="true" />
                 {t("notifications")}
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href={ROUTES.security}>
+                <ShieldCheck aria-hidden="true" />
+                {t("security")}
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>

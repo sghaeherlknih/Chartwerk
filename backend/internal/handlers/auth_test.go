@@ -19,7 +19,8 @@ type sessionBody struct {
 		Role               string `json:"role"`
 		MustChangePassword bool   `json:"mustChangePassword"`
 	} `json:"user"`
-	CSRFToken string `json:"csrfToken"`
+	CSRFToken    string `json:"csrfToken"`
+	SecondFactor string `json:"secondFactor"`
 }
 
 type fieldError struct {
@@ -59,7 +60,13 @@ func createColleague(t *testing.T, admin *testserver.Client, username, role stri
 	return created.ID
 }
 
+// login signs in completely: password, then the passkey step. It returns the password response.
 func login(client *testserver.Client, username, password string) testserver.Response {
+	return client.SignIn(username, password)
+}
+
+// passwordStep signs in with the password only and leaves the passkey step open.
+func passwordStep(client *testserver.Client, username, password string) testserver.Response {
 	return client.Do(http.MethodPost, "/auth/v1/login", map[string]string{"username": username, "password": password})
 }
 

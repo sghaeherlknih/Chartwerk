@@ -22,6 +22,7 @@ const (
 	eventCSRFRejected    = "auth.csrf_rejected"
 	eventForbidden       = "auth.forbidden"
 	eventPasswordPending = "auth.password_change_pending"
+	eventSecondStep      = "auth.second_factor_pending"
 	eventSessionLookup   = "auth.session_lookup_failed"
 )
 
@@ -35,8 +36,14 @@ type Principal struct {
 	Username           string
 	Role               string
 	MustChangePassword bool
-	SessionID          string
-	CSRFToken          string
+	// Verified reports whether the session passed the second sign-in step (passkey or recovery
+	// code). A session with only the password proven reaches nothing but that step.
+	Verified bool
+	// HasPasskey reports whether the account has a passkey enrolled: the second step is then
+	// "confirm with the passkey", otherwise "enroll the first passkey".
+	HasPasskey bool
+	SessionID  string
+	CSRFToken  string
 }
 
 // IsAdmin reports whether the principal has the administrator role.
@@ -104,6 +111,26 @@ func RequireCSRF(logger *logging.Logger) func(http.Handler) http.Handler {
 				logger.Warn(r.Context(), eventCSRFRejected, "state-changing request without a valid CSRF token",
 					slog.String("method", r.Method))
 				apierror.Write(w, r, http.StatusForbidden, apierror.CodeCSRFInvalid, "The CSRF token is missing or invalid.")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// RequireSecondFactor blocks sessions that have proven only the password. They reach the routes
+// of the second sign-in step (enrolling or confirming a passkey, a recovery code), the session
+// itself and sign-out; everything else waits until the step is passed. It must run after
+// RequireSession.
+func RequireSecondFactor(logger *logging.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			principal, ok := PrincipalFromContext(r.Context())
+			if !ok || !principal.Verified {
+				logger.Info(r.Context(), eventSecondStep, "request blocked until the second sign-in step is passed",
+					slog.String("user_id", principal.UserID))
+				apierror.Write(w, r, http.StatusForbidden, apierror.CodeSecondFactorRequired,
+					"Confirm the sign-in with a passkey before continuing.")
 				return
 			}
 			next.ServeHTTP(w, r)

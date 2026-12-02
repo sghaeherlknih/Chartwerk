@@ -251,3 +251,52 @@ func TestStocksNeedBothKeysInAPlainShape(t *testing.T) {
 		assert.NotContains(t, err.Error(), syntheticAlpacaKeyID, name)
 	}
 }
+
+func TestPasskeysDefaultToTheLocalDevelopmentAddress(t *testing.T) {
+	cfg, err := config.Load(lookupIn(validEnvironment()))
+
+	require.NoError(t, err)
+	assert.Equal(t, config.PasskeyConfig{
+		RelyingPartyID: "localhost", Origins: []string{"http://localhost:3000"}, DisplayName: "Chartwerk",
+	}, cfg.Auth.Passkeys)
+}
+
+func TestPasskeysFollowTheConfiguredAddress(t *testing.T) {
+	environment := validEnvironment()
+	environment[config.EnvPasskeyRPID] = "Charts.Example.org"
+	environment[config.EnvPasskeyOrigins] = "https://charts.example.org, https://m.charts.example.org"
+	environment[config.EnvPasskeyName] = "Unsere Charts"
+
+	cfg, err := config.Load(lookupIn(environment))
+
+	require.NoError(t, err)
+	assert.Equal(t, "charts.example.org", cfg.Auth.Passkeys.RelyingPartyID)
+	assert.Equal(t, []string{"https://charts.example.org", "https://m.charts.example.org"}, cfg.Auth.Passkeys.Origins)
+	assert.Equal(t, "Unsere Charts", cfg.Auth.Passkeys.DisplayName)
+}
+
+func TestPasskeysRefuseAddressesTheBrowserWouldReject(t *testing.T) {
+	cases := map[string]map[string]string{
+		"ip address":       {config.EnvPasskeyRPID: "127.0.0.1", config.EnvPasskeyOrigins: "http://127.0.0.1:3010"},
+		"scheme in id":     {config.EnvPasskeyRPID: "https://charts.example.org"},
+		"port in id":       {config.EnvPasskeyRPID: "charts.example.org:443"},
+		"plain http":       {config.EnvPasskeyRPID: "charts.example.org", config.EnvPasskeyOrigins: "http://charts.example.org"},
+		"foreign origin":   {config.EnvPasskeyRPID: "charts.example.org", config.EnvPasskeyOrigins: "https://evil.example"},
+		"lookalike origin": {config.EnvPasskeyRPID: "example.org", config.EnvPasskeyOrigins: "https://notexample.org"},
+		"origin with path": {config.EnvPasskeyOrigins: "http://localhost:3000/login"},
+		"too many origins": {config.EnvPasskeyOrigins: "http://localhost:1,http://localhost:2,http://localhost:3,http://localhost:4,http://localhost:5,http://localhost:6"},
+		"no origin":        {config.EnvPasskeyOrigins: " , "},
+		"overlong display": {config.EnvPasskeyName: string(make([]rune, 65))},
+	}
+	for name, extra := range cases {
+		environment := validEnvironment()
+		for key, value := range extra {
+			environment[key] = value
+		}
+
+		_, err := config.Load(lookupIn(environment))
+
+		require.Error(t, err, name)
+		assert.Contains(t, err.Error(), "WEBAUTHN_", name)
+	}
+}

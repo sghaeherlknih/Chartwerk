@@ -11,6 +11,9 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/go-webauthn/webauthn/webauthn"
+
+	"backend/internal/config"
 	"backend/internal/logging"
 	"backend/internal/security"
 	"backend/internal/store"
@@ -75,14 +78,21 @@ type Service struct {
 	store     *store.Store
 	hasher    *security.PasswordHasher
 	setupCode string
+	webAuthn  *webauthn.WebAuthn
 	logger    *logging.Logger
 	now       func() time.Time
 }
 
-// NewService returns the accounts service. setupCode may be empty, which disables setup.
+// NewService returns the accounts service. setupCode may be empty, which disables setup. passkeys
+// binds the second sign-in step to the app's address; it fails when that cannot be used.
 // Data classification: setupCode is Confidential.
-func NewService(st *store.Store, hasher *security.PasswordHasher, setupCode string, logger *logging.Logger) *Service {
-	return &Service{store: st, hasher: hasher, setupCode: setupCode, logger: logger, now: time.Now}
+func NewService(st *store.Store, hasher *security.PasswordHasher, setupCode string, passkeys config.PasskeyConfig,
+	logger *logging.Logger) (*Service, error) {
+	instance, err := newWebAuthn(passkeys)
+	if err != nil {
+		return nil, err
+	}
+	return &Service{store: st, hasher: hasher, setupCode: setupCode, webAuthn: instance, logger: logger, now: time.Now}, nil
 }
 
 // SetupStatus reports whether no account exists yet and whether setup is configured.
@@ -94,9 +104,10 @@ func (s *Service) SetupStatus(ctx context.Context) (SetupStatus, error) {
 	return SetupStatus{Required: count == 0, Enabled: s.setupCode != ""}, nil
 }
 
-// Setup creates the first administrator and signs them in. It works only while no account exists
-// and only with the configured setup code.
-func (s *Service) Setup(ctx context.Context, code, username, password string) (IssuedSession, error) {
+// Setup creates the first administrator and opens the password step for them: the next thing they
+// do is enroll their first passkey. It works only while no account exists and only with the
+// configured setup code. device is the coarse label of the browser (DescribeDevice).
+func (s *Service) Setup(ctx context.Context, code, username, password, device string) (IssuedSession, error) {
 	if s.setupCode == "" {
 		return IssuedSession{}, ErrSetupDisabled
 	}
@@ -130,7 +141,7 @@ func (s *Service) Setup(ctx context.Context, code, username, password string) (I
 		if err := q.RecordLogin(ctx, admin.ID, s.now()); err != nil {
 			return err
 		}
-		issued, err = s.issueSession(ctx, q, admin)
+		issued, err = s.issueSession(ctx, q, admin, false, device)
 		return err
 	})
 	if err != nil {
@@ -140,11 +151,12 @@ func (s *Service) Setup(ctx context.Context, code, username, password string) (I
 	return issued, nil
 }
 
-// Login verifies the credentials and starts a new session.
+// Login verifies the credentials and starts a password-step session: it reaches only the second
+// sign-in step (passkey or recovery code) and ends after PasswordStepTimeout.
 //
 // Unknown users, wrong passwords and disabled accounts all return ErrInvalidCredentials after the
 // same amount of hashing work, so neither the response nor its timing reveals which one applied.
-func (s *Service) Login(ctx context.Context, username, password string) (IssuedSession, error) {
+func (s *Service) Login(ctx context.Context, username, password, device string) (IssuedSession, error) {
 	user, err := s.store.Queries().GetUserByUsername(ctx, username)
 	if errors.Is(err, store.ErrNotFound) {
 		if dummyErr := s.hasher.VerifyAgainstDummy(ctx, password); dummyErr != nil {
@@ -170,14 +182,14 @@ func (s *Service) Login(ctx context.Context, username, password string) (IssuedS
 		return IssuedSession{}, ErrInvalidCredentials
 	}
 
-	issued, err := s.issueSession(ctx, s.store.Queries(), user)
+	issued, err := s.issueSession(ctx, s.store.Queries(), user, false, device)
 	if err != nil {
 		return IssuedSession{}, err
 	}
 	if err := s.store.Queries().RecordLogin(ctx, user.ID, s.now()); err != nil {
 		return IssuedSession{}, err
 	}
-	s.logger.Info(ctx, eventLoginSucceeded, "user signed in", slog.String("user_id", user.ID))
+	s.logger.Info(ctx, eventLoginSucceeded, "password accepted; second step pending", slog.String("user_id", user.ID))
 	return issued, nil
 }
 
@@ -198,7 +210,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (security.Prin
 			return security.Principal{}, err
 		}
 	}
-	return principalFor(session.User, session.ID, token), nil
+	return principalFor(session.User, session.ID, token, session.VerifiedAt != nil, session.HasPasskey), nil
 }
 
 // Logout ends the principal's current session.
@@ -217,8 +229,8 @@ func (s *Service) RevokeToken(ctx context.Context, token string) error {
 }
 
 // ChangePassword replaces the principal's password after checking the current one. It ends all
-// sessions of the account and returns a fresh one for the caller.
-func (s *Service) ChangePassword(ctx context.Context, principal security.Principal, current, next string) (IssuedSession, error) {
+// sessions of the account and returns a fresh one for the caller, at the caller's sign-in level.
+func (s *Service) ChangePassword(ctx context.Context, principal security.Principal, current, next, device string) (IssuedSession, error) {
 	user, err := s.store.Queries().GetUserByID(ctx, principal.UserID)
 	if err != nil {
 		return IssuedSession{}, mapUserError(err)
@@ -249,7 +261,7 @@ func (s *Service) ChangePassword(ctx context.Context, principal security.Princip
 		if err := q.DeleteUserSessions(ctx, user.ID); err != nil {
 			return err
 		}
-		issued, err = s.issueSession(ctx, q, updated)
+		issued, err = s.issueSession(ctx, q, updated, principal.Verified, device)
 		return err
 	})
 	if err != nil {
@@ -290,21 +302,40 @@ func (s *Service) cleanupOnce(ctx context.Context) {
 }
 
 // issueSession creates a session for user using q, so it can join the caller's transaction.
-func (s *Service) issueSession(ctx context.Context, q *store.Queries, user store.User) (IssuedSession, error) {
+// verified sessions have passed both sign-in steps and get the full lifetime; password-step
+// sessions end after PasswordStepTimeout.
+func (s *Service) issueSession(ctx context.Context, q *store.Queries, user store.User, verified bool, device string) (IssuedSession, error) {
 	token := security.NewSessionToken()
 	now := s.now()
-	absoluteExpiresAt := now.Add(SessionAbsoluteTimeout)
-	sessionID, err := q.CreateSession(ctx, store.NewSession{
+	session := store.NewSession{
 		UserID:            user.ID,
 		TokenHash:         security.HashSessionToken(token),
 		CreatedAt:         now,
-		IdleExpiresAt:     now.Add(SessionIdleTimeout),
-		AbsoluteExpiresAt: absoluteExpiresAt,
-	})
+		IdleExpiresAt:     now.Add(PasswordStepTimeout),
+		AbsoluteExpiresAt: now.Add(PasswordStepTimeout),
+		Device:            device,
+	}
+	if verified {
+		session.IdleExpiresAt = now.Add(SessionIdleTimeout)
+		session.AbsoluteExpiresAt = now.Add(SessionAbsoluteTimeout)
+		session.VerifiedAt = &now
+	}
+	if session.Device == "" {
+		session.Device = DescribeDevice("")
+	}
+	sessionID, err := q.CreateSession(ctx, session)
 	if err != nil {
 		return IssuedSession{}, err
 	}
-	return IssuedSession{Token: token, ExpiresAt: absoluteExpiresAt, Principal: principalFor(user, sessionID, token)}, nil
+	passkeys, err := q.CountPasskeys(ctx, user.ID)
+	if err != nil {
+		return IssuedSession{}, err
+	}
+	return IssuedSession{
+		Token:     token,
+		ExpiresAt: session.AbsoluteExpiresAt,
+		Principal: principalFor(user, sessionID, token, verified, passkeys > 0),
+	}, nil
 }
 
 func (s *Service) logFailedLogin(ctx context.Context, reason, userID string) {
@@ -315,12 +346,14 @@ func (s *Service) logFailedLogin(ctx context.Context, reason, userID string) {
 	s.logger.Warn(ctx, eventLoginFailed, "sign-in failed", attrs...)
 }
 
-func principalFor(user store.User, sessionID, token string) security.Principal {
+func principalFor(user store.User, sessionID, token string, verified, hasPasskey bool) security.Principal {
 	return security.Principal{
 		UserID:             user.ID,
 		Username:           user.Username,
 		Role:               user.Role,
 		MustChangePassword: user.MustChangePassword,
+		Verified:           verified,
+		HasPasskey:         hasPasskey,
 		SessionID:          sessionID,
 		CSRFToken:          security.CSRFTokenFor(token),
 	}

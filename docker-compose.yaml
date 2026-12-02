@@ -53,6 +53,11 @@ services:
       ALPACA_SECRET_KEY: ${ALPACA_SECRET_KEY:-}
       # Traefik sets X-Real-Ip to the client address and overwrites values sent by clients.
       CLIENT_IP_HEADER: X-Real-Ip
+      # Passkeys (mandatory second sign-in step) are bound to the hostname in the browser's
+      # address bar. Changing CHARTWERK_HOST later makes every enrolled passkey unusable; users
+      # then sign in with a recovery code or an administrator resets their passkeys (README).
+      WEBAUTHN_RP_ID: ${CHARTWERK_HOST:-localhost}
+      WEBAUTHN_RP_ORIGINS: https://${CHARTWERK_HOST:-localhost}
     depends_on:
       chartwerk-db:
         condition: service_healthy

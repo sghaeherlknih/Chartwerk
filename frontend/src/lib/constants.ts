@@ -25,6 +25,15 @@ export const USERS_PAGE_SIZE = 25;
 /** Length of passwords generated in the browser for new accounts. */
 export const GENERATED_PASSWORD_LENGTH = 16;
 
+/** Same bound as the backend, so the name field stops early. */
+export const PASSKEY_NAME_MAX_LENGTH = 64;
+
+/** Longest input the recovery code field takes: 16 characters plus separators and spaces. */
+export const RECOVERY_CODE_INPUT_MAX_LENGTH = 40;
+
+/** From this many unused recovery codes down, the security page suggests new ones. */
+export const FEW_RECOVERY_CODES_LEFT = 3;
+
 export const ROLE_ADMIN = "admin";
 export const ROLE_USER = "user";
 
@@ -36,6 +45,9 @@ export const ROUTES = {
   login: "/login",
   setup: "/setup",
   password: "/password",
+  /** Second sign-in step: enroll or confirm a passkey, or use a recovery code. */
+  passkey: "/passkey",
+  security: "/security",
   adminUsers: "/admin/users",
 } as const;
 
@@ -46,5 +58,16 @@ export const API = {
   logout: "/auth/v1/logout",
   session: "/auth/v1/session",
   password: "/auth/v1/password",
+  passkeyEnrollBegin: "/auth/v1/passkeys/enroll/begin",
+  passkeyEnrollFinish: "/auth/v1/passkeys/enroll/finish",
+  passkeyVerifyBegin: "/auth/v1/passkeys/verify/begin",
+  passkeyVerifyFinish: "/auth/v1/passkeys/verify/finish",
+  recovery: "/auth/v1/recovery",
+  accountPasskeys: "/api/v1/account/passkeys",
+  accountPasskeysBegin: "/api/v1/account/passkeys/begin",
+  accountPasskeysFinish: "/api/v1/account/passkeys/finish",
+  accountRecoveryCodes: "/api/v1/account/recovery-codes",
+  accountSessions: "/api/v1/account/sessions",
+  accountRevokeOtherSessions: "/api/v1/account/sessions/revoke-others",
   users: "/api/v1/admin/users",
 } as const;

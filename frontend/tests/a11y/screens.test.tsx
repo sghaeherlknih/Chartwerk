@@ -5,7 +5,9 @@ import de from "../../locales/de.json";
 import { UserManagement } from "@/components/admin/user-management";
 import { AppHeader } from "@/components/app/app-header";
 import { LoginForm } from "@/components/auth/login-form";
+import { SecondStep } from "@/components/auth/second-step";
 import { PushSettings } from "@/components/push/push-settings";
+import { SecuritySettings } from "@/components/security/security-settings";
 import { ChartWorkspace } from "@/components/chart/chart-workspace";
 import { Screener } from "@/components/screener/screener";
 import { SessionProvider } from "@/components/session-provider";
@@ -47,8 +49,16 @@ function backend() {
     if (url === "/api/v1/push") {
       return jsonResponse(200, { enabled: true, publicKey: SERVER_KEY, subscriptions: [device("d1", { label: "Pixel" }), device("d22", { label: "iPad · Safari", service: "apple" })] });
     }
+    if (url === "/api/v1/account/passkeys") {
+      return jsonResponse(200, { items: [{ id: "p1", name: "Handy", createdAt: "2026-12-01T09:00:00Z", lastUsedAt: null }, { id: "p2", name: "", createdAt: "2026-12-01T09:00:00Z", lastUsedAt: null }] });
+    }
+    if (url === "/api/v1/account/recovery-codes") return jsonResponse(200, { unused: 2 });
+    if (url === "/api/v1/account/sessions") {
+      const session = { id: "s1", device: "chrome/windows", createdAt: "2026-12-01T09:00:00Z", lastSeenAt: "2026-12-01T09:00:00Z", verified: true, current: true };
+      return jsonResponse(200, { items: [session, { ...session, id: "s2", device: "safari/ios", current: false, verified: false }, { ...session, id: "s3", current: false }] });
+    }
     if (url.startsWith("/api/v1/admin/users")) {
-      const admin = { id: ADMIN_ID, username: "admin", role: "admin", disabled: false, mustChangePassword: false, createdAt: "2026-12-01T09:00:00Z", lastLoginAt: null };
+      const admin = { id: ADMIN_ID, username: "admin", role: "admin", disabled: false, mustChangePassword: false, createdAt: "2026-12-01T09:00:00Z", lastLoginAt: null, passkeys: 1 };
       return jsonResponse(200, { items: [admin], total: 1, limit: 25, offset: 0 });
     }
     throw new Error(`Unexpected request to ${url}`);
@@ -91,7 +101,7 @@ describe("accessibility of the main screens", () => {
 
   it("header with navigation and account menu", async () => {
     renderWithIntl(
-      <SessionProvider session={{ user: { id: ADMIN_ID, username: "admin", role: "admin", mustChangePassword: false }, csrfToken: "synthetic-csrf" }}>
+      <SessionProvider session={{ user: { id: ADMIN_ID, username: "admin", role: "admin", mustChangePassword: false }, csrfToken: "synthetic-csrf", secondFactor: "complete" }}>
         <AppHeader />
       </SessionProvider>,
     );
@@ -108,13 +118,28 @@ describe("accessibility of the main screens", () => {
     installPushBrowser({ subscription: fakeSubscription("https://fcm.googleapis.com/fcm/send/mine") });
     window.localStorage.setItem("chartwerk:push-device", JSON.stringify({ userId: ADMIN_ID, id: "d1", alerts: true, orders: true }));
     renderWithIntl(
-      <SessionProvider session={{ user: { id: ADMIN_ID, username: "admin", role: "admin", mustChangePassword: false }, csrfToken: "synthetic-csrf" }}>
+      <SessionProvider session={{ user: { id: ADMIN_ID, username: "admin", role: "admin", mustChangePassword: false }, csrfToken: "synthetic-csrf", secondFactor: "complete" }}>
         <PushSettings />
       </SessionProvider>,
     );
     await screen.findByText("Push ist auf diesem Gerät eingeschaltet.", { exact: false });
     await expectNoViolations();
     uninstallPushBrowser();
+  });
+
+  it("second sign-in step", async () => {
+    renderWithIntl(<SecondStep username="admin" secondFactor="verify" csrfToken="synthetic-csrf" />);
+    await expectNoViolations();
+    await userEvent.setup().click(screen.getByRole("button", { name: de.secondStep.useRecoveryCode }));
+    await expectNoViolations();
+  });
+
+  it("security page", async () => {
+    renderWithIntl(<SecuritySettings />);
+    await screen.findByText("Handy");
+    await screen.findByText("Noch 2 Codes übrig.");
+    await screen.findByText("Safari auf iOS");
+    await expectNoViolations();
   });
 
   it("screener", async () => {

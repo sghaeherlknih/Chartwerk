@@ -18,6 +18,7 @@ function user(overrides: Partial<ManagedUser>): ManagedUser {
     mustChangePassword: false,
     createdAt: "2026-12-01T09:00:00Z",
     lastLoginAt: null,
+    passkeys: 1,
     ...overrides,
   };
 }
@@ -41,6 +42,8 @@ describe("UserManagement", () => {
     expect(within(colleagueRow).getByText(de.users.statusDisabled)).toBeInTheDocument();
     expect(within(colleagueRow).getByText(de.users.statusMustChange)).toBeInTheDocument();
     expect(within(colleagueRow).getByText(de.users.never)).toBeInTheDocument();
+
+    expect(within(colleagueRow).getByText("1 Passkey")).toBeInTheDocument();
 
     const adminRow = screen.getByText("admin").closest("tr") as HTMLElement;
     expect(within(adminRow).getByText(de.users.you)).toBeInTheDocument();
@@ -136,6 +139,36 @@ describe("UserManagement", () => {
 
     expect(await screen.findByRole("status")).toHaveTextContent("colleague wurde gelöscht.");
     expect(calls[1]).toMatchObject({ method: "DELETE", url: `/api/v1/admin/users/${COLLEAGUE_ID}` });
+  });
+
+  it("resets the passkeys of another account after confirmation", async () => {
+    const calls = mockFetch(
+      jsonResponse(200, pageOf([admin, user({ passkeys: 2 })])),
+      new Response(null, { status: 204 }),
+      jsonResponse(200, pageOf([admin, user({ passkeys: 0 })])),
+    );
+    renderWithIntl(<UserManagement currentUserId={ADMIN_ID} />);
+    const actor = userEvent.setup();
+
+    await actor.click(await screen.findByRole("button", { name: "Aktionen für colleague" }));
+    await actor.click(await screen.findByRole("menuitem", { name: de.users.resetPasskeys }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Beim nächsten Login richtet colleague einen neuen Passkey ein/)).toBeInTheDocument();
+    await actor.click(within(dialog).getByRole("button", { name: de.users.resetPasskeysSubmit }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Die Passkeys von colleague wurden zurückgesetzt.");
+    expect(calls[1]).toMatchObject({ method: "DELETE", url: `/api/v1/admin/users/${COLLEAGUE_ID}/passkeys` });
+    expect(await screen.findByText(de.users.statusNoPasskey)).toBeInTheDocument();
+  });
+
+  it("does not offer a passkey reset for accounts without passkeys", async () => {
+    mockFetch(jsonResponse(200, pageOf([admin, user({ passkeys: 0 })])));
+    renderWithIntl(<UserManagement currentUserId={ADMIN_ID} />);
+    const actor = userEvent.setup();
+
+    await actor.click(await screen.findByRole("button", { name: "Aktionen für colleague" }));
+
+    expect(await screen.findByRole("menuitem", { name: de.users.resetPasskeys })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("shows why a change was refused", async () => {

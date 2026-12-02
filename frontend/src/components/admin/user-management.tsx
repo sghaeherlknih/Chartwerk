@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * User management for administrators: paginated account list with role, status and last sign-in,
- * plus create, promote/demote, disable/enable, password reset and delete.
+ * User management for administrators: paginated account list with role, status, passkeys and last
+ * sign-in, plus create, promote/demote, disable/enable, password reset, passkey reset and delete.
  */
 import { MoreHorizontal, Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -24,6 +24,7 @@ import { API, ROLE_ADMIN, ROLE_USER, USERS_PAGE_SIZE } from "@/lib/constants";
 import { useErrorMessage } from "@/lib/use-error-message";
 import { CreateUserDialog } from "./create-user-dialog";
 import { DeleteUserDialog } from "./delete-user-dialog";
+import { ResetPasskeysDialog } from "./reset-passkeys-dialog";
 import { ResetPasswordDialog } from "./reset-password-dialog";
 
 type UserPatch = { role?: ManagedUser["role"]; disabled?: boolean };
@@ -38,6 +39,7 @@ export function UserManagement({ currentUserId }: { currentUserId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState<ManagedUser | null>(null);
+  const [resettingPasskeys, setResettingPasskeys] = useState<ManagedUser | null>(null);
   const [deleting, setDeleting] = useState<ManagedUser | null>(null);
 
   // Incremented to reload the current page after a change.
@@ -116,6 +118,7 @@ export function UserManagement({ currentUserId }: { currentUserId: string }) {
           currentUserId={currentUserId}
           onUpdate={(user, patch) => void update(user, patch)}
           onReset={setResetting}
+          onResetPasskeys={setResettingPasskeys}
           onDelete={setDeleting}
         />
       )}
@@ -134,6 +137,11 @@ export function UserManagement({ currentUserId }: { currentUserId: string }) {
         onClose={() => setResetting(null)}
         onReset={(user) => announce(t("passwordReset", { username: user.username }))}
       />
+      <ResetPasskeysDialog
+        user={resettingPasskeys}
+        onClose={() => setResettingPasskeys(null)}
+        onReset={(user) => announce(t("passkeysReset", { username: user.username }))}
+      />
       <DeleteUserDialog
         user={deleting}
         onClose={() => setDeleting(null)}
@@ -148,10 +156,11 @@ type UserTableProps = {
   currentUserId: string;
   onUpdate: (user: ManagedUser, patch: UserPatch) => void;
   onReset: (user: ManagedUser) => void;
+  onResetPasskeys: (user: ManagedUser) => void;
   onDelete: (user: ManagedUser) => void;
 };
 
-function UserTable({ page, currentUserId, onUpdate, onReset, onDelete }: UserTableProps) {
+function UserTable({ page, currentUserId, onUpdate, onReset, onResetPasskeys, onDelete }: UserTableProps) {
   const t = useTranslations("users");
   const tNav = useTranslations("nav");
   const format = useFormatter();
@@ -185,6 +194,11 @@ function UserTable({ page, currentUserId, onUpdate, onReset, onDelete }: UserTab
                       {user.disabled ? t("statusDisabled") : t("statusActive")}
                     </Badge>
                     {user.mustChangePassword ? <Badge variant="secondary">{t("statusMustChange")}</Badge> : null}
+                    {user.passkeys > 0 ? (
+                      <Badge variant="outline">{t("passkeyCount", { count: user.passkeys })}</Badge>
+                    ) : (
+                      <Badge variant="secondary">{t("statusNoPasskey")}</Badge>
+                    )}
                   </div>
                 </TableCell>
                 <TableCell className="font-mono text-sm text-muted-foreground tabular-nums">
@@ -198,7 +212,13 @@ function UserTable({ page, currentUserId, onUpdate, onReset, onDelete }: UserTab
                       {t("you")}
                     </Badge>
                   ) : (
-                    <UserActions user={user} onUpdate={onUpdate} onReset={onReset} onDelete={onDelete} />
+                    <UserActions
+                      user={user}
+                      onUpdate={onUpdate}
+                      onReset={onReset}
+                      onResetPasskeys={onResetPasskeys}
+                      onDelete={onDelete}
+                    />
                   )}
                 </TableCell>
               </TableRow>
@@ -212,7 +232,7 @@ function UserTable({ page, currentUserId, onUpdate, onReset, onDelete }: UserTab
 
 type UserActionsProps = Omit<UserTableProps, "page" | "currentUserId"> & { user: ManagedUser };
 
-function UserActions({ user, onUpdate, onReset, onDelete }: UserActionsProps) {
+function UserActions({ user, onUpdate, onReset, onResetPasskeys, onDelete }: UserActionsProps) {
   const t = useTranslations("users");
   return (
     <DropdownMenu>
@@ -229,6 +249,9 @@ function UserActions({ user, onUpdate, onReset, onDelete }: UserActionsProps) {
           {user.disabled ? t("enable") : t("disable")}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => onReset(user)}>{t("resetPassword")}</DropdownMenuItem>
+        <DropdownMenuItem disabled={user.passkeys === 0} onSelect={() => onResetPasskeys(user)}>
+          {t("resetPasskeys")}
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => onDelete(user)}>
           {t("delete")}

@@ -35,26 +35,36 @@ describe("LoginForm", () => {
     expect(screen.getByLabelText(de.login.password)).toHaveAttribute("autocomplete", "current-password");
   });
 
-  it("signs in and opens the workspace", async () => {
+  it("checks the password and continues with the passkey step", async () => {
     const calls = mockFetch(
-      jsonResponse(200, { user: { id: "1", username: "alice", role: "user", mustChangePassword: false }, csrfToken: "c" }),
+      jsonResponse(200, {
+        user: { id: "1", username: "alice", role: "user", mustChangePassword: false },
+        csrfToken: "c",
+        secondFactor: "verify",
+      }),
     );
     renderWithIntl(<LoginForm />);
 
     await fillAndSubmit("alice", "a long password");
 
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/passkey"));
     expect(calls[0]).toMatchObject({ url: "/auth/v1/login", method: "POST", body: { username: "alice", password: "a long password" } });
     expect(router.refresh).toHaveBeenCalled();
   });
 
-  it("sends users with a start password to the password page", async () => {
-    mockFetch(jsonResponse(200, { user: { id: "1", username: "bob", role: "user", mustChangePassword: true }, csrfToken: "c" }));
+  it("sends users with a start password to the passkey step first", async () => {
+    mockFetch(
+      jsonResponse(200, {
+        user: { id: "1", username: "bob", role: "user", mustChangePassword: true },
+        csrfToken: "c",
+        secondFactor: "enroll",
+      }),
+    );
     renderWithIntl(<LoginForm />);
 
     await fillAndSubmit("bob", "start password");
 
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/password"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/passkey"));
   });
 
   it("shows the translated error for wrong credentials and stays on the page", async () => {

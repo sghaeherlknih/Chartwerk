@@ -11,10 +11,49 @@ export type SessionUser = {
   mustChangePassword: boolean;
 };
 
+/**
+ * Where the sign-in stands: the password alone opens only the passkey step. "enroll" means the
+ * account has no passkey yet, "verify" that one must confirm this sign-in.
+ */
+export type SecondFactor = "enroll" | "verify" | "complete";
+
 export type SessionResponse = {
   user: SessionUser;
   csrfToken: string;
+  secondFactor: SecondFactor;
 };
+
+/** Answer to the first passkey enrollment; the codes are shown exactly once. */
+export type EnrollmentResponse = {
+  session: SessionResponse;
+  recoveryCodes: string[];
+};
+
+export type Passkey = {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+};
+
+export type PasskeyList = { items: Passkey[] };
+
+export type AccountSession = {
+  id: string;
+  /** Coarse "browser/system" label such as "chrome/windows". */
+  device: string;
+  createdAt: string;
+  lastSeenAt: string;
+  /** False while the sign-in waits for its passkey step. */
+  verified: boolean;
+  current: boolean;
+};
+
+export type AccountSessionList = { items: AccountSession[] };
+
+export type RecoveryCodeStatus = { unused: number };
+
+export type RecoveryCodeList = { recoveryCodes: string[] };
 
 export type SetupStatus = {
   setupRequired: boolean;
@@ -29,6 +68,8 @@ export type ManagedUser = {
   mustChangePassword: boolean;
   createdAt: string;
   lastLoginAt: string | null;
+  /** Number of enrolled passkeys; 0 means the user enrolls one at the next sign-in. */
+  passkeys: number;
 };
 
 export type UserPage = {

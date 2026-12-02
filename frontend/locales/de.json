@@ -47,6 +47,108 @@
     "back": "Zurück zum Chart",
     "note": "Nach dem Ändern werden alle anderen Sitzungen abgemeldet."
   },
+  "secondStep": {
+    "eyebrow": "Zweiter Schritt",
+    "enrollTitle": "Passkey einrichten",
+    "verifyTitle": "Mit Passkey bestätigen",
+    "signedInAs": "Passwort korrekt für {username}.",
+    "enrollIntro": "Chartwerk schützt jedes Konto zusätzlich mit einem Passkey. Richte jetzt einen auf diesem Gerät ein: Fingerabdruck, Gesichtserkennung oder Geräte-PIN genügen. Danach bekommst du einmalig Wiederherstellungscodes.",
+    "verifyIntro": "Bestätige die Anmeldung mit deinem Passkey (Fingerabdruck, Gesichtserkennung oder Geräte-PIN).",
+    "enrollSubmit": "Passkey einrichten",
+    "verifySubmit": "Mit Passkey bestätigen",
+    "working": "Warte auf dein Gerät …",
+    "useRecoveryCode": "Gerät nicht zur Hand? Wiederherstellungscode verwenden",
+    "recoveryLabel": "Wiederherstellungscode",
+    "recoveryHint": "Jeder Code funktioniert nur einmal. Groß-/Kleinschreibung und Bindestriche sind egal.",
+    "recoverySubmit": "Mit Code anmelden",
+    "recoveryBack": "Zurück zum Passkey",
+    "signOut": "Abbrechen und abmelden",
+    "note": "Der private Schlüssel deines Passkeys verlässt nie dein Gerät. Ohne den zweiten Schritt endet die Anmeldung nach 10 Minuten."
+  },
+  "recoveryCodes": {
+    "title": "Deine Wiederherstellungscodes",
+    "explanation": "Mit diesen Codes meldest du dich an, wenn du keinen Zugriff auf deinen Passkey hast. Jeder Code funktioniert genau einmal. Bewahre sie sicher auf, etwa im Passwort-Manager – sie werden nur jetzt angezeigt.",
+    "listLabel": "Wiederherstellungscodes",
+    "copy": "Alle kopieren",
+    "copied": "In die Zwischenablage kopiert.",
+    "copyFailed": "Kopieren nicht möglich. Bitte schreib die Codes ab.",
+    "confirm": "Ich habe die Codes sicher gespeichert.",
+    "continue": "Weiter zu Chartwerk"
+  },
+  "security": {
+    "eyebrow": "Konto",
+    "title": "Sicherheit",
+    "intro": "Deine Passkeys, Wiederherstellungscodes und die Geräte, auf denen du angemeldet bist.",
+    "addressNote": "Passkeys gelten nur für die Adresse, unter der Chartwerk läuft. Ändert sich die Adresse, braucht jedes Konto einen neuen Passkey.",
+    "passkeys": {
+      "title": "Passkeys",
+      "intro": "Mit einem Passkey bestätigst du jede Anmeldung. Ein zweiter Passkey, etwa auf dem Handy, hilft, wenn ein Gerät verloren geht.",
+      "loading": "Passkeys werden geladen …",
+      "unnamed": "Passkey ohne Namen",
+      "created": "Eingerichtet am {date}",
+      "lastUsed": "zuletzt benutzt {date}",
+      "neverUsed": "noch nie benutzt",
+      "nameLabel": "Name für einen weiteren Passkey",
+      "nameHint": "Optional, z. B. „Handy“ oder „YubiKey“.",
+      "add": "Passkey hinzufügen",
+      "added": "Der Passkey wurde hinzugefügt.",
+      "rename": "Umbenennen",
+      "renameFor": "{name} umbenennen",
+      "renameLabel": "Neuer Name",
+      "renamed": "Der Passkey wurde umbenannt.",
+      "save": "Speichern",
+      "cancel": "Abbrechen",
+      "remove": "Entfernen",
+      "removeFor": "{name} entfernen",
+      "confirmRemove": "Wirklich entfernen",
+      "removed": "{name} wurde entfernt.",
+      "onlyOne": "Dein einziger Passkey lässt sich nicht entfernen. Füge zuerst einen weiteren hinzu."
+    },
+    "recoveryCodes": {
+      "title": "Wiederherstellungscodes",
+      "intro": "Für den Notfall, wenn kein Passkey zur Hand ist.",
+      "loading": "Wird geladen …",
+      "unused": "{count, plural, =0 {Kein Code mehr übrig.} one {Noch # Code übrig.} other {Noch # Codes übrig.}}",
+      "fewLeft": "Es sind nur noch wenige Codes übrig. Erzeuge neue, damit du im Notfall nicht ausgesperrt bist.",
+      "renew": "Neue Codes erzeugen",
+      "confirmQuestion": "Neue Codes ersetzen alle bisherigen sofort. Alte Codes funktionieren danach nicht mehr.",
+      "confirmRenew": "Neue Codes erzeugen",
+      "cancel": "Abbrechen",
+      "done": "Fertig"
+    },
+    "sessions": {
+      "title": "Aktive Sitzungen",
+      "intro": "Hier bist du gerade angemeldet. Beende Sitzungen, die du nicht kennst, und ändere dann dein Passwort.",
+      "loading": "Sitzungen werden geladen …",
+      "device": "{browser} auf {system}",
+      "signedInSince": "angemeldet seit {date}",
+      "lastSeen": "zuletzt aktiv {date}",
+      "current": "Dieses Gerät",
+      "pending": "Passkey ausstehend",
+      "end": "Beenden",
+      "endFor": "Sitzung {device} beenden",
+      "ended": "Die Sitzung {device} wurde beendet.",
+      "endOthers": "Alle anderen beenden",
+      "endedOthers": "{count, plural, =0 {Es gab keine anderen Sitzungen.} one {# Sitzung wurde beendet.} other {# Sitzungen wurden beendet.}}"
+    },
+    "devices": {
+      "browser": {
+        "chrome": "Chrome",
+        "edge": "Edge",
+        "firefox": "Firefox",
+        "safari": "Safari",
+        "other": "Unbekannter Browser"
+      },
+      "system": {
+        "windows": "Windows",
+        "macos": "macOS",
+        "linux": "Linux",
+        "android": "Android",
+        "ios": "iOS",
+        "other": "unbekanntem System"
+      }
+    }
+  },
   "nav": {
     "main": "Hauptnavigation",
     "skipToContent": "Zum Inhalt springen",
@@ -58,7 +160,8 @@
     "logout": "Abmelden",
     "roleAdmin": "Admin",
     "roleUser": "Nutzer",
-    "notifications": "Benachrichtigungen"
+    "notifications": "Benachrichtigungen",
+    "security": "Sicherheit"
   },
   "users": {
     "eyebrow": "Verwaltung",
@@ -77,6 +180,8 @@
     "statusActive": "Aktiv",
     "statusDisabled": "Gesperrt",
     "statusMustChange": "Startpasswort",
+    "statusNoPasskey": "Kein Passkey",
+    "passkeyCount": "{count, plural, one {# Passkey} other {# Passkeys}}",
     "never": "Noch nie",
     "you": "Du",
     "actionsFor": "Aktionen für {username}",
@@ -85,6 +190,7 @@
     "disable": "Sperren",
     "enable": "Entsperren",
     "resetPassword": "Passwort zurücksetzen",
+    "resetPasskeys": "Passkeys zurücksetzen",
     "delete": "Löschen",
     "previous": "Zurück",
     "next": "Weiter",
@@ -93,6 +199,7 @@
     "updated": "{username} wurde geändert.",
     "deleted": "{username} wurde gelöscht.",
     "passwordReset": "Das Passwort von {username} wurde zurückgesetzt.",
+    "passkeysReset": "Die Passkeys von {username} wurden zurückgesetzt.",
     "createTitle": "Nutzer anlegen",
     "createDescription": "Gib das Startpasswort an die Person weiter. Sie muss es beim ersten Login ändern.",
     "fieldUsername": "Benutzername",
@@ -106,6 +213,9 @@
     "resetTitle": "Passwort zurücksetzen",
     "resetDescription": "{username} wird überall abgemeldet und muss beim nächsten Login ein eigenes Passwort vergeben.",
     "resetSubmit": "Zurücksetzen",
+    "resetPasskeysTitle": "Passkeys zurücksetzen?",
+    "resetPasskeysDescription": "Alle Passkeys und Wiederherstellungscodes von {username} werden gelöscht und {username} wird überall abgemeldet. Beim nächsten Login richtet {username} einen neuen Passkey ein.",
+    "resetPasskeysSubmit": "Zurücksetzen",
     "deleteTitle": "Nutzer löschen?",
     "deleteDescription": "{username} wird dauerhaft gelöscht. Das lässt sich nicht rückgängig machen.",
     "deleteSubmit": "Endgültig löschen",
@@ -131,7 +241,13 @@
       "wrong_current_password": "Das aktuelle Passwort ist falsch.",
       "setup_disabled": "Die Einrichtung ist auf diesem Server nicht freigeschaltet.",
       "setup_completed": "Die Einrichtung ist bereits abgeschlossen. Melde dich an.",
-      "setup_code_invalid": "Der Setup-Code ist falsch."
+      "setup_code_invalid": "Der Setup-Code ist falsch.",
+      "second_factor_required": "Bestätige die Anmeldung zuerst mit deinem Passkey.",
+      "second_factor_completed": "Die Anmeldung ist bereits abgeschlossen. Lade die Seite neu.",
+      "passkey_already_enrolled": "Für dieses Konto gibt es schon einen Passkey. Melde dich damit an.",
+      "passkey_not_enrolled": "Für dieses Konto gibt es noch keinen Passkey. Lade die Seite neu.",
+      "passkey_invalid": "Der Passkey konnte nicht bestätigt werden. Versuche es erneut.",
+      "recovery_code_invalid": "Der Wiederherstellungscode ist falsch oder wurde schon benutzt."
     },
     "request": {
       "rate_limited": "Zu viele Versuche. Warte ein paar Minuten und versuche es erneut.",
@@ -146,6 +262,22 @@
       "username_taken": "Der Benutzername ist schon vergeben.",
       "self_modification": "Das geht nicht mit deinem eigenen Konto.",
       "last_administrator": "Der letzte aktive Admin kann nicht entfernt werden."
+    },
+    "passkeys": {
+      "not_found": "Diesen Passkey gibt es nicht mehr.",
+      "last_one": "Der letzte Passkey kann nicht entfernt werden.",
+      "already_registered": "Dieser Passkey ist schon eingerichtet.",
+      "limit_reached": "Du hast die Höchstzahl von 10 Passkeys erreicht. Entferne zuerst einen."
+    },
+    "sessions": {
+      "not_found": "Diese Sitzung gibt es nicht mehr."
+    },
+    "webauthn": {
+      "cancelled": "Der Vorgang wurde abgebrochen oder ist abgelaufen. Versuche es erneut.",
+      "unsupported": "Dieser Browser unterstützt keine Passkeys. Nimm einen aktuellen Browser.",
+      "already_on_device": "Auf diesem Gerät gibt es schon einen Passkey für dein Konto.",
+      "wrong_address": "Passkeys funktionieren nur unter der eingerichteten Adresse. Öffne Chartwerk über diese Adresse (lokal: localhost statt 127.0.0.1).",
+      "failed": "Der Passkey konnte nicht verwendet werden. Versuche es erneut."
     },
     "network": {
       "unavailable": "Der Server ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.",

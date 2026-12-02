@@ -67,6 +67,7 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 
 	requireSession := security.RequireSession(cfg.Sessions, cfg.Logger)
 	requireCSRF := security.RequireCSRF(cfg.Logger)
+	requireSecondFactor := security.RequireSecondFactor(cfg.Logger)
 
 	router.Route("/auth/v1", func(auth chi.Router) {
 		auth.Get("/setup", cfg.Auth.SetupStatus)
@@ -76,12 +77,30 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 			signedIn.Use(requireSession, requireCSRF)
 			signedIn.Get("/session", cfg.Auth.Session)
 			signedIn.Post("/logout", cfg.Auth.Logout)
-			signedIn.Post("/password", cfg.Auth.ChangePassword)
+			// The second sign-in step: reachable with only the password proven.
+			signedIn.Post("/passkeys/enroll/begin", cfg.Auth.PasskeyEnrollBegin)
+			signedIn.Post("/passkeys/enroll/finish", cfg.Auth.PasskeyEnrollFinish)
+			signedIn.Post("/passkeys/verify/begin", cfg.Auth.PasskeyVerifyBegin)
+			signedIn.Post("/passkeys/verify/finish", cfg.Auth.PasskeyVerifyFinish)
+			signedIn.Post("/recovery", cfg.Auth.RecoveryCode)
+			signedIn.With(requireSecondFactor).Post("/password", cfg.Auth.ChangePassword)
 		})
 	})
 
 	router.Route("/api/v1", func(api chi.Router) {
-		api.Use(requireSession, requireCSRF, security.RequireCurrentPassword(cfg.Logger))
+		api.Use(requireSession, requireCSRF, requireSecondFactor, security.RequireCurrentPassword(cfg.Logger))
+		api.Route("/account", func(account chi.Router) {
+			account.Get("/passkeys", cfg.Auth.ListPasskeys)
+			account.Post("/passkeys/begin", cfg.Auth.AddPasskeyBegin)
+			account.Post("/passkeys/finish", cfg.Auth.AddPasskeyFinish)
+			account.Patch("/passkeys/{"+handlers.URLParamPasskeyID+"}", cfg.Auth.RenamePasskey)
+			account.Delete("/passkeys/{"+handlers.URLParamPasskeyID+"}", cfg.Auth.DeletePasskey)
+			account.Get("/recovery-codes", cfg.Auth.RecoveryCodeStatus)
+			account.Post("/recovery-codes", cfg.Auth.RenewRecoveryCodes)
+			account.Get("/sessions", cfg.Auth.ListSessions)
+			account.Post("/sessions/revoke-others", cfg.Auth.RevokeOtherSessions)
+			account.Delete("/sessions/{"+handlers.URLParamSessionID+"}", cfg.Auth.RevokeSession)
+		})
 		api.Route("/market", func(marketRoutes chi.Router) {
 			marketRoutes.Get("/symbols", cfg.Market.Symbols)
 			marketRoutes.Get("/candles", cfg.Market.Candles)
@@ -141,6 +160,7 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 			admin.Post("/users", cfg.Users.Create)
 			admin.Patch("/users/{"+handlers.URLParamUserID+"}", cfg.Users.Update)
 			admin.Post("/users/{"+handlers.URLParamUserID+"}/password", cfg.Users.ResetPassword)
+			admin.Delete("/users/{"+handlers.URLParamUserID+"}/passkeys", cfg.Users.ResetPasskeys)
 			admin.Delete("/users/{"+handlers.URLParamUserID+"}", cfg.Users.Delete)
 		})
 	})

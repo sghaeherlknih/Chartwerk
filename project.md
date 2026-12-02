@@ -30,7 +30,8 @@ Next.js + TypeScript + Tailwind CSS + Shadcn · Go (chi) · REST · PostgreSQL �
 
 ## Data
 
-User accounts (username, password hash), sessions, watchlists, chart layouts, drawings, alerts,
+User accounts (username, password hash), passkeys (public keys only), recovery-code hashes,
+sessions (with a coarse browser/system label, never the raw User-Agent), watchlists, chart layouts, drawings, alerts,
 paper-trading records, saved scripts and Web Push subscriptions live in PostgreSQL. Market data is fetched on demand and
 cached in memory only.
 

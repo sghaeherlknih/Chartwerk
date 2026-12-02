@@ -1,5 +1,6 @@
 /**
- * Password change page. New accounts land here until they replace their start password.
+ * Password change page. New accounts land here, after the passkey step, until they replace their
+ * start password.
  */
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -13,6 +14,9 @@ export default async function PasswordPage() {
   const session = await getSession();
   if (!session) {
     redirect(ROUTES.login);
+  }
+  if (session.secondFactor !== "complete") {
+    redirect(ROUTES.passkey);
   }
   const t = await getTranslations("password");
   const forced = session.user.mustChangePassword;

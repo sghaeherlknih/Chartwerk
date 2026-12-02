@@ -27,7 +27,8 @@ const (
 	headerRetryAfter = "Retry-After"
 )
 
-// AuthHandler serves the /auth/v1 routes: setup, sign-in, session, sign-out, password change.
+// AuthHandler serves the /auth/v1 routes (setup, sign-in, the passkey step, session, sign-out,
+// password change) and the signed-in user's security overview under /api/v1/account.
 type AuthHandler struct {
 	accounts        *accounts.Service
 	clientIP        *security.ClientIPResolver
@@ -36,6 +37,9 @@ type AuthHandler struct {
 	loginByAccount  *security.RateLimiter
 	setupByIP       *security.RateLimiter
 	passwordsByUser *security.RateLimiter
+	// secondStepByUser and secondStepByIP limit passkey and recovery-code attempts.
+	secondStepByUser *security.RateLimiter
+	secondStepByIP   *security.RateLimiter
 }
 
 // NewAuthHandler returns the handler with fresh rate limiters.
@@ -48,6 +52,9 @@ func NewAuthHandler(service *accounts.Service, clientIP *security.ClientIPResolv
 		loginByAccount:  security.NewRateLimiter(loginAttemptsPerAccount, authWindow, rateLimiterMaxKeys),
 		setupByIP:       security.NewRateLimiter(setupAttemptsPerIP, authWindow, rateLimiterMaxKeys),
 		passwordsByUser: security.NewRateLimiter(passwordChangesPerUser, authWindow, rateLimiterMaxKeys),
+
+		secondStepByUser: security.NewRateLimiter(secondStepAttemptsPerUser, authWindow, rateLimiterMaxKeys),
+		secondStepByIP:   security.NewRateLimiter(secondStepAttemptsPerIP, authWindow, rateLimiterMaxKeys),
 	}
 }
 
@@ -75,7 +82,17 @@ type changePasswordRequest struct {
 type sessionResponse struct {
 	User      sessionUser `json:"user"`
 	CSRFToken string      `json:"csrfToken"`
+	// SecondFactor tells the frontend what the sign-in still needs: "enroll" (set up the first
+	// passkey), "verify" (confirm with a passkey or a recovery code) or "complete".
+	SecondFactor string `json:"secondFactor"`
 }
+
+// Values of sessionResponse.SecondFactor.
+const (
+	secondFactorEnroll   = "enroll"
+	secondFactorVerify   = "verify"
+	secondFactorComplete = "complete"
+)
 
 type sessionUser struct {
 	ID                 string `json:"id"`
@@ -113,7 +130,7 @@ func (h *AuthHandler) Setup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	issued, err := h.accounts.Setup(r.Context(), input.Code, username, input.Password)
+	issued, err := h.accounts.Setup(r.Context(), input.Code, username, input.Password, accounts.DescribeDevice(r.UserAgent()))
 	if err != nil {
 		h.writeAccountError(w, r, "setup", err)
 		return
@@ -141,7 +158,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	issued, err := h.accounts.Login(r.Context(), username, input.Password)
+	issued, err := h.accounts.Login(r.Context(), username, input.Password, accounts.DescribeDevice(r.UserAgent()))
 	if err != nil {
 		h.writeAccountError(w, r, "login", err)
 		return
@@ -203,7 +220,8 @@ func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	issued, err := h.accounts.ChangePassword(r.Context(), principal, input.CurrentPassword, input.NewPassword)
+	issued, err := h.accounts.ChangePassword(r.Context(), principal, input.CurrentPassword, input.NewPassword,
+		accounts.DescribeDevice(r.UserAgent()))
 	if err != nil {
 		h.writeAccountError(w, r, "change password", err)
 		return
@@ -250,6 +268,18 @@ func sessionBody(principal security.Principal) sessionResponse {
 			Role:               principal.Role,
 			MustChangePassword: principal.MustChangePassword,
 		},
-		CSRFToken: principal.CSRFToken,
+		CSRFToken:    principal.CSRFToken,
+		SecondFactor: secondFactorOf(principal),
+	}
+}
+
+func secondFactorOf(principal security.Principal) string {
+	switch {
+	case principal.Verified:
+		return secondFactorComplete
+	case principal.HasPasskey:
+		return secondFactorVerify
+	default:
+		return secondFactorEnroll
 	}
 }

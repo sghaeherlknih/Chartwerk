@@ -11,7 +11,7 @@ const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/" }));
 
 function session(role: "admin" | "user"): SessionResponse {
-  return { user: { id: "1", username: "alice", role, mustChangePassword: false }, csrfToken: "synthetic-csrf" };
+  return { user: { id: "1", username: "alice", role, mustChangePassword: false }, csrfToken: "synthetic-csrf", secondFactor: "complete" };
 }
 
 function renderHeader(role: "admin" | "user") {

@@ -59,7 +59,11 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	}
 
 	st := store.New(pool)
-	service := accounts.NewService(st, security.NewPasswordHasher(), cfg.Auth.SetupCode, logger)
+	service, err := accounts.NewService(st, security.NewPasswordHasher(), cfg.Auth.SetupCode, cfg.Auth.Passkeys, logger)
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
 	if err := reportSetupState(ctx, service, logger); err != nil {
 		pool.Close()
 		return nil, err

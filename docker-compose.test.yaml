@@ -1,5 +1,6 @@
-# Local and test override. It only adds host ports bound to 127.0.0.1 to the production services;
-# use it together with docker-compose.yaml, never on its own (deployment.md):
+# Local and test override. It adds host ports bound to 127.0.0.1 to the production services and
+# binds passkeys to http://localhost:3010 (open the app there, not on 127.0.0.1: passkeys refuse IP
+# addresses). Use it together with docker-compose.yaml, never on its own (deployment.md):
 #   docker compose -p chartwerk-test -f docker-compose.yaml -f docker-compose.test.yaml up -d --build
 
 services:
@@ -10,6 +11,9 @@ services:
   chartwerk-backend:
     ports:
       - "127.0.0.1:3110:3100"
+    environment:
+      WEBAUTHN_RP_ID: localhost
+      WEBAUTHN_RP_ORIGINS: http://localhost:3010
 
   chartwerk-db:
     ports:
