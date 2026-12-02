@@ -57,7 +57,7 @@ func TestStockCandlesComeFromTheStockProvider(t *testing.T) {
 			{"time":1796049000,"open":100,"high":104,"low":99,"close":103,"volume":1800},
 			{"time":1796052600,"open":103,"high":105,"low":101,"close":104,"volume":1300}
 		],
-		"hasMore":false
+		"hasMore":true
 	}`, string(response.Body))
 }
 

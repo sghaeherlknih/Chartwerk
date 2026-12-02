@@ -2,6 +2,7 @@ package market
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
@@ -25,24 +26,108 @@ func utc(year int, month time.Month, day, hour, minute int) int64 {
 	return time.Date(year, month, day, hour, minute, 0, 0, time.UTC).Unix()
 }
 
+// barRequests returns the bar requests the fake received, as "timeframe feed start end".
+func barRequests(provider *fakestocks.Provider) []string {
+	var result []string
+	for _, request := range provider.Requests() {
+		if request.URL.Path == "/v2/stocks/snapshots" {
+			continue
+		}
+		query := request.URL.Query()
+		result = append(result, query.Get("timeframe")+" "+query.Get("feed")+" "+query.Get("start")+" "+query.Get("end"))
+	}
+	return result
+}
+
+func requestWithTimeframe(t *testing.T, provider *fakestocks.Provider, timeframe string) *http.Request {
+	t.Helper()
+	for _, request := range provider.Requests() {
+		if request.URL.Query().Get("timeframe") == timeframe {
+			return request
+		}
+	}
+	t.Fatalf("no %s request", timeframe)
+	return nil
+}
+
 func TestStockCandlesCoverRegularHoursFromTheOpen(t *testing.T) {
 	stocks, provider := newTestStocks(t)
 
 	page, err := stocks.Candles(context.Background(), "AAPL", "1h", 10, time.Time{})
 
 	require.NoError(t, err)
-	assert.False(t, page.HasMore, "stock charts keep a fixed window")
+	assert.True(t, page.HasMore, "older pages reach back to 2016")
 	// The 09:00 pre-market bar is dropped; hours start at 09:30 New York (14:30 UTC).
 	assert.Equal(t, []Candle{
 		{Time: utc(2026, time.November, 30, 14, 30), Open: 100, High: 104, Low: 99, Close: 103, Volume: 1800},
 		{Time: utc(2026, time.November, 30, 15, 30), Open: 103, High: 105, Low: 101, Close: 104, Volume: 1300},
 	}, page.Candles)
-	request := provider.Requests()[0]
+	request := requestWithTimeframe(t, provider, "30Min")
 	assert.Equal(t, "/v2/stocks/AAPL/bars", request.URL.Path)
-	assert.Equal(t, "30Min", request.URL.Query().Get("timeframe"))
-	assert.Equal(t, "iex", request.URL.Query().Get("feed"))
+	assert.Equal(t, "sip", request.URL.Query().Get("feed"), "history comes from all US exchanges")
 	assert.Equal(t, "split", request.URL.Query().Get("adjustment"))
 	assert.Equal(t, "desc", request.URL.Query().Get("sort"))
+	// The free plan holds back the last 15 minutes of that feed: it is read up to 20 minutes before
+	// now (16:40), the minutes after that from IEX.
+	assert.Equal(t, "2026-11-30T16:19:59Z", request.URL.Query().Get("end"))
+	assert.Contains(t, barRequests(provider), "1Min iex 2026-11-30T16:20:00Z 2026-11-30T16:40:00Z")
+}
+
+func TestStockCandlesAddTheLatestMinutesFromIEX(t *testing.T) {
+	stocks, provider := newTestStocks(t)
+	provider.Minutes = []string{
+		`{"t":"2026-11-30T16:10:00Z","o":1,"h":1,"l":1,"c":1,"v":1}`, // read from the full market already
+		`{"t":"2026-11-30T16:25:00Z","o":104,"h":108,"l":103,"c":107,"v":40}`,
+	}
+
+	hours, err := stocks.Candles(context.Background(), "AAPL", "1h", 10, time.Time{})
+	require.NoError(t, err)
+	days, err := stocks.Candles(context.Background(), "AAPL", "1d", 10, time.Time{})
+	require.NoError(t, err)
+
+	assert.Equal(t, Candle{Time: utc(2026, time.November, 30, 15, 30), Open: 103, High: 108, Low: 101, Close: 107, Volume: 1340}, hours.Candles[1])
+	assert.Equal(t, Candle{Time: utc(2026, time.November, 30, 0, 0), Open: 100, High: 108, Low: 98, Close: 107, Volume: 6040}, days.Candles[1])
+}
+
+func TestStockHistoryPagesReadTheFullMarketOnly(t *testing.T) {
+	stocks, provider := newTestStocks(t)
+
+	page, err := stocks.Candles(context.Background(), "AAPL", "1h", 10, time.Unix(utc(2026, time.November, 30, 15, 30), 0).Add(-time.Millisecond))
+
+	require.NoError(t, err)
+	assert.Equal(t, []Candle{{Time: utc(2026, time.November, 30, 14, 30), Open: 100, High: 104, Low: 99, Close: 103, Volume: 1800}}, page.Candles)
+	assert.True(t, page.HasMore)
+	requests := barRequests(provider)
+	require.Len(t, requests, 1)
+	assert.Contains(t, requests[0], "30Min sip ")
+}
+
+func TestStockCandlesStopPagingAt2016(t *testing.T) {
+	stocks, _ := newTestStocks(t)
+
+	page, err := stocks.Candles(context.Background(), "AAPL", "1d", 10, time.Date(2016, time.January, 20, 0, 0, 0, 0, time.UTC))
+
+	require.NoError(t, err)
+	assert.False(t, page.HasMore)
+}
+
+func TestStockCandlesFallBackToIEXWhenTheFullMarketIsRefused(t *testing.T) {
+	stocks, provider := newTestStocks(t)
+	provider.RefuseSIP = true
+
+	page, err := stocks.Candles(context.Background(), "AAPL", "1h", 10, time.Time{})
+	require.NoError(t, err)
+	assert.Len(t, page.Candles, 2)
+	// The refusal neither locks out the keys nor is asked again right away.
+	_, err = stocks.Candles(context.Background(), "AAPL", "1d", 10, time.Time{})
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{
+		"1Min iex 2026-11-30T16:20:00Z 2026-11-30T16:40:00Z",
+		"30Min sip " + requestWithTimeframe(t, provider, "30Min").URL.Query().Get("start") + " 2026-11-30T16:19:59Z",
+		"30Min iex " + requestWithTimeframe(t, provider, "30Min").URL.Query().Get("start") + " 2026-11-30T16:40:00Z",
+		"1Day iex " + requestWithTimeframe(t, provider, "1Day").URL.Query().Get("start") + " 2026-11-30T16:40:00Z",
+	}, barRequests(provider))
 }
 
 func TestStockCandlesDropTheBarTheLimitCutOff(t *testing.T) {

@@ -3,6 +3,7 @@ package market
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -13,15 +14,21 @@ import (
 	"time"
 )
 
-// Limits of the stock provider's REST API (Alpaca Market Data v2, free plan: IEX feed,
-// 200 requests per minute).
+// Limits of the stock provider's REST API (Alpaca Market Data v2, free plan: 200 requests per
+// minute). The free plan streams and serves the latest data from the IEX exchange only; bars of
+// all US exchanges ("sip") it serves up to 15 minutes before now.
 const (
-	alpacaFeed             = "iex"
+	alpacaLiveFeed         = "iex"
+	alpacaHistoryFeed      = "sip"
 	alpacaMaxPageSize      = 10000
 	maxAlpacaBarsBytes     = 8 << 20
 	maxAlpacaSnapshotBytes = 1 << 20
 	maxAlpacaSymbols       = 30
 )
+
+// errFeedNotPermitted means the plan does not allow the requested feed for this range (the
+// full-market feed for the last 15 minutes, or at all). The caller reads the IEX feed instead.
+var errFeedNotPermitted = errors.New("stock provider refused the full-market feed")
 
 // Credentials authenticate the backend at the stock provider.
 // Data classification: Confidential; never logged, returned or put into an error.
@@ -49,8 +56,10 @@ func newAlpacaClient(baseURL string, credentials Credentials, timeout time.Durat
 }
 
 // barsRequest selects bars of one symbol. Sort "desc" with a limit reads the newest bars first.
+// feed is alpacaHistoryFeed or, when empty, alpacaLiveFeed.
 type barsRequest struct {
 	symbol    string
+	feed      string
 	timeframe string
 	start     time.Time
 	end       time.Time
@@ -67,12 +76,16 @@ type barsPage struct {
 
 // bars returns one page of bars, each with its start time.
 func (c *alpacaClient) bars(ctx context.Context, request barsRequest) (barsPage, error) {
+	feed := request.feed
+	if feed == "" {
+		feed = alpacaLiveFeed
+	}
 	query := url.Values{
 		"timeframe":  {request.timeframe},
 		"start":      {request.start.UTC().Format(time.RFC3339)},
 		"end":        {request.end.UTC().Format(time.RFC3339)},
 		"limit":      {strconv.Itoa(min(request.limit, alpacaMaxPageSize))},
-		"feed":       {alpacaFeed},
+		"feed":       {feed},
 		"adjustment": {"split"},
 		"sort":       {"asc"},
 	}
@@ -119,7 +132,7 @@ func (c *alpacaClient) snapshots(ctx context.Context, symbols []string) (map[str
 	if len(symbols) > maxAlpacaSymbols {
 		return nil, fmt.Errorf("at most %d snapshots per request", maxAlpacaSymbols)
 	}
-	query := url.Values{"symbols": {strings.Join(symbols, ",")}, "feed": {alpacaFeed}}
+	query := url.Values{"symbols": {strings.Join(symbols, ",")}, "feed": {alpacaLiveFeed}}
 	var raw map[string]json.RawMessage
 	if err := c.get(ctx, "/v2/stocks/snapshots", query, &raw, maxAlpacaSnapshotBytes); err != nil {
 		return nil, err
@@ -183,7 +196,7 @@ func (c *alpacaClient) get(ctx context.Context, path string, query url.Values, d
 	}
 	defer func() { _ = response.Body.Close() }()
 
-	if err := c.checkStatus(response); err != nil {
+	if err := c.checkStatus(response, query.Get("feed") == alpacaHistoryFeed); err != nil {
 		return err
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxBytes+1))
@@ -201,10 +214,15 @@ func (c *alpacaClient) get(ctx context.Context, path string, query url.Values, d
 	return nil
 }
 
-func (c *alpacaClient) checkStatus(response *http.Response) error {
+// checkStatus maps provider status codes to errors and feeds the circuit breaker. historyFeed marks
+// a request for the full-market feed, which the provider refuses with 403 when the plan does not
+// cover the range; that says nothing about the keys, which the IEX request that follows checks.
+func (c *alpacaClient) checkStatus(response *http.Response, historyFeed bool) error {
 	switch {
 	case response.StatusCode == http.StatusOK:
 		return nil
+	case response.StatusCode == http.StatusForbidden && historyFeed:
+		return errFeedNotPermitted
 	case response.StatusCode == http.StatusTooManyRequests:
 		c.breaker.openFor(alpacaRetryAfter(response.Header.Get("X-RateLimit-Reset"), time.Now()))
 		return fmt.Errorf("%w: rate limited", ErrUnavailable)

@@ -728,7 +728,17 @@
       "head": "H",
       "rightShoulder": "RS"
     },
-    "createAlert": "Alert at this price"
+    "createAlert": "Alert at this price",
+    "levels": "Edit levels",
+    "levelsTitle": "Levels: {name}",
+    "levelsDescription": "Values are shares of the drawn move (1 = 100 %), for time zones multiples of the first distance. At most {max} levels.",
+    "levelShow": "Show level {index}",
+    "levelValue": "Value of level {index}",
+    "levelColor": "Colour of level {index}",
+    "levelRemove": "Remove level {index}",
+    "levelAdd": "Add level",
+    "levelsReset": "Defaults",
+    "levelInvalid": "Each value must be a number between -{max} and {max}."
   },
   "alerts": {
     "panel": "Alerts",

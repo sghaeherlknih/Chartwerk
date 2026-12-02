@@ -18,6 +18,7 @@ import {
   pitchforkLines,
   type Vec,
 } from "./geometry";
+import { shownFibLevels } from "./fib-levels";
 import { LABEL_HEIGHT, labelWidth, screenPoints, type Projector } from "./projection";
 import { calloutBox, handlePoints, highlighterWidth, insideBox, MIN_EXTENSION_SPAN, priceLabelBox, profileShape, regressionShape, vwapPath } from "./shapes";
 import type { Drawing } from "./types";
@@ -70,6 +71,9 @@ function nearLevel(p: Vec, prices: readonly number[], left: number, right: numbe
 }
 
 const segment: BodyTest = (p, [a, b], _d, _pr, t) => nearSegment(p, [a, b], t);
+
+/** Values of the levels a Fibonacci drawing shows. */
+const levelValues = (d: Drawing) => shownFibLevels(d).map((level) => level.value);
 const polyline: BodyTest = (p, points, _d, _pr, t) => nearPath(p, points, t);
 const box: BodyTest = (p, [a, b], _d, _pr, t) => insideRect(p, a, b, t);
 const positionBody: BodyTest = (p, [entry, target, stop], _d, _pr, t) => insideRect(p, entry, target, t) || insideRect(p, { x: entry.x, y: entry.y }, { x: target.x, y: stop.y }, t);
@@ -112,10 +116,13 @@ const BODY_TESTS: Record<Drawing["kind"], BodyTest> = {
     const lines = pitchforkLines(handle, upper, lower);
     return [lines.median, lines.upper, lines.lower].some((part) => nearSegment(p, extendLine(...part, pr.width, pr.height, false, true), t));
   },
+  // Every Fibonacci tool can also be picked at its dashed connection, which stays when all levels
+  // are hidden.
   fibRetracement: (p, [a, b], d, pr, t) =>
+    nearSegment(p, [a, b], t) ||
     nearLevel(
       p,
-      fibPrices(d.points[0].price, d.points[1].price).map((level) => level.price),
+      fibPrices(d.points[0].price, d.points[1].price, levelValues(d)).map((level) => level.price),
       Math.min(a.x, b.x),
       Math.max(a.x, b.x),
       d,
@@ -127,11 +134,12 @@ const BODY_TESTS: Record<Drawing["kind"], BodyTest> = {
       return true;
     }
     const span = Math.max(Math.abs(b.x - a.x), MIN_EXTENSION_SPAN);
-    const prices = fibExtensionPrices(d.points[0].price, d.points[1].price, d.points[2].price).map((level) => level.price);
+    const prices = fibExtensionPrices(d.points[0].price, d.points[1].price, d.points[2].price, levelValues(d)).map((level) => level.price);
     return nearLevel(p, prices, c.x, c.x + span, d, pr, t);
   },
-  fibTimeZone: (p, [a, b], _d, pr, t) => fibTimeZoneXs(a.x, b.x, pr.width).some(({ x }) => Math.abs(p.x - x) <= t),
-  fibFan: (p, [a, b], _d, pr, t) => fibFanTargets(a, b).some(({ point }) => nearRay(p, a, point, pr, t)),
+  fibTimeZone: (p, [a, b], d, pr, t) => nearSegment(p, [a, b], t) || fibTimeZoneXs(a.x, b.x, pr.width, levelValues(d)).some(({ x }) => Math.abs(p.x - x) <= t),
+  fibFan: (p, [a, b], d, pr, t) =>
+    nearSegment(p, [{ x: b.x, y: a.y }, b], t) || fibFanTargets(a, b, levelValues(d)).some(({ point }) => nearRay(p, a, point, pr, t)),
   gannFan: (p, [a, b], _d, pr, t) => gannFanTargets(a, b).some(({ point }) => nearRay(p, a, point, pr, t)),
   gannBox: box,
   xabcd: (p, points, _d, _pr, t) => {

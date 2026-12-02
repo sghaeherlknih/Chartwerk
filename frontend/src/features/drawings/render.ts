@@ -17,6 +17,7 @@ import {
   screenAngle,
   type Vec,
 } from "./geometry";
+import { shownFibLevels } from "./fib-levels";
 import { LABEL_FONT, LABEL_HEIGHT, LABEL_PADDING, labelWidth, screenPoints, type Projector } from "./projection";
 import { calloutBox, handlePoints, highlighterWidth, MIN_EXTENSION_SPAN, priceLabelBox, PROFILE_WIDTH_SHARE, profileShape, regressionShape, vwapPath } from "./shapes";
 import { PLACEMENT, TEXT_KINDS, type Drawing, type LineStyleName } from "./types";
@@ -158,29 +159,39 @@ const PAINTERS: Record<Drawing["kind"], Painter> = {
     line(ctx, upper, lower);
   },
   fibRetracement: (ctx, [a, b], d, pr) => {
-    fibLevels(ctx, fibPrices(d.points[0].price, d.points[1].price), Math.min(a.x, b.x), Math.max(a.x, b.x), d, pr);
+    const levels = shownFibLevels(d);
+    const prices = fibPrices(d.points[0].price, d.points[1].price, levels.map((level) => level.value));
+    fibLevels(ctx, prices.map((entry, i) => ({ ...entry, color: levels[i].color })), Math.min(a.x, b.x), Math.max(a.x, b.x), d, pr);
     ctx.setLineDash([3, 3]);
     line(ctx, a, b);
   },
   fibExtension: (ctx, [a, b, c], d, pr) => {
     const span = Math.max(Math.abs(b.x - a.x), MIN_EXTENSION_SPAN);
-    fibLevels(ctx, fibExtensionPrices(d.points[0].price, d.points[1].price, d.points[2].price), c.x, c.x + span, d, pr);
+    const levels = shownFibLevels(d);
+    const prices = fibExtensionPrices(d.points[0].price, d.points[1].price, d.points[2].price, levels.map((level) => level.value));
+    fibLevels(ctx, prices.map((entry, i) => ({ ...entry, color: levels[i].color })), c.x, c.x + span, d, pr);
     ctx.setLineDash([3, 3]);
     path(ctx, [a, b, c]);
   },
   fibTimeZone: (ctx, [a, b], d, pr) => {
-    for (const { zone, x } of fibTimeZoneXs(a.x, b.x, pr.width)) {
+    const levels = shownFibLevels(d);
+    fibTimeZoneXs(a.x, b.x, pr.width, levels.map((level) => level.value)).forEach(({ zone, x }, i) => {
+      ctx.strokeStyle = levels[i].color;
       line(ctx, { x, y: 0 }, { x, y: pr.height });
-      text(ctx, String(zone), x + 3, 10, "left", d.style.color);
-    }
+      text(ctx, String(zone), x + 3, 10, "left", levels[i].color);
+    });
+    ctx.strokeStyle = d.style.color;
     ctx.setLineDash([3, 3]);
     line(ctx, a, b);
   },
   fibFan: (ctx, [a, b], d, pr) => {
-    for (const { level, point } of fibFanTargets(a, b)) {
+    const levels = shownFibLevels(d);
+    fibFanTargets(a, b, levels.map((level) => level.value)).forEach(({ level, point }, i) => {
+      ctx.strokeStyle = levels[i].color;
       line(ctx, ...extendLine(a, point, pr.width, pr.height, false, true));
-      text(ctx, String(level), b.x + 4, point.y, "left", d.style.color);
-    }
+      text(ctx, String(level), b.x + 4, point.y, "left", levels[i].color);
+    });
+    ctx.strokeStyle = d.style.color;
     ctx.setLineDash([3, 3]);
     line(ctx, { x: b.x, y: a.y }, b);
   },
@@ -429,25 +440,37 @@ function position(ctx: CanvasRenderingContext2D, [entry, target, stop]: Vec[], d
   label(ctx, `${o.labels.ratio} ${rewardRisk(entryPrice, targetPrice, stopPrice).toFixed(2)}`, middle, entry.y, "center", d.style.color, o.theme, pr.width);
 }
 
-/** Horizontal Fibonacci levels from left to right with alternating fills and "level (price)" labels. */
-function fibLevels(ctx: CanvasRenderingContext2D, levels: { level: number; price: number }[], left: number, right: number, d: Drawing, pr: Projector): void {
+/**
+ * Horizontal Fibonacci levels from left to right with alternating fills and "level (price)" labels,
+ * each in its own colour (the fill below a level takes that level's colour).
+ */
+function fibLevels(
+  ctx: CanvasRenderingContext2D,
+  levels: { level: number; price: number; color: string }[],
+  left: number,
+  right: number,
+  d: Drawing,
+  pr: Projector,
+): void {
   // The first anchor is on screen (screenPoints succeeded), so its time always projects.
   const time = d.points[0].time;
   const ys = levels.map(({ price }) => pr.toScreen({ time, price })?.y ?? null);
-  levels.forEach(({ level, price }, i) => {
+  levels.forEach(({ level, price, color }, i) => {
     const y = ys[i];
     if (y === null) {
       return;
     }
     const previous = i > 0 ? ys[i - 1] : null;
     if (previous !== null) {
-      ctx.fillStyle = withAlpha(d.style.color, i % 2 === 0 ? 0.06 : 0.12);
+      ctx.fillStyle = withAlpha(color, i % 2 === 0 ? 0.06 : 0.12);
       ctx.fillRect(left, Math.min(y, previous), right - left, Math.abs(y - previous));
     }
+    ctx.strokeStyle = color;
     line(ctx, { x: left, y }, { x: right, y });
     // Keep the labels readable when the left part of the drawing is scrolled out of view.
-    text(ctx, `${level} (${pr.formatPrice(price)})`, Math.max(left, 0) + 4, y - 7, "left", d.style.color);
+    text(ctx, `${level} (${pr.formatPrice(price)})`, Math.max(left, 0) + 4, y - 7, "left", color);
   });
+  ctx.strokeStyle = d.style.color;
 }
 
 /** A dashed connection between two pattern points with the ratio of the legs at its middle. */

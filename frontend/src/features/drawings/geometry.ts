@@ -75,9 +75,9 @@ export function ellipseRadius(p: Vec, a: Vec, b: Vec): number {
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1] as const;
 
-/** Prices of the Fibonacci retracement levels between `from` (level 1) and `to` (level 0). */
-export function fibPrices(from: number, to: number): { level: number; price: number }[] {
-  return FIB_LEVELS.map((level) => ({ level, price: to + (from - to) * level }));
+/** Prices of Fibonacci retracement levels between `from` (level 1) and `to` (level 0). */
+export function fibPrices(from: number, to: number, levels: readonly number[] = FIB_LEVELS): { level: number; price: number }[] {
+  return levels.map((level) => ({ level, price: to + (from - to) * level }));
 }
 
 /** The line through c parallel to a–b, as a second segment spanning the same time range. */
@@ -166,23 +166,23 @@ export function screenAngle(a: Vec, b: Vec): number {
 export const FIB_EXTENSION_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2, 2.618] as const;
 
 /** Trend-based Fibonacci extension: the move a→b projected from c (level 1 = c + (b − a)). */
-export function fibExtensionPrices(a: number, b: number, c: number): { level: number; price: number }[] {
-  return FIB_EXTENSION_LEVELS.map((level) => ({ level, price: c + (b - a) * level }));
+export function fibExtensionPrices(a: number, b: number, c: number, levels: readonly number[] = FIB_EXTENSION_LEVELS): { level: number; price: number }[] {
+  return levels.map((level) => ({ level, price: c + (b - a) * level }));
 }
 
 export const FIB_TIME_ZONES = [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233] as const;
 
 /**
- * x positions of the Fibonacci time zones: zone 0 at a, zone 1 at b, then the Fibonacci numbers
- * of that distance. Stops at the edge of the area [0, width] in the direction of b.
+ * x positions of Fibonacci time zones (ascending): zone 0 at a, zone 1 at b, then the Fibonacci
+ * numbers of that distance. Stops at the edge of the area [0, width] in the direction of b.
  */
-export function fibTimeZoneXs(a: number, b: number, width: number): { zone: number; x: number }[] {
+export function fibTimeZoneXs(a: number, b: number, width: number, zoneNumbers: readonly number[] = FIB_TIME_ZONES): { zone: number; x: number }[] {
   const step = b - a;
   if (step === 0) {
-    return [{ zone: 0, x: a }];
+    return zoneNumbers.length > 0 ? [{ zone: zoneNumbers[0], x: a }] : [];
   }
   const zones: { zone: number; x: number }[] = [];
-  for (const zone of FIB_TIME_ZONES) {
+  for (const zone of zoneNumbers) {
     const x = a + zone * step;
     if ((step > 0 && x > width) || (step < 0 && x < 0)) {
       break;
@@ -195,8 +195,8 @@ export function fibTimeZoneXs(a: number, b: number, width: number): { zone: numb
 export const FIB_FAN_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1] as const;
 
 /** Fibonacci speed fan: rays from a through b's time at each level of the a–b height (0 = through b). */
-export function fibFanTargets(a: Vec, b: Vec): { level: number; point: Vec }[] {
-  return FIB_FAN_LEVELS.map((level) => ({ level, point: { x: b.x, y: b.y + (a.y - b.y) * level } }));
+export function fibFanTargets(a: Vec, b: Vec, levels: readonly number[] = FIB_FAN_LEVELS): { level: number; point: Vec }[] {
+  return levels.map((level) => ({ level, point: { x: b.x, y: b.y + (a.y - b.y) * level } }));
 }
 
 /** Gann angles as price units per time unit relative to the 1×1 line through b. */

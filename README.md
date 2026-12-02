@@ -12,7 +12,7 @@ Nutzerverwaltung, Weboberfläche für PC und Handy, am Handy als App installierb
 | **Charts** | Live-Kerzen per Server-Sent Events. Zeitrahmen von 1 Sekunde bis 1 Monat, dazu eigene wie 5s, 45m, 10h oder 2W (aus kleineren Kerzen gebaut). Acht Darstellungen (Kerzen, Hohlkerzen, Balken, Linie, Stufenlinie, Fläche, Baseline, Heikin Ashi). Skala automatisch, logarithmisch oder in Prozent. Den Chart in alle Richtungen ziehen: nach oben oder unten verschiebt die Preise und schaltet die automatische Skala aus (**A** schaltet sie wieder ein). Mausrad über der Preisachse streckt die Preise. Ältere Kerzen laden beim Zurückscrollen nach. |
 | **Layouts** | 1, 2 nebeneinander, 2 übereinander oder 4 Charts, jeder mit eigenem Symbol, Zeitrahmen und Indikatoren. Am Handy Umschalten per Reiter. |
 | **Indikatoren** | 29 Stück: SMA, EMA, WMA, HMA, VWMA, VWAP, Bollinger, Keltner, Donchian, Envelope, Ichimoku, Parabolic SAR, Supertrend, ADX, Aroon, RSI, MACD, Stochastik, Stoch-RSI, CCI, Williams %R, Momentum, ROC, Awesome Oscillator, ATR, MFI, OBV, CMF und Volumenprofil des sichtbaren Bereichs. Jeweils mit Einstellungen und Farben. |
-| **Zeichnen** | 40 Werkzeuge in 8 Gruppen. **Linien:** Trendlinie, Strahl, verlängerte Linie, Info-Linie, Trendwinkel, Pfeil, Horizontale, horizontaler Strahl, Vertikale, Fadenkreuz-Linie. **Kanäle:** Parallel-, Regressionskanal, Pitchfork. **Fibonacci und Gann:** Retracement, trendbasierte Extension, Zeitzonen, Fächer, Gann-Fächer, Gann-Box. **Muster:** XABCD, ABCD, Kopf und Schultern, Elliott-Impuls- und -Korrekturwelle. **Formen:** Rechteck, Ellipse, Kreis, Dreieck, Pinsel, Textmarker. **Text:** Textmarke, Sprechblase, Preismarke. **Messen:** Messen, Preis- und Zeitspanne, Long- und Short-Position. **Volumen:** verankerter VWAP, Volumenprofil für einen festen Bereich. Jede Gruppe merkt sich das zuletzt benutzte Werkzeug; Pfeil, Rechtsklick oder langes Tippen öffnet die ganze Liste. Magnet, Sperren, Rückgängig, gespeichert pro Symbol. |
+| **Zeichnen** | 40 Werkzeuge in 8 Gruppen. **Linien:** Trendlinie, Strahl, verlängerte Linie, Info-Linie, Trendwinkel, Pfeil, Horizontale, horizontaler Strahl, Vertikale, Fadenkreuz-Linie. **Kanäle:** Parallel-, Regressionskanal, Pitchfork. **Fibonacci und Gann:** Retracement, trendbasierte Extension, Zeitzonen, Fächer, Gann-Fächer, Gann-Box. **Muster:** XABCD, ABCD, Kopf und Schultern, Elliott-Impuls- und -Korrekturwelle. **Formen:** Rechteck, Ellipse, Kreis, Dreieck, Pinsel, Textmarker. **Text:** Textmarke, Sprechblase, Preismarke. **Messen:** Messen, Preis- und Zeitspanne, Long- und Short-Position. **Volumen:** verankerter VWAP, Volumenprofil für einen festen Bereich. Jede Gruppe merkt sich das zuletzt benutzte Werkzeug; Pfeil, Rechtsklick oder langes Tippen öffnet die ganze Liste. Die Stufen der Fibonacci-Werkzeuge lassen sich anpassen: Wert, Sichtbarkeit und Farbe jeder Stufe, eigene Stufen dazu (höchstens 24). Magnet, Sperren, Rückgängig, gespeichert pro Symbol. |
 | **Watchlists** | Mehrere Listen mit Live-Kursen und 24h-Änderung, sortierbar. |
 | **Screener** | Alle gehandelten Paare mit Kurs, 24h-Änderung, Volumen, Tagesspanne und Trades. Filter nach Gegenwährung, Name, Mindestvolumen und Änderung, Sortierung nach jeder Spalte. Aktualisiert sich alle 30 Sekunden. |
 | **Alarme** | Preis kreuzt, kreuzt nach oben/unten, über, unter. Geprüft im Backend, also auch bei geschlossenem Browser. Meldung in der App mit Ton, auf Wunsch als Systembenachrichtigung, dazu ein Protokoll. |
@@ -26,7 +26,9 @@ Nutzerverwaltung, Weboberfläche für PC und Handy, am Handy als App installierb
 | **Geräte** | Chart-Einstellungen, Watchlists, Zeichnungen, Alarme, Skripte und Depot liegen auf dem Server und sind auf PC und Handy gleich. |
 
 Tastatur im Chart: `Esc` bricht ab, `Entf` löscht die gewählte Zeichnung, `Strg+Z` / `Strg+Y` für Rückgängig
-und Wiederholen, `Alt+A` öffnet einen neuen Alarm am aktuellen Kurs.
+und Wiederholen, `Alt+A` öffnet einen neuen Alarm am aktuellen Kurs. Rückgängig nimmt die letzte Änderung
+zurück, an einer Zeichnung oder an den Indikatoren (hinzufügen, entfernen, ausblenden, Einstellungen,
+angewandte Skripte), pro Chart.
 
 ## Aufbau
 
@@ -147,7 +149,12 @@ ALPACA_SECRET_KEY=…
 Danach den Stack neu starten (`up -d`). Die Symbolsuche zeigt die Aktien dann mit dem Zusatz „Aktie";
 „NASDAQ" findet QQQ. So verhält sich ein Aktien-Chart:
 
-- Er lädt die letzten 500 Kerzen und hält dieses Fenster, auch wenn neue Kerzen dazukommen.
+- Die Kerzen kommen aus dem Gesamtmarkt aller US-Börsen und reichen bis Anfang 2016 zurück; beim Scrollen
+  nach links lädt der Chart ältere Kerzen nach. Bei Kerzen innerhalb eines Tages liefert Alpaca je Abfrage
+  nur wenige Wochen, der Chart lädt dann seitenweise.
+- Der kostenlose Zugang gibt den Gesamtmarkt erst 15 Minuten verzögert heraus. Die letzten 20 Minuten und
+  die Live-Kurse kommen deshalb von der Börse IEX: Während der Handelszeit fällt das Volumen der laufenden
+  Kerze kleiner aus, nach einem Neuladen steht für abgeschlossene Kerzen wieder das volle Volumen da.
 - Kerzen innerhalb eines Tages umfassen nur die reguläre Handelszeit (09:30–16:00 New York, also
   15:30–22:00 deutscher Zeit). Eine Stundenkerze beginnt mit der Eröffnung um 09:30.
 - Live-Daten fließen nur während der Handelszeit. Am Wochenende, an US-Feiertagen und außerhalb der
@@ -258,10 +265,11 @@ sind, müssen erhalten bleiben.
 
 ## Grenzen
 
-- Aktien nur mit Alpaca-Schlüsseln und nur die zehn Werte der festen Liste. Die Kurse stammen von der Börse
-  IEX, einem Teil des US-Markts: Volumen und einzelne Ausreißer weichen vom Gesamtmarkt ab. Ein
-  Aktien-Chart hält höchstens 500 Kerzen und hat keine Sekunden-Zeitrahmen. Alarme, Paper-Trading und
-  Screener gibt es vorerst nur für Krypto. Forex und Indizes fehlen.
+- Aktien nur mit Alpaca-Schlüsseln und nur die zehn Werte der festen Liste, Historie ab 2016. Die letzten
+  20 Minuten und die Live-Kurse stammen von der Börse IEX, einem Teil des US-Markts: Bis zum nächsten Laden
+  sind Volumen und einzelne Ausreißer der jüngsten Kerze nicht die des Gesamtmarkts. Keine
+  Sekunden-Zeitrahmen. Alarme, Paper-Trading und Screener gibt es vorerst nur für Krypto. Forex und
+  Indizes fehlen.
 - Push braucht `https://` und auf iPhone/iPad die installierte App. Ist ein Gerät länger als 12 Stunden
   offline, verwirft der Push-Dienst die Nachricht; das Protokoll in der App bleibt vollständig.
 - Paper-Trading: nur USDT-Paare, feste Gebühr 0,1 %, Ausführung zum Order- bzw. letzten Kurs ohne Slippage,

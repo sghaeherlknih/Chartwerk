@@ -1,14 +1,16 @@
 "use client";
 
 /**
- * Floating bar for the selected drawing: colour, line width and style, text, lock, duplicate and
- * delete.
+ * Floating bar for the selected drawing: colour, line width and style, text, the levels of a
+ * Fibonacci tool, lock, duplicate and delete.
  */
-import { BellPlus, Copy, Lock, Trash2, Type, Unlock } from "lucide-react";
+import { BellPlus, Copy, ListOrdered, Lock, Trash2, Type, Unlock } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { hasFibLevels } from "@/features/drawings/fib-levels";
 import type { Drawing, LineStyleName } from "@/features/drawings/types";
 import { cn } from "@/lib/utils";
+import { FibLevelsDialog } from "./fib-levels-dialog";
 
 type DrawingPropertiesProps = {
   drawing: Drawing;
@@ -26,6 +28,7 @@ export function DrawingProperties({ drawing, onChange, onEditText, onDuplicate, 
   const t = useTranslations("drawings");
   const name = t(`tools.${drawing.kind}`);
   const setStyle = (patch: Partial<Drawing["style"]>) => onChange({ ...drawing, style: { ...drawing.style, ...patch } });
+  const [levelsOpen, setLevelsOpen] = useState(false);
 
   return (
     <div
@@ -64,6 +67,11 @@ export function DrawingProperties({ drawing, onChange, onEditText, onDuplicate, 
       <PropertyButton label={t("editText")} onClick={onEditText} disabled={drawing.locked}>
         <Type />
       </PropertyButton>
+      {hasFibLevels(drawing.kind) ? (
+        <PropertyButton label={t("levels")} onClick={() => setLevelsOpen(true)} disabled={drawing.locked}>
+          <ListOrdered />
+        </PropertyButton>
+      ) : null}
       <PropertyButton label={drawing.locked ? t("unlock") : t("lock")} pressed={drawing.locked} onClick={() => onChange({ ...drawing, locked: !drawing.locked })}>
         {drawing.locked ? <Lock /> : <Unlock />}
       </PropertyButton>
@@ -78,6 +86,17 @@ export function DrawingProperties({ drawing, onChange, onEditText, onDuplicate, 
       <PropertyButton label={t("delete")} onClick={onDelete} className="hover:text-destructive">
         <Trash2 />
       </PropertyButton>
+      {hasFibLevels(drawing.kind) ? (
+        <FibLevelsDialog
+          drawing={drawing}
+          open={levelsOpen}
+          onClose={() => setLevelsOpen(false)}
+          onSave={(next) => {
+            onChange(next);
+            setLevelsOpen(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

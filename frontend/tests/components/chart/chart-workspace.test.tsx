@@ -197,6 +197,37 @@ describe("ChartWorkspace", () => {
     );
   });
 
+  it("undoes indicator changes with the keyboard, in order with drawings", async () => {
+    mockBackend([jsonResponse(200, PAGE)]);
+    renderWithIntl(<ChartWorkspace />);
+    const user = userEvent.setup();
+    await screen.findByText("BTC/USDT");
+    const chart = screen.getByTestId("price-chart");
+    await user.click(screen.getByRole("button", { name: de.chart.indicators }));
+    await user.click(await screen.findByRole("button", { name: /^RSI\s*Relative Strength Index$/ }));
+    await user.keyboard("{Escape}");
+    expect(await screen.findByText("RSI 14 close")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "fake: finish trend line" }));
+
+    await user.keyboard("{Control>}z{/Control}");
+    expect(chart).toHaveAttribute("data-drawings", "0");
+    expect(screen.getByText("RSI 14 close")).toBeInTheDocument();
+    await user.keyboard("{Control>}z{/Control}");
+    expect(screen.queryByText("RSI 14 close")).not.toBeInTheDocument();
+
+    await user.keyboard("{Control>}y{/Control}");
+    expect(screen.getByText("RSI 14 close")).toBeInTheDocument();
+    expect(chart).toHaveAttribute("data-drawings", "0");
+    await user.keyboard("{Control>}y{/Control}");
+    expect(chart).toHaveAttribute("data-drawings", "1");
+
+    // Removing it from the legend is undone as well, also with the toolbar button.
+    await user.click(screen.getByRole("button", { name: "RSI entfernen" }));
+    expect(screen.queryByText("RSI 14 close")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: de.drawings.undo }));
+    expect(screen.getByText("RSI 14 close")).toBeInTheDocument();
+  });
+
   it("changes the selected drawing from the properties bar", async () => {
     const calls = mockBackend([jsonResponse(200, PAGE)]);
     renderWithIntl(<ChartWorkspace />);

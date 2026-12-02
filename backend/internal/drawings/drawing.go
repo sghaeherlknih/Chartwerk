@@ -22,6 +22,9 @@ const (
 	maxAbsolutePrice     = 1e12
 	minWidth             = 1
 	maxWidth             = 4
+	// MaxLevels bounds the levels of one Fibonacci tool; a level value lies within maxLevelValue.
+	MaxLevels     = 24
+	maxLevelValue = 1000
 	// Drawings may reach into the future (projections), but not absurdly far.
 	futureAllowance = 10 * 365 * 24 * time.Hour
 )
@@ -77,6 +80,9 @@ var pointLimits = map[string]struct{ min, max int }{
 
 var lineStyles = map[string]bool{"solid": true, "dashed": true, "dotted": true}
 
+// levelKinds are the tools whose levels the user can change.
+var levelKinds = map[string]bool{"fibRetracement": true, "fibExtension": true, "fibFan": true, "fibTimeZone": true}
+
 // Point is one anchor: a bar time in Unix seconds (fractional between bars) and a price.
 type Point struct {
 	Time  float64 `json:"time"`
@@ -90,7 +96,16 @@ type Style struct {
 	LineStyle string `json:"lineStyle"`
 }
 
-// Drawing is one chart object. The JSON shape is shared with the frontend.
+// Level is one level of a Fibonacci tool: a ratio (a zone number for time zones), shown or hidden,
+// with an optional colour of its own (empty: the drawing's colour).
+type Level struct {
+	Value   float64 `json:"value"`
+	Visible bool    `json:"visible"`
+	Color   string  `json:"color,omitempty"`
+}
+
+// Drawing is one chart object. The JSON shape is shared with the frontend. Levels is empty for a
+// Fibonacci tool that shows its default levels and for every other tool.
 type Drawing struct {
 	ID      string  `json:"id"`
 	Symbol  string  `json:"symbol"`
@@ -100,6 +115,7 @@ type Drawing struct {
 	Text    string  `json:"text"`
 	Locked  bool    `json:"locked"`
 	Visible bool    `json:"visible"`
+	Levels  []Level `json:"levels,omitempty"`
 }
 
 // Validate returns every problem of the drawing; an empty result means it may be stored.
@@ -135,7 +151,19 @@ func (d Drawing) Validate(now time.Time) []apierror.FieldIssue {
 	if !utf8.ValidString(d.Text) || utf8.RuneCountInString(d.Text) > MaxTextLength {
 		add("text", security.IssueTooLong)
 	}
+	if len(d.Levels) > 0 && (!levelKinds[d.Kind] || len(d.Levels) > MaxLevels || !validLevels(d.Levels)) {
+		add("levels", security.IssueInvalidValue)
+	}
 	return issues
+}
+
+func validLevels(levels []Level) bool {
+	for _, level := range levels {
+		if !validNumber(level.Value) || math.Abs(level.Value) > maxLevelValue || (level.Color != "" && !colorPattern.MatchString(level.Color)) {
+			return false
+		}
+	}
+	return true
 }
 
 func validNumber(value float64) bool {

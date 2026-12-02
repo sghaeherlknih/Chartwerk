@@ -1,6 +1,6 @@
 // Package fakestocks imitates the stock data provider (Alpaca Market Data: REST and the IEX
-// WebSocket stream) with synthetic data, so tests never call the real service. It is imported
-// by tests only.
+// WebSocket stream) with synthetic data, so tests never call the real service. Bars are served
+// within the requested start and end, from every feed alike. It is imported by tests only.
 package fakestocks
 
 import (
@@ -54,6 +54,9 @@ type Provider struct {
 	actions  chan map[string]any
 	// Minute bars returned for "1Min" requests (seeds), as JSON objects.
 	Minutes []string
+	// RefuseSIP answers requests for the full-market feed with 403, as the provider does for a
+	// plan or range that does not cover it.
+	RefuseSIP bool
 }
 
 // New starts both fake endpoints; they stop when the test ends.
@@ -109,6 +112,7 @@ func (p *Provider) serveREST(w http.ResponseWriter, r *http.Request) {
 	p.mu.Lock()
 	p.requests = append(p.requests, r)
 	minutes := slices.Clone(p.Minutes)
+	refuseSIP := p.RefuseSIP
 	p.mu.Unlock()
 	if r.Header.Get("APCA-API-KEY-ID") != KeyID || r.Header.Get("APCA-API-SECRET-KEY") != SecretKey {
 		w.WriteHeader(http.StatusUnauthorized)
@@ -123,15 +127,20 @@ func (p *Provider) serveREST(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = w.Write([]byte("{" + strings.Join(parts, ",") + "}"))
 	case strings.HasPrefix(r.URL.Path, "/v2/stocks/") && strings.HasSuffix(r.URL.Path, "/bars"):
-		var rows []string
+		if refuseSIP && query.Get("feed") == "sip" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		var all []string
 		switch query.Get("timeframe") {
 		case "30Min":
-			rows = slices.Clone(bars30)
+			all = bars30
 		case "1Day":
-			rows = slices.Clone(bars1Day)
+			all = bars1Day
 		case "1Min":
-			rows = minutes
+			all = minutes
 		}
+		rows := inRange(all, query.Get("start"), query.Get("end"))
 		if query.Get("sort") == "desc" {
 			slices.Reverse(rows)
 		}
@@ -139,6 +148,27 @@ func (p *Provider) serveREST(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
+}
+
+// inRange keeps the rows whose time lies within start and end (RFC 3339, both included; an empty
+// or unreadable bound does not limit).
+func inRange(rows []string, start, end string) []string {
+	from, fromErr := time.Parse(time.RFC3339, start)
+	to, toErr := time.Parse(time.RFC3339, end)
+	kept := make([]string, 0, len(rows))
+	for _, row := range rows {
+		var bar struct {
+			Time time.Time `json:"t"`
+		}
+		if json.Unmarshal([]byte(row), &bar) != nil {
+			continue
+		}
+		if (fromErr == nil && bar.Time.Before(from)) || (toErr == nil && bar.Time.After(to)) {
+			continue
+		}
+		kept = append(kept, row)
+	}
+	return kept
 }
 
 func (p *Provider) serveStream(w http.ResponseWriter, r *http.Request) {

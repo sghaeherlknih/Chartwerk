@@ -77,6 +77,27 @@ func TestValidateKnowsTheAnchorCountOfEveryPatternTool(t *testing.T) {
 	}
 }
 
+func TestValidateChecksFibonacciLevels(t *testing.T) {
+	fib := valid()
+	fib.Kind = "fibRetracement"
+	fib.Levels = []drawings.Level{{Value: 0, Visible: true}, {Value: 0.618, Visible: true, Color: "#26a69a"}, {Value: 4.236, Visible: false}}
+	assert.Empty(t, fib.Validate(now))
+
+	for name, change := range map[string]func(*drawings.Drawing){
+		"other tool": func(d *drawings.Drawing) { d.Kind = "trendLine" },
+		"too many":   func(d *drawings.Drawing) { d.Levels = make([]drawings.Level, drawings.MaxLevels+1) },
+		"too large":  func(d *drawings.Drawing) { d.Levels[0].Value = 1001 },
+		"bad colour": func(d *drawings.Drawing) { d.Levels[1].Color = "red" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := fib
+			d.Levels = append([]drawings.Level(nil), fib.Levels...)
+			change(&d)
+			assert.Contains(t, fields(d), "levels")
+		})
+	}
+}
+
 func TestValidateRejectsPointsOutsideTheChart(t *testing.T) {
 	for name, point := range map[string]drawings.Point{
 		"before 2009":       {Time: 1_000, Price: 1},

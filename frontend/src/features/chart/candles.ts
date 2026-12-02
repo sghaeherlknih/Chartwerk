@@ -7,9 +7,6 @@ import type { Candle } from "./types";
 /** Upper bound of bars kept in memory per chart, so scrolling far back cannot exhaust memory. */
 export const MAX_CANDLES = 20_000;
 
-/** Stock charts keep a sliding window of this many bars (the backend sends no more). */
-export const STOCK_MAX_CANDLES = 500;
-
 /**
  * Applies a live update: replaces the bar with the same open time, appends a newer bar, and
  * ignores updates older than the last bar (late messages after a reconnect). The oldest bars

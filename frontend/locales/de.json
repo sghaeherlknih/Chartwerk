@@ -728,7 +728,17 @@
       "head": "K",
       "rightShoulder": "RS"
     },
-    "createAlert": "Alarm auf diesem Preis"
+    "createAlert": "Alarm auf diesem Preis",
+    "levels": "Stufen bearbeiten",
+    "levelsTitle": "Stufen: {name}",
+    "levelsDescription": "Werte sind Anteile der gezeichneten Bewegung (1 = 100 %), bei Zeitzonen Vielfache des ersten Abstands. Höchstens {max} Stufen.",
+    "levelShow": "Stufe {index} anzeigen",
+    "levelValue": "Wert der Stufe {index}",
+    "levelColor": "Farbe der Stufe {index}",
+    "levelRemove": "Stufe {index} entfernen",
+    "levelAdd": "Stufe hinzufügen",
+    "levelsReset": "Standard",
+    "levelInvalid": "Jeder Wert muss eine Zahl zwischen -{max} und {max} sein."
   },
   "alerts": {
     "panel": "Alarme",

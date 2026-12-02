@@ -2,11 +2,13 @@
 
 /**
  * The signed-in user's drawings on one symbol: loaded from and saved to the backend, with undo and
- * redo. Every change is applied on screen at once and sent to the server in the background.
+ * redo (on the chart pane's shared undo clock, undo.ts). Every change is applied on screen at once
+ * and sent to the server in the background.
  * Writes go out one after another, so the server sees them in the order they were made (a quick
  * "draw, undo" must not end with the drawing recreated because the PUT overtook the DELETE).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { nextUndoSeq, type UndoSource } from "@/features/chart/undo";
 import { apiRequest } from "@/lib/api";
 import { sanitizeDrawing } from "./model";
 import type { Drawing } from "./types";
@@ -18,8 +20,11 @@ const MAX_HISTORY = 100;
 
 /** One undoable change: the drawing before and after (null = did not exist). */
 type Change = { before: Drawing | null; after: Drawing | null };
+/** A change in the undo or redo list with its number on the undo clock. */
+type Entry = Change & { seq: number };
+type History = { symbol: string; undo: Entry[]; redo: Entry[]; fresh: number };
 
-export type DrawingsApi = {
+export type DrawingsApi = UndoSource & {
   drawings: Drawing[];
   loading: boolean;
   /** Error of the last failed load or save, cleared by the next success. */
@@ -29,8 +34,6 @@ export type DrawingsApi = {
   remove: (id: string) => void;
   /** Deletes every drawing of the symbol (not undoable). */
   clearAll: () => void;
-  undo: () => void;
-  redo: () => void;
   canUndo: boolean;
   canRedo: boolean;
 };
@@ -39,7 +42,7 @@ type State = { symbol: string; items: Drawing[]; error: unknown };
 
 export function useDrawings(symbol: string): DrawingsApi {
   const [state, setState] = useState<State>({ symbol: "", items: [], error: null });
-  const [history, setHistory] = useState<{ symbol: string; undo: Change[]; redo: Change[] }>({ symbol: "", undo: [], redo: [] });
+  const [history, setHistory] = useState<History>({ symbol: "", undo: [], redo: [], fresh: 0 });
   const itemsRef = useRef<Drawing[]>([]);
   const queueRef = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -64,7 +67,7 @@ export function useDrawings(symbol: string): DrawingsApi {
         });
         itemsRef.current = items;
         setState({ symbol, items, error: null });
-        setHistory({ symbol, undo: [], redo: [] });
+        setHistory((previous) => ({ symbol, undo: [], redo: [], fresh: previous.fresh }));
       },
       (error: unknown) => {
         if (!cancelled) {
@@ -105,10 +108,12 @@ export function useDrawings(symbol: string): DrawingsApi {
   const record = useCallback(
     (change: Change) => {
       apply(change);
+      const seq = nextUndoSeq();
       setHistory((previous) => ({
         symbol,
-        undo: [...(previous.symbol === symbol ? previous.undo : []), change].slice(-MAX_HISTORY),
+        undo: [...(previous.symbol === symbol ? previous.undo : []), { ...change, seq }].slice(-MAX_HISTORY),
         redo: [],
+        fresh: seq,
       }));
     },
     [apply, symbol],
@@ -133,20 +138,21 @@ export function useDrawings(symbol: string): DrawingsApi {
     const change = history.symbol === symbol ? history.undo.at(-1) : undefined;
     if (!change) return;
     apply({ before: change.after, after: change.before });
-    setHistory({ symbol, undo: history.undo.slice(0, -1), redo: [...history.redo, change] });
+    setHistory({ symbol, undo: history.undo.slice(0, -1), redo: [...history.redo, { ...change, seq: nextUndoSeq() }], fresh: history.fresh });
   }, [apply, history, symbol]);
 
   const redo = useCallback(() => {
     const change = history.symbol === symbol ? history.redo.at(-1) : undefined;
     if (!change) return;
     apply(change);
-    setHistory({ symbol, undo: [...history.undo, change], redo: history.redo.slice(0, -1) });
+    setHistory({ symbol, undo: [...history.undo, { ...change, seq: nextUndoSeq() }], redo: history.redo.slice(0, -1), fresh: history.fresh });
   }, [apply, history, symbol]);
 
   const clearAll = useCallback(() => {
     itemsRef.current = [];
     setState({ symbol, items: [], error: null });
-    setHistory({ symbol, undo: [], redo: [] });
+    // A new change, though not undoable: what was undone before it cannot be redone either.
+    setHistory({ symbol, undo: [], redo: [], fresh: nextUndoSeq() });
     enqueue(() => apiRequest("DELETE", `${DRAWINGS_PATH}?${new URLSearchParams({ symbol }).toString()}`), "Drawings could not be deleted");
   }, [enqueue, symbol]);
 
@@ -162,5 +168,8 @@ export function useDrawings(symbol: string): DrawingsApi {
     redo,
     canUndo: ownHistory.undo.length > 0,
     canRedo: ownHistory.redo.length > 0,
+    undoSeq: ownHistory.undo.at(-1)?.seq ?? 0,
+    redoSeq: ownHistory.redo.at(-1)?.seq ?? 0,
+    freshSeq: history.fresh,
   };
 }

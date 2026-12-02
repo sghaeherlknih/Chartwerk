@@ -163,7 +163,7 @@ describe("useMarketData", () => {
 
 describe("useMarketData for stocks", () => {
   const STOCK = { symbol: "AAPL", base: "AAPL", quote: "USD", pricePrecision: 2, assetClass: "stock" as const, name: "Apple" };
-  const stockPage = (candles: Candle[]): CandleResponse => ({ symbol: STOCK, interval: "1m", candles, hasMore: false });
+  const stockPage = (candles: Candle[], hasMore = false): CandleResponse => ({ symbol: STOCK, interval: "1m", candles, hasMore });
 
   beforeEach(() => {
     FakeEventSource.instances = [];
@@ -174,22 +174,29 @@ describe("useMarketData for stocks", () => {
     vi.unstubAllGlobals();
   });
 
-  it("keeps a sliding window of 500 bars and draws live updates at most every 200 ms", async () => {
-    mockFetch(jsonResponse(200, stockPage(Array.from({ length: 500 }, (_, i) => bar(i * 60)))));
+  it("keeps every bar, draws live updates at most every 200 ms and pages older history", async () => {
+    const calls = mockFetch(
+      jsonResponse(200, stockPage(Array.from({ length: 500 }, (_, i) => bar((i + 10) * 60)), true)),
+      jsonResponse(200, stockPage([bar(8 * 60), bar(9 * 60)])),
+    );
     const { result } = renderHook(() => useMarketData("AAPL", "1m"));
     await waitFor(() => expect(result.current.loading).toBe(false));
     const source = FakeEventSource.latest();
 
     act(() => {
-      source.emit("candle", { symbol: "AAPL", interval: "1m", candle: bar(500 * 60, 101), closed: false });
-      source.emit("candle", { symbol: "AAPL", interval: "1m", candle: bar(501 * 60, 102), closed: false });
+      source.emit("candle", { symbol: "AAPL", interval: "1m", candle: bar(510 * 60, 101), closed: false });
+      source.emit("candle", { symbol: "AAPL", interval: "1m", candle: bar(511 * 60, 102), closed: false });
     });
-    expect(result.current.candles.at(-1)?.time).toBe(499 * 60);
+    expect(result.current.candles.at(-1)?.time).toBe(509 * 60);
 
-    await waitFor(() => expect(result.current.candles.at(-1)).toEqual(bar(501 * 60, 102)));
-    expect(result.current.candles).toHaveLength(500);
-    expect(result.current.candles[0].time).toBe(2 * 60);
+    await waitFor(() => expect(result.current.candles.at(-1)).toEqual(bar(511 * 60, 102)));
+    expect(result.current.candles).toHaveLength(502);
+    expect(result.current.hasMoreHistory).toBe(true);
+
+    act(() => result.current.loadOlder());
+    await waitFor(() => expect(result.current.candles[0].time).toBe(8 * 60));
     expect(result.current.hasMoreHistory).toBe(false);
+    expect(calls[1].url).toContain(`endTime=${10 * 60 * 1000 - 1}`);
   });
 
   it("reports the closed market with its next opening and reloads when it opens", async () => {

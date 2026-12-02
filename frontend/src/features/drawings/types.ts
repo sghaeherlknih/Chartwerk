@@ -9,6 +9,12 @@ export type LineStyleName = "solid" | "dashed" | "dotted";
 
 export type DrawingStyle = { color: string; width: number; lineStyle: LineStyleName };
 
+/**
+ * One level of a Fibonacci tool: a share of the drawn move (a multiple of the first distance for
+ * time zones), shown or hidden, with an optional colour of its own (else the drawing's colour).
+ */
+export type FibLevel = { value: number; visible: boolean; color?: string };
+
 export const DRAWING_KINDS = [
   "trendLine",
   "ray",
@@ -63,6 +69,8 @@ export type Drawing = {
   text: string;
   locked: boolean;
   visible: boolean;
+  /** Levels of a Fibonacci tool; absent: the tool's default levels (fib-levels.ts). */
+  levels?: FibLevel[];
 };
 
 /** Anchors of each kind; freehand kinds take 2 to MAX_BRUSH_POINTS. */

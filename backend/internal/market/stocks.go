@@ -7,13 +7,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
-// Stock limits. A stock chart keeps at most MaxStockCandles bars (a sliding window): the stock
-// provider's free plan is rate limited, and the window is enough for indicators and patterns.
+// Stock limits. A page holds at most MaxStockCandles bars; older pages reach back to 2016.
 const (
-	MaxStockCandles = 500
+	MaxStockCandles = 1000
 
 	stockLatestTTL    = 2 * time.Second
 	stockHistoryTTL   = 10 * time.Minute
@@ -26,6 +26,11 @@ const (
 	stockQuote        = "USD"
 	// Regular trading minutes of a full session.
 	sessionMinutes = sessionCloseMinute - sessionOpenMinute
+	// The free plan serves full-market bars up to 15 minutes before now; the margin covers a clock
+	// that runs ahead. The newer minutes come from IEX.
+	sipDelay = 20 * time.Minute
+	// After the provider refused the full-market feed, every bar comes from IEX for this long.
+	sipRetry = 10 * time.Minute
 )
 
 // ErrUnsupportedInterval means the interval cannot be built for this symbol (stocks have no
@@ -55,16 +60,19 @@ var stockListings = []stockListing{
 	{symbol: "AMD", name: "Advanced Micro Devices"},
 }
 
-// Stocks serves US stocks from the stock provider (Alpaca, IEX feed) with caching in front.
-// Intraday bars cover regular trading hours only and start at the session open (an hour bar runs
-// from 09:30 to 10:30); day, week and month bars come from the provider's own bars.
+// Stocks serves US stocks from the stock provider (Alpaca) with caching in front. Bars come from
+// all US exchanges, except the last minutes and the live data, which the free plan offers from
+// IEX only. Intraday bars cover regular trading hours only and start at the session open (an hour
+// bar runs from 09:30 to 10:30); day, week and month bars come from the provider's own bars.
 type Stocks struct {
 	client   *alpacaClient
 	now      func() time.Time
 	bySymbol map[string]SymbolInfo
-	candles  *ttlCache[[]Candle]
-	history  *ttlCache[[]Candle]
+	candles  *ttlCache[CandlePage]
+	history  *ttlCache[CandlePage]
 	tickers  *ttlCache[stockTicker]
+	// sipRefusedUntil is the Unix time until which the full-market feed is not asked again.
+	sipRefusedUntil atomic.Int64
 }
 
 // NewStocks returns the stock provider reading from restURL with the given credentials.
@@ -77,8 +85,8 @@ func NewStocks(restURL string, credentials Credentials, timeout time.Duration) *
 		client:   newAlpacaClient(restURL, credentials, timeout),
 		now:      time.Now,
 		bySymbol: bySymbol,
-		candles:  newTTLCache[[]Candle](stockLatestTTL, stockCacheEntries),
-		history:  newTTLCache[[]Candle](stockHistoryTTL, stockCacheEntries),
+		candles:  newTTLCache[CandlePage](stockLatestTTL, stockCacheEntries),
+		history:  newTTLCache[CandlePage](stockHistoryTTL, stockCacheEntries),
 		tickers:  newTTLCache[stockTicker](stockTickerTTL, stockCacheEntries),
 	}
 }
@@ -219,7 +227,7 @@ func (p stockPlan) bucket(t time.Time) (int64, bool) {
 }
 
 // Candles returns up to limit (at most MaxStockCandles) bars ending at endTime (zero: now).
-// HasMore is always false: stock charts keep a fixed window and do not page further back.
+// HasMore is false once a page reaches the start of the provider's history (2016).
 func (s *Stocks) Candles(ctx context.Context, symbol, code string, limit int, endTime time.Time) (CandlePage, error) {
 	if _, err := s.Symbol(ctx, symbol); err != nil {
 		return CandlePage{}, err
@@ -240,25 +248,32 @@ func (s *Stocks) Candles(ctx context.Context, symbol, code string, limit int, en
 	}
 	key := symbol + "|" + code + "|" + strconv.Itoa(limit) + "|" + strconv.FormatInt(endTime.Unix(), 10)
 	if cached, ok := cache.get(key); ok {
-		return CandlePage{Candles: cached}, nil
+		return cached, nil
 	}
-	var bars []Candle
+	var page CandlePage
 	var err error
 	if plan.intraday {
-		bars, err = s.intradayBars(ctx, symbol, plan, limit, end)
+		page, err = s.intradayBars(ctx, symbol, plan, limit, end)
 	} else {
-		bars, err = s.calendarBars(ctx, symbol, plan, limit, end)
+		page, err = s.calendarBars(ctx, symbol, plan, limit, end)
 	}
 	if err != nil {
 		return CandlePage{}, err
 	}
-	cache.set(key, bars)
-	return CandlePage{Candles: bars}, nil
+	cache.set(key, page)
+	return page, nil
+}
+
+// pageOf returns bars read from start as a page; older bars may exist when the read stopped
+// early or began after the start of the provider's history.
+func pageOf(bars []Candle, start time.Time, complete bool) CandlePage {
+	more := !complete || start.After(time.Unix(stockHistoryStart, 0))
+	return CandlePage{Candles: bars, HasMore: len(bars) > 0 && more}
 }
 
 // intradayBars reads the newest regular-hours base bars and groups them into session-aligned
 // bars. The oldest bar is dropped when its base bars may have been cut off by the limit.
-func (s *Stocks) intradayBars(ctx context.Context, symbol string, plan stockPlan, limit int, end time.Time) ([]Candle, error) {
+func (s *Stocks) intradayBars(ctx context.Context, symbol string, plan stockPlan, limit int, end time.Time) (CandlePage, error) {
 	want := (limit + 1) * plan.factor
 	baseMinutes := plan.seconds / 60 / int64(plan.factor)
 	// Calendar span holding want base bars: trading days times 7/5, doubled for holidays and
@@ -269,7 +284,7 @@ func (s *Stocks) intradayBars(ctx context.Context, symbol string, plan stockPlan
 		return MarketOpen(time.Unix(bar.Time, 0))
 	})
 	if err != nil {
-		return nil, err
+		return CandlePage{}, err
 	}
 	bars := groupBars(base, func(t int64) int64 {
 		bucket, _ := plan.bucket(time.Unix(t, 0))
@@ -281,11 +296,11 @@ func (s *Stocks) intradayBars(ctx context.Context, symbol string, plan stockPlan
 	if len(bars) > limit {
 		bars = bars[len(bars)-limit:]
 	}
-	return bars, nil
+	return pageOf(bars, start, complete), nil
 }
 
 // calendarBars reads day, week or month bars and groups them for multiples such as 2D.
-func (s *Stocks) calendarBars(ctx context.Context, symbol string, plan stockPlan, limit int, end time.Time) ([]Candle, error) {
+func (s *Stocks) calendarBars(ctx context.Context, symbol string, plan stockPlan, limit int, end time.Time) (CandlePage, error) {
 	want := (limit + 1) * plan.factor
 	var span time.Duration
 	switch plan.interval.unit {
@@ -296,9 +311,10 @@ func (s *Stocks) calendarBars(ctx context.Context, symbol string, plan stockPlan
 	default:
 		span = time.Duration(want+2) * 31 * 24 * time.Hour
 	}
-	base, complete, err := s.readBars(ctx, symbol, plan.timeframe, end.Add(-span), end, want, nil)
+	start := end.Add(-span)
+	base, complete, err := s.readBars(ctx, symbol, plan.timeframe, start, end, want, nil)
 	if err != nil {
-		return nil, err
+		return CandlePage{}, err
 	}
 	// The provider stamps day bars with midnight New York time; the app uses midnight UTC of the
 	// trading day (as for crypto day bars), weeks starting on Monday and calendar months.
@@ -313,22 +329,75 @@ func (s *Stocks) calendarBars(ctx context.Context, symbol string, plan stockPlan
 	if len(bars) > limit {
 		bars = bars[len(bars)-limit:]
 	}
-	return bars, nil
+	return pageOf(bars, start, complete), nil
 }
 
-// readBars reads up to want bars that pass keep (nil keeps all), newest pages first, and returns
-// them oldest first. complete is true when no older bars exist in the range.
+// readBars reads up to want bars of timeframe between start and end that pass keep (nil keeps
+// all), newest pages first, and returns them oldest first. complete is true when no older bars
+// exist in the range. Bars up to the history cutoff come from all US exchanges. The minutes after
+// it, which the free plan holds back on that feed, come from IEX as minute bars that follow the
+// others; the callers' grouping folds them into their bars (today's day bar, for instance).
 func (s *Stocks) readBars(ctx context.Context, symbol, timeframe string, start, end time.Time, want int, keep func(Candle) bool) ([]Candle, bool, error) {
 	if minimum := time.Unix(stockHistoryStart, 0); start.Before(minimum) {
 		start = minimum
 	}
+	cutoff, ok := s.historyCutoff()
+	if !ok {
+		return s.pagedBars(ctx, alpacaLiveFeed, symbol, timeframe, start, end, want, keep)
+	}
+	var recent []Candle
+	historyEnd := end
+	if !end.Before(cutoff) {
+		from := cutoff
+		if start.After(cutoff) {
+			from = start
+		}
+		// At most sipDelay of minutes: one page.
+		minutes, err := s.client.bars(ctx, barsRequest{symbol: symbol, timeframe: "1Min", start: from, end: end, limit: alpacaMaxPageSize})
+		if err != nil {
+			return nil, false, err
+		}
+		for _, bar := range minutes.bars {
+			if keep == nil || keep(bar) {
+				recent = append(recent, bar)
+			}
+		}
+		// The provider's end is inclusive; the cutoff minute belongs to the IEX part.
+		historyEnd = cutoff.Add(-time.Second)
+	}
+	if !start.Before(cutoff) {
+		return recent, true, nil
+	}
+	history, complete, err := s.pagedBars(ctx, alpacaHistoryFeed, symbol, timeframe, start, historyEnd, want, keep)
+	if errors.Is(err, errFeedNotPermitted) {
+		s.sipRefusedUntil.Store(s.now().Add(sipRetry).Unix())
+		return s.pagedBars(ctx, alpacaLiveFeed, symbol, timeframe, start, end, want, keep)
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return append(history, recent...), complete, nil
+}
+
+// historyCutoff is the time up to which bars come from all US exchanges (a full minute); ok is
+// false while the provider refuses that feed, and every bar comes from IEX.
+func (s *Stocks) historyCutoff() (time.Time, bool) {
+	now := s.now()
+	if now.Unix() < s.sipRefusedUntil.Load() {
+		return time.Time{}, false
+	}
+	return now.Add(-sipDelay).Truncate(time.Minute), true
+}
+
+// pagedBars reads bars of one feed as readBars describes.
+func (s *Stocks) pagedBars(ctx context.Context, feed, symbol, timeframe string, start, end time.Time, want int, keep func(Candle) bool) ([]Candle, bool, error) {
 	var newestFirst []Candle
 	token := ""
 	for page := 0; page < maxStockPages; page++ {
 		// Extended-hours bars are filtered out, so a page asks for more than still needed.
 		size := min(alpacaMaxPageSize, max(1000, (want-len(newestFirst))*3))
 		result, err := s.client.bars(ctx, barsRequest{
-			symbol: symbol, timeframe: timeframe, start: start, end: end, limit: size, desc: true, pageToken: token,
+			symbol: symbol, feed: feed, timeframe: timeframe, start: start, end: end, limit: size, desc: true, pageToken: token,
 		})
 		if err != nil {
 			return nil, false, err
@@ -513,9 +582,7 @@ func (s *Stocks) formingBar(ctx context.Context, symbol string, plan stockPlan, 
 		}
 	}
 	currentMinute := now.Truncate(time.Minute).Unix()
-	minutes, err := s.client.bars(ctx, barsRequest{
-		symbol: symbol, timeframe: "1Min", start: minutesFrom, end: now, limit: alpacaMaxPageSize,
-	})
+	minutes, _, err := s.readBars(ctx, symbol, "1Min", minutesFrom, now, alpacaMaxPageSize, nil)
 	if err != nil {
 		return formingBar{}, err
 	}
@@ -523,7 +590,7 @@ func (s *Stocks) formingBar(ctx context.Context, symbol string, plan stockPlan, 
 	if plan.intraday {
 		result.through = max(result.through, bucket-60)
 	}
-	for _, minute := range minutes.bars {
+	for _, minute := range minutes {
 		if minute.Time >= currentMinute || !MarketOpen(time.Unix(minute.Time, 0)) {
 			continue
 		}

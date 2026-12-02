@@ -33,11 +33,13 @@ import { findTimeframe } from "@/features/chart/timeframes";
 import { isStock } from "@/features/chart/types";
 import { useMarketData } from "@/features/chart/use-market-data";
 import { useReplay } from "@/features/chart/use-replay";
+import { combineUndo, type CombinedUndo } from "@/features/chart/undo";
+import { useIndicatorHistory } from "@/features/chart/use-indicator-history";
 import { useOptionalAlerts } from "@/features/alerts/alerts-provider";
 import type { Alert } from "@/features/alerts/types";
 import { useOptionalPaper } from "@/features/paper/paper-provider";
 import type { ScriptError } from "@/features/script/language";
-import { MAX_APPLIED_SCRIPTS, scriptIndicators, SCRIPT_INDICATOR_PREFIX } from "@/features/script/script-indicators";
+import { MAX_APPLIED_SCRIPTS, scriptIndicators, SCRIPT_INDICATOR_PREFIX, type AppliedScript } from "@/features/script/script-indicators";
 import { useOptionalScripts } from "@/features/script/scripts-provider";
 import { PRICE_LEVEL_KINDS } from "@/features/drawings/types";
 import { useDrawingSession, type DrawingSession } from "@/features/drawings/use-drawing-session";
@@ -289,7 +291,14 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
   const barSeconds = timeframe?.seconds ?? 60;
   const drawing = useDrawingSession(preferences.symbol, barSeconds);
   const drawingLabels = useDrawingLabels();
-  useDrawingShortcuts(drawing, active);
+  // Ctrl+Z and the undo buttons take back the newest change, to a drawing or to the indicators.
+  const indicatorHistory = useIndicatorHistory(update);
+  const { undoSeq, redoSeq, freshSeq, undo: undoDrawing, redo: redoDrawing } = drawing;
+  const chartUndo = useMemo(
+    () => combineUndo([{ undoSeq, redoSeq, freshSeq, undo: undoDrawing, redo: redoDrawing }, indicatorHistory]),
+    [undoSeq, redoSeq, freshSeq, undoDrawing, redoDrawing, indicatorHistory],
+  );
+  useChartShortcuts(drawing, chartUndo, active);
   const alerts = useOptionalAlerts();
   const lastPrice = candles.at(-1)?.close;
   const pricePrecision = data.symbolInfo?.pricePrecision ?? 2;
@@ -329,8 +338,8 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
   const onReachHistoryEdge = useCallback(() => loadOlder(), [loadOlder]);
 
   // Every change starts from the latest stored list, so quick successive clicks are all kept.
-  const changeIndicators = (change: (current: IndicatorConfig[]) => IndicatorConfig[]) =>
-    update((current) => ({ indicators: change(current.indicators) }));
+  const changeIndicators = (change: (current: IndicatorConfig[]) => IndicatorConfig[]) => indicatorHistory.change("indicators", change);
+  const changeScripts = (change: (current: AppliedScript[]) => AppliedScript[]) => indicatorHistory.change("scripts", change);
   const addIndicator = (definition: IndicatorDefinition) =>
     changeIndicators((current) =>
       current.length < MAX_INDICATORS ? [...current, createIndicatorConfig(definition, crypto.randomUUID())] : current,
@@ -384,14 +393,14 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
           tool={drawing.tool}
           magnet={drawing.magnet}
           hidden={drawing.hidden}
-          canUndo={drawing.canUndo}
-          canRedo={drawing.canRedo}
+          canUndo={chartUndo.canUndo}
+          canRedo={chartUndo.canRedo}
           hasDrawings={drawing.drawings.length > 0}
           onToolChange={drawing.setTool}
           onMagnetChange={drawing.setMagnet}
           onHiddenChange={drawing.setHidden}
-          onUndo={drawing.undo}
-          onRedo={drawing.redo}
+          onUndo={chartUndo.undo}
+          onRedo={chartUndo.redo}
           onClearAll={() => setClearOpen(true)}
         />
         <section aria-label={t("chartRegion", { symbol: preferences.symbol })} className="relative min-h-0 min-w-0 flex-1">
@@ -402,7 +411,7 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
               pricePrecision={pricePrecision}
               onToggle={(id) =>
                 id.startsWith(SCRIPT_INDICATOR_PREFIX)
-                  ? update((current) => ({ scripts: current.scripts.map((s) => (`${SCRIPT_INDICATOR_PREFIX}${s.id}` === id ? { ...s, visible: !s.visible } : s)) }))
+                  ? changeScripts((current) => current.map((s) => (`${SCRIPT_INDICATOR_PREFIX}${s.id}` === id ? { ...s, visible: !s.visible } : s)))
                   : changeIndicators((current) => current.map((c) => (c.id === id ? { ...c, visible: !c.visible } : c)))
               }
               onSettings={(id) => {
@@ -415,7 +424,7 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
               }}
               onRemove={(id) =>
                 id.startsWith(SCRIPT_INDICATOR_PREFIX)
-                  ? update((current) => ({ scripts: current.scripts.filter((s) => `${SCRIPT_INDICATOR_PREFIX}${s.id}` !== id) }))
+                  ? changeScripts((current) => current.filter((s) => `${SCRIPT_INDICATOR_PREFIX}${s.id}` !== id))
                   : changeIndicators((current) => current.filter((c) => c.id !== id))
               }
             />
@@ -500,11 +509,13 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
           applied={preferences.scripts.map((script) => script.id)}
           initialId={scriptToOpen}
           onToggleApplied={(id) =>
-            update((current) => ({
-              scripts: current.scripts.some((script) => script.id === id)
-                ? current.scripts.filter((script) => script.id !== id)
-                : [...current.scripts, { id, visible: true }].slice(0, MAX_APPLIED_SCRIPTS),
-            }))
+            changeScripts((current) =>
+              current.some((script) => script.id === id)
+                ? current.filter((script) => script.id !== id)
+                : current.length < MAX_APPLIED_SCRIPTS
+                  ? [...current, { id, visible: true }]
+                  : current,
+            )
           }
           onTest={(id) => {
             tester.setConfig({ ...tester.config, type: `${SCRIPT_STRATEGY_PREFIX}${id}`, inputs: {} });
@@ -568,11 +579,11 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
 }
 
 /**
- * Keyboard shortcuts of the drawing tools: Escape stops drawing and clears the selection,
- * Delete/Backspace removes the selected drawing, Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes.
- * Ignored while the user types in a field or a dialog or menu is open.
+ * Keyboard shortcuts of the chart: Escape stops drawing and clears the selection, Delete/Backspace
+ * removes the selected drawing, Ctrl+Z undoes the newest change to drawings or indicators, Ctrl+Y
+ * or Ctrl+Shift+Z redoes. Ignored while the user types in a field or a dialog or menu is open.
  */
-function useDrawingShortcuts({ dismiss, deleteSelected, undo, redo }: DrawingSession, enabled: boolean) {
+function useChartShortcuts({ dismiss, deleteSelected }: DrawingSession, { undo, redo }: CombinedUndo, enabled: boolean) {
   useEffect(() => {
     if (!enabled) {
       return;

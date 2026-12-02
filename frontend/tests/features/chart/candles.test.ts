@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findCandle, heikinAshi, MAX_CANDLES, mergeCandle, mergeSeries, percentChange, STOCK_MAX_CANDLES } from "@/features/chart/candles";
+import { findCandle, heikinAshi, MAX_CANDLES, mergeCandle, mergeSeries, percentChange } from "@/features/chart/candles";
 import type { Candle } from "@/features/chart/types";
 
 function bar(time: number, close = 100, open = 100): Candle {
@@ -96,14 +96,15 @@ describe("findCandle", () => {
   });
 });
 
-describe("stock window", () => {
+describe("window limit", () => {
   it("drops the oldest bars beyond the given limit", () => {
-    const bars = Array.from({ length: STOCK_MAX_CANDLES }, (_, i) => ({ time: i, open: 1, high: 1, low: 1, close: 1, volume: 1 }));
+    const limit = 500;
+    const bars = Array.from({ length: limit }, (_, i) => ({ time: i, open: 1, high: 1, low: 1, close: 1, volume: 1 }));
 
-    const merged = mergeCandle(bars, { time: STOCK_MAX_CANDLES, open: 2, high: 2, low: 2, close: 2, volume: 2 }, STOCK_MAX_CANDLES);
+    const merged = mergeCandle(bars, { time: limit, open: 2, high: 2, low: 2, close: 2, volume: 2 }, limit);
 
-    expect(merged).toHaveLength(STOCK_MAX_CANDLES);
+    expect(merged).toHaveLength(limit);
     expect(merged[0].time).toBe(1);
-    expect(mergeSeries(bars, [{ time: -1, open: 1, high: 1, low: 1, close: 1, volume: 1 }], STOCK_MAX_CANDLES)[0].time).toBe(0);
+    expect(mergeSeries(bars, [{ time: -1, open: 1, high: 1, low: 1, close: 1, volume: 1 }], limit)[0].time).toBe(0);
   });
 });

@@ -1,6 +1,7 @@
 /**
  * Creating and changing drawings, and checking drawings loaded from the backend.
  */
+import { sanitizeFibLevels } from "./fib-levels";
 import { ANCHOR_COUNT, DEFAULT_STYLE, DRAWING_KINDS, MAX_BRUSH_POINTS, MAX_TEXT_LENGTH, PLACEMENT, type Drawing, type DrawingKind, type DrawingPoint, type DrawingStyle } from "./types";
 
 /** Default size of a new long/short position: width in bars and target/stop distance in percent. */
@@ -81,6 +82,7 @@ export function sanitizeDrawing(raw: unknown): Drawing | null {
     return null;
   }
   const style = d.style ?? DEFAULT_STYLE;
+  const levels = sanitizeFibLevels(kind, d.levels);
   return {
     id: d.id,
     symbol: d.symbol,
@@ -94,5 +96,6 @@ export function sanitizeDrawing(raw: unknown): Drawing | null {
     text: typeof d.text === "string" ? d.text.slice(0, MAX_TEXT_LENGTH) : "",
     locked: d.locked === true,
     visible: d.visible !== false,
+    ...(levels ? { levels } : {}),
   };
 }

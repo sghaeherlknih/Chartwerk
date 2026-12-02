@@ -69,6 +69,31 @@ func TestDrawingsCanBeCreatedListedReplacedAndDeleted(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, admin.Do(http.MethodDelete, "/api/v1/drawings/"+drawingA, nil).Status)
 }
 
+func TestFibonacciLevelsAreStoredWithTheDrawing(t *testing.T) {
+	server := testserver.NewServer(t)
+	admin := server.AdminClient()
+	fib := trendLine("BTCUSDT", 60000)
+	fib["kind"] = "fibRetracement"
+	fib["levels"] = []map[string]any{{"value": 0.5, "visible": true}, {"value": 1.618, "visible": false, "color": "#26a69a"}}
+
+	require.Equal(t, http.StatusOK, admin.Do(http.MethodPut, "/api/v1/drawings/"+drawingA, fib).Status)
+	response := admin.Do(http.MethodGet, "/api/v1/drawings?symbol=BTCUSDT", nil)
+
+	require.Equal(t, http.StatusOK, response.Status)
+	var list struct {
+		Items []struct {
+			Levels []map[string]any `json:"levels"`
+		} `json:"items"`
+	}
+	response.Decode(t, &list)
+	require.Len(t, list.Items, 1)
+	assert.Equal(t, []map[string]any{{"value": 0.5, "visible": true}, {"value": 1.618, "visible": false, "color": "#26a69a"}}, list.Items[0].Levels)
+	line := trendLine("BTCUSDT", 60000)
+	line["levels"] = fib["levels"]
+	invalid := admin.Do(http.MethodPut, "/api/v1/drawings/"+drawingB, line)
+	assert.Equal(t, http.StatusBadRequest, invalid.Status, "levels belong to Fibonacci tools only")
+}
+
 func TestClearRemovesAllDrawingsOfOneSymbol(t *testing.T) {
 	server := testserver.NewServer(t)
 	admin := server.AdminClient()

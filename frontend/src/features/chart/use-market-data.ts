@@ -4,12 +4,11 @@
  * Loads the candles of one symbol and interval, keeps them live through the backend's
  * Server-Sent Events stream, and pages older history on demand.
  *
- * Stocks differ: the backend sends at most 500 bars and no older pages, the chart keeps that
- * window while new bars arrive, and live updates are drawn at most every STOCK_RENDER_MS.
+ * Live stock updates are drawn at most every STOCK_RENDER_MS.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiRequest } from "@/lib/api";
-import { MAX_CANDLES, mergeCandle, mergeSeries, STOCK_MAX_CANDLES } from "./candles";
+import { MAX_CANDLES, mergeCandle, mergeSeries } from "./candles";
 import { isStock, type Candle, type CandleResponse, type CandleUpdate, type ConnectionState, type SymbolInfo, type Ticker } from "./types";
 
 /** Bars requested per page (the backend's maximum). */
@@ -77,8 +76,7 @@ export function useMarketData(symbol: string, interval: string): MarketData {
     let initialLoaded = false;
     let opens = 0;
     let lastStatus = "";
-    // Known from the first page: stocks keep a smaller window and draw throttled.
-    let limit = MAX_CANDLES;
+    // Known from the first page: stocks draw live updates throttled.
     let stock = false;
     let queued: Candle[] = [];
     let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -90,7 +88,7 @@ export function useMarketData(symbol: string, interval: string): MarketData {
         }
         let candles = previous.candles;
         for (const update of updates) {
-          candles = mergeCandle(candles, update, limit);
+          candles = mergeCandle(candles, update);
         }
         return { ...previous, candles };
       });
@@ -100,12 +98,11 @@ export function useMarketData(symbol: string, interval: string): MarketData {
         return;
       }
       stock = isStock(page.symbol);
-      limit = stock ? STOCK_MAX_CANDLES : MAX_CANDLES;
       setSeries((previous) => {
         const base = previous.key === key ? previous.candles : [];
-        let candles = mergeSeries(base, page.candles, limit);
+        let candles = mergeSeries(base, page.candles);
         for (const update of pending) {
-          candles = mergeCandle(candles, update, limit);
+          candles = mergeCandle(candles, update);
         }
         pending = [];
         return {
