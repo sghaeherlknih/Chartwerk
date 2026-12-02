@@ -20,6 +20,10 @@ import (
 const (
 	StatusClosed = "closed"
 
+	// stockTickerSlots is the part of the provider's symbol limit that ticker-only symbols
+	// (watchlists) may take; the rest stays free for charts.
+	stockTickerSlots = 20
+
 	stockFlushInterval  = 250 * time.Millisecond
 	stockSeedRetry      = 15 * time.Second
 	stockRejectedDelay  = 5 * time.Minute
@@ -118,16 +122,43 @@ func (h *StockHub) SubscribeChart(symbol string, interval Interval) (*StockSubsc
 	return subscription, nil
 }
 
-// SubscribeTickers follows the day statistics of symbols.
-func (h *StockHub) SubscribeTickers(symbols []string) (*StockSubscription, error) {
+// SubscribeTickers follows the day statistics of symbols, as far as the provider's symbol limit
+// allows: ticker-only symbols take at most stockTickerSlots of it, so a long watchlist leaves room
+// for charts. The symbols that do not fit are returned as rest (PollTickers serves them); the
+// subscription is nil when none fits.
+func (h *StockHub) SubscribeTickers(symbols []string) (*StockSubscription, []string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if !h.roomFor(symbols) {
-		return nil, ErrTooManyStreams
+	var live, rest []string
+	added := make(map[string]bool)
+	for _, symbol := range symbols {
+		switch {
+		case h.topics[symbol] != nil || added[symbol]:
+			live = append(live, symbol)
+		case len(h.topics)+len(added) < stockTickerSlots:
+			added[symbol] = true
+			live = append(live, symbol)
+		default:
+			rest = append(rest, symbol)
+		}
 	}
-	subscription := h.newSubscription(symbols)
+	if len(live) == 0 {
+		return nil, rest
+	}
+	subscription := h.newSubscription(live)
 	h.signalChange()
-	return subscription, nil
+	return subscription, rest
+}
+
+// PollChart serves a chart the stream has no room for (SubscribeChart failed with
+// ErrTooManyStreams) by reading its bar and ticker every few seconds.
+func (h *StockHub) PollChart(ctx context.Context, symbol string, interval Interval) *StockPoll {
+	return h.stocks.PollChart(ctx, symbol, interval)
+}
+
+// PollTickers serves the tickers SubscribeTickers had no room for.
+func (h *StockHub) PollTickers(ctx context.Context, symbols []string) *StockPoll {
+	return h.stocks.PollTickers(ctx, symbols)
 }
 
 // newSubscription registers a ticker subscription for symbols. Callers hold h.mu.

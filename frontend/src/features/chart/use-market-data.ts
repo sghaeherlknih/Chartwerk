@@ -157,8 +157,9 @@ export function useMarketData(symbol: string, interval: string): MarketData {
     source.addEventListener("status", (event) => {
       const status = JSON.parse((event as MessageEvent<string>).data) as { state: string; nextOpen?: number };
       // The backend lost the exchange connection meanwhile, or the stock market just opened:
-      // bars may have closed unseen.
-      if (status.state === "live" && (lastStatus === "reconnecting" || lastStatus === "closed")) {
+      // bars may have closed unseen. A limited stock is updated every few seconds instead of live.
+      const updating = status.state === "live" || status.state === "limited";
+      if (updating && (lastStatus === "reconnecting" || lastStatus === "closed")) {
         void loadLatest();
       }
       lastStatus = status.state;
@@ -166,7 +167,7 @@ export function useMarketData(symbol: string, interval: string): MarketData {
         setConnection({ key, state: "closed", nextOpen: status.nextOpen ?? null });
         return;
       }
-      setConnection({ key, state: status.state === "live" ? "live" : "reconnecting", nextOpen: null });
+      setConnection({ key, state: updating ? (status.state as "live" | "limited") : "reconnecting", nextOpen: null });
     });
     source.addEventListener("error", () => {
       // A closed source will not retry on its own (e.g. the session ended).

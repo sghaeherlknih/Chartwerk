@@ -57,7 +57,8 @@ export type CandleUpdate = {
 };
 
 /** State of the live connection as shown to the user ("closed": stock market outside trading hours). */
-export type ConnectionState = "connecting" | "live" | "reconnecting" | "offline" | "closed";
+/** "limited": a stock beyond the live data limit, updated every few seconds instead of streamed. */
+export type ConnectionState = "connecting" | "live" | "limited" | "reconnecting" | "offline" | "closed";
 
 export const CHART_TYPES = ["candles", "hollow", "bars", "heikinAshi", "line", "step", "area", "baseline"] as const;
 export type ChartType = (typeof CHART_TYPES)[number];

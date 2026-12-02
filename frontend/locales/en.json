@@ -369,6 +369,8 @@
     "percentScale": "Percentage scale",
     "connection": {
       "live": "Live",
+      "limited": "Live limit",
+      "limitedHint": "The free Alpaca plan streams at most 30 stocks at a time. This chart updates every 20 seconds.",
       "connecting": "Connecting",
       "reconnecting": "Connection lost",
       "offline": "Offline",
@@ -377,7 +379,7 @@
     },
     "chartRegion": "Chart {symbol}",
     "searchTitle": "Search symbol",
-    "searchDescription": "Type a coin, trading pair or US stock, for example BTC, ETHUSDT, AAPL or NASDAQ.",
+    "searchDescription": "Type a coin, trading pair, US stock or company name, for example BTC, ETHUSDT, AAPL or Circle.",
     "searchLabel": "Symbol",
     "searchPlaceholder": "BTC, ETH, AAPL …",
     "searchResults": "Search results",

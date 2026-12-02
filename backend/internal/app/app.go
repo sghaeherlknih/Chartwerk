@@ -119,16 +119,17 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	return &App{pool: pool, handler: router, stopBackground: stopBackground, background: &background}, nil
 }
 
-// newMarkets combines the market data providers: US stocks first when their keys are set (the
-// stock catalog is a fixed list, so lookups need no request), then crypto pairs. Alerts and paper
-// trading keep using the crypto service only.
+// newMarkets combines the market data providers: crypto pairs first, then US stocks when their
+// keys are set. A stock named like a crypto pair (a handful, e.g. ETHU) thereby stays hidden and
+// saved crypto charts keep their meaning. Alerts and paper trading keep using the crypto service
+// only.
 func newMarkets(cfg config.MarketConfig, crypto *market.Service, logger *logging.Logger) (*market.Markets, *market.StockHub) {
 	if !cfg.Stocks.Enabled() {
 		return market.NewMarkets(crypto), nil
 	}
 	credentials := market.Credentials{KeyID: cfg.Stocks.KeyID, SecretKey: cfg.Stocks.SecretKey}
-	stocks := market.NewStocks(cfg.Stocks.RESTURL, credentials, cfg.RequestTimeout)
-	return market.NewMarkets(stocks, crypto), market.NewStockHub(cfg.Stocks.StreamURL, credentials, stocks, logger)
+	stocks := market.NewStocks(cfg.Stocks.RESTURL, cfg.Stocks.TradingURLs, credentials, cfg.RequestTimeout, logger)
+	return market.NewMarkets(crypto, stocks), market.NewStockHub(cfg.Stocks.StreamURL, credentials, stocks, logger)
 }
 
 // Handler returns the HTTP handler that serves every backend route.

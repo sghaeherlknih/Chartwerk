@@ -77,7 +77,7 @@ type NotificationClickEvent = ExtendableEvent & { notification: { close(): void;
  * Installs the push and notification-click handlers on `scope`. Returns `describe` for tests.
  */
 export function runServiceWorker(scope: WorkerScope, messages: ServiceWorkerMessages, locale: string) {
-  const SYMBOL_PATTERN = /^[A-Z0-9]{2,20}$/;
+  const SYMBOL_PATTERN = /^(?:[A-Z0-9]{1,20}|[A-Z0-9]{1,15}\.[A-Z0-9]{1,4})$/;
   const ICON = "/icon-192.png";
 
   function fill(template: string, values: Record<string, string>): string {

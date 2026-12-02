@@ -1,6 +1,7 @@
 package market
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -61,33 +62,38 @@ func NewService(restURL string, timeout time.Duration, logger *logging.Logger) *
 	}
 }
 
-// SearchSymbols returns up to limit symbols matching query, best matches first: exact symbol,
-// then base asset, then symbols starting with or containing the query.
+// SearchSymbols returns up to limit symbols matching query, best matches first: exact symbol or
+// base asset, then symbols starting with or containing the query.
 func (s *Service) SearchSymbols(ctx context.Context, query string, limit int) ([]SymbolInfo, error) {
+	matches, err := s.searchRanked(ctx, query, limit)
+	return infosOf(matches), err
+}
+
+func (s *Service) searchRanked(ctx context.Context, query string, limit int) ([]rankedSymbol, error) {
 	catalog, _, err := s.loadCatalog(ctx)
 	if err != nil {
 		return nil, err
 	}
-	needle := strings.ToUpper(strings.TrimSpace(query))
-	type ranked struct {
-		info  SymbolInfo
-		score int
+	needle := searchKey(query)
+	if needle == "" && strings.TrimSpace(query) != "" {
+		return nil, nil // only punctuation
 	}
-	var matches []ranked
+	type scored struct {
+		info        SymbolInfo
+		rank, quote int
+	}
+	var matches []scored
 	for _, info := range catalog {
-		if score, ok := matchScore(info, needle); ok {
-			matches = append(matches, ranked{info, score})
+		if rank, quote, ok := matchScore(info, needle); ok {
+			matches = append(matches, scored{info, rank, quote})
 		}
 	}
-	slices.SortStableFunc(matches, func(a, b ranked) int {
-		if a.score != b.score {
-			return a.score - b.score
-		}
-		return strings.Compare(a.info.Symbol, b.info.Symbol)
+	slices.SortFunc(matches, func(a, b scored) int {
+		return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(a.quote, b.quote), strings.Compare(a.info.Symbol, b.info.Symbol))
 	})
-	results := make([]SymbolInfo, 0, min(limit, len(matches)))
-	for _, match := range matches[:min(limit, len(matches))] {
-		results = append(results, match.info)
+	results := make([]rankedSymbol, 0, min(limit, len(matches)))
+	for order, match := range matches[:min(limit, len(matches))] {
+		results = append(results, rankedSymbol{info: match.info, rank: match.rank, order: order})
 	}
 	return results, nil
 }
@@ -265,24 +271,25 @@ func (s *Service) loadCatalog(ctx context.Context) ([]SymbolInfo, map[string]Sym
 	return s.catalog, s.catalogBySymbol, nil
 }
 
-// matchScore ranks how well info matches needle; lower is better. An empty needle lists the
-// symbols quoted in the most common currencies.
-func matchScore(info SymbolInfo, needle string) (int, bool) {
+// matchScore ranks how well info matches needle (a search key) and orders pairs of one rank by
+// their quote currency, the most common first. An empty needle lists the pairs quoted in the
+// common currencies; the exact symbol and the base asset (BTC finds BTCUSDT) rank alike.
+func matchScore(info SymbolInfo, needle string) (rank, quote int, ok bool) {
 	quote, known := quoteRank[info.Quote]
 	if !known {
 		quote = len(quoteRank)
 	}
 	switch {
 	case needle == "":
-		return quote, known
+		return rankListed, quote, known
 	case info.Symbol == needle:
-		return 0, true
+		return rankExact, -1, true
 	case info.Base == needle:
-		return 10 + quote, true
+		return rankExact, quote, true
 	case strings.HasPrefix(info.Symbol, needle):
-		return 30 + quote, true
+		return rankSymbolPrefix, quote, true
 	case strings.Contains(info.Symbol, needle):
-		return 60 + quote, true
+		return rankContains, quote, true
 	}
-	return 0, false
+	return 0, 0, false
 }

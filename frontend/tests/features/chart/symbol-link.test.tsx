@@ -29,6 +29,15 @@ describe("SymbolLink", () => {
     expect(router.replace).toHaveBeenCalledWith("/");
   });
 
+  it("opens stocks with one letter or a share class", () => {
+    window.history.replaceState(null, "", "/?symbol=brk.b");
+
+    render(<SymbolLink />);
+
+    const patch = update.mock.calls[0][0] as (current: { activePane: number }) => object;
+    expect(patch({ activePane: 0 })).toEqual({ symbol: "BRK.B" });
+  });
+
   it("ignores anything that is not a symbol", () => {
     window.history.replaceState(null, "", "/?symbol=%3Cscript%3E");
 

@@ -340,6 +340,7 @@ function Separator() {
 
 const CONNECTION_STYLE: Record<ConnectionState, string> = {
   live: "bg-market-up",
+  limited: "bg-primary",
   connecting: "bg-muted-foreground",
   reconnecting: "bg-primary animate-pulse",
   offline: "bg-market-down",
@@ -353,8 +354,9 @@ export function ConnectionBadge({ state, nextOpen }: { state: ConnectionState; n
     state === "closed" && nextOpen
       ? t("connection.opens", { time: format.dateTime(new Date(nextOpen * 1000), { weekday: "short", hour: "2-digit", minute: "2-digit" }) })
       : null;
+  const hint = state === "limited" ? t("connection.limitedHint") : opens;
   return (
-    <span role="status" title={opens ?? undefined} className="flex items-center gap-2 font-mono text-xs text-muted-foreground uppercase tracking-widest">
+    <span role="status" title={hint ?? undefined} className="flex items-center gap-2 font-mono text-xs text-muted-foreground uppercase tracking-widest">
       <span aria-hidden="true" className={cn("size-2", CONNECTION_STYLE[state])} />
       {t(`connection.${state}`)}
       {opens ? <span className="hidden normal-case tracking-normal lg:inline">· {opens}</span> : null}

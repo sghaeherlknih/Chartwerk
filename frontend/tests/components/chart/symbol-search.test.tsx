@@ -42,9 +42,10 @@ describe("SymbolSearch", () => {
     mockFetch(jsonResponse(200, RESULTS), jsonResponse(200, RESULTS));
     renderWithIntl(<SymbolSearch open onOpenChange={() => {}} onSelect={() => {}} />);
 
-    await userEvent.setup().type(screen.getByRole("combobox"), "s<o>l/");
+    await userEvent.setup().type(screen.getByRole("combobox"), "s<o>l/ brk.b");
 
-    expect(screen.getByRole("combobox")).toHaveValue("sol");
+    // Spaces and dots stay for company names and share classes such as BRK.B.
+    expect(screen.getByRole("combobox")).toHaveValue("sol brk.b");
   });
 
   it("selects a result by click", async () => {

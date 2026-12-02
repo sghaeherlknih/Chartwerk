@@ -1,6 +1,7 @@
 // Package fakestocks imitates the stock data provider (Alpaca Market Data: REST and the IEX
-// WebSocket stream) with synthetic data, so tests never call the real service. Bars are served
-// within the requested start and end, from every feed alike. It is imported by tests only.
+// WebSocket stream, plus the asset list of the trading API) with synthetic data, so tests never
+// call the real service. Bars are served within the requested start and end, from every feed
+// alike. It is imported by tests only.
 package fakestocks
 
 import (
@@ -39,14 +40,33 @@ var bars1Day = []string{
 	`{"t":"2026-11-30T05:00:00Z","o":100,"h":105,"l":98,"c":104,"v":6000}`,
 }
 
+// DefaultAssets is the asset list the fake trading API serves: stocks the catalog lists (Circle,
+// Ford with a one-letter symbol, a share class with a dot, a stock named like a crypto pair) and
+// entries it must leave out (over the counter, untradable, inactive, a crypto asset, a malformed
+// symbol).
+var DefaultAssets = []string{
+	`{"symbol":"CRCL","name":"Circle Internet Group, Inc.","exchange":"NYSE","class":"us_equity","status":"active","tradable":true}`,
+	`{"symbol":"F","name":"Ford Motor Company Common Stock","exchange":"NYSE","class":"us_equity","status":"active","tradable":true}`,
+	`{"symbol":"BRK.B","name":"BERKSHIRE HATHAWAY Class B","exchange":"NYSE","class":"us_equity","status":"active","tradable":true}`,
+	`{"symbol":"IREN","name":"IREN Limited Ordinary Shares","exchange":"NASDAQ","class":"us_equity","status":"active","tradable":true}`,
+	`{"symbol":"ETHUSDT","name":"Ether Tracking Shares","exchange":"ARCA","class":"us_equity","status":"active","tradable":true}`,
+	`{"symbol":"AAPL","name":"Apple Inc. Common Stock","exchange":"NASDAQ","class":"us_equity","status":"active","tradable":true}`,
+	`{"symbol":"OTCX","name":"Over The Counter Corp","exchange":"OTC","class":"us_equity","status":"active","tradable":true}`,
+	`{"symbol":"NOTR","name":"Not Tradable Inc","exchange":"NYSE","class":"us_equity","status":"active","tradable":false}`,
+	`{"symbol":"GONE","name":"Gone Inc","exchange":"NYSE","class":"us_equity","status":"inactive","tradable":true}`,
+	`{"symbol":"BTC/USD","name":"Bitcoin","exchange":"CRYPTO","class":"crypto","status":"active","tradable":true}`,
+	`{"symbol":"BAD SYMBOL","name":"Malformed","exchange":"NYSE","class":"us_equity","status":"active","tradable":true}`,
+}
+
 const snapshot = `{"latestTrade":{"t":"2026-11-30T16:10:00Z","p":104.5,"s":10},
  "dailyBar":{"t":"2026-11-30T05:00:00Z","o":100,"h":105,"l":98,"c":104,"v":6000},
  "prevDailyBar":{"t":"2026-11-27T05:00:00Z","o":95,"h":98,"l":94,"c":97,"v":5000}}`
 
-// Provider is a fake REST API plus a fake stream endpoint.
+// Provider is a fake REST API plus a fake stream endpoint and a fake trading API (asset list).
 type Provider struct {
-	REST   *httptest.Server
-	Stream *httptest.Server
+	REST    *httptest.Server
+	Stream  *httptest.Server
+	Trading *httptest.Server
 
 	mu       sync.Mutex
 	conns    []*websocket.Conn
@@ -57,15 +77,21 @@ type Provider struct {
 	// RefuseSIP answers requests for the full-market feed with 403, as the provider does for a
 	// plan or range that does not cover it.
 	RefuseSIP bool
+	// Assets is the asset list (JSON objects); FailAssets answers it with 500 instead.
+	Assets        []string
+	FailAssets    bool
+	assetRequests int
 }
 
 // New starts both fake endpoints; they stop when the test ends.
 func New(t *testing.T) *Provider {
 	t.Helper()
-	provider := &Provider{actions: make(chan map[string]any, 32)}
+	provider := &Provider{actions: make(chan map[string]any, 32), Assets: slices.Clone(DefaultAssets)}
 	provider.REST = httptest.NewServer(http.HandlerFunc(provider.serveREST))
 	provider.Stream = httptest.NewServer(http.HandlerFunc(provider.serveStream))
+	provider.Trading = httptest.NewServer(http.HandlerFunc(provider.serveTrading))
 	t.Cleanup(func() {
+		provider.Trading.Close()
 		provider.Stream.Close()
 		provider.REST.Close()
 	})
@@ -77,7 +103,21 @@ func (p *Provider) StreamURL() string {
 	return "ws" + strings.TrimPrefix(p.Stream.URL, "http")
 }
 
-// Requests returns the REST requests received so far.
+// AssetRequests returns how often the asset list was asked for.
+func (p *Provider) AssetRequests() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.assetRequests
+}
+
+// SetAssets replaces the asset list; fail makes it answer with 500.
+func (p *Provider) SetAssets(assets []string, fail bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.Assets, p.FailAssets = assets, fail
+}
+
+// Requests returns the market data requests received so far (not the asset list's).
 func (p *Provider) Requests() []*http.Request {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -147,6 +187,26 @@ func (p *Provider) serveREST(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"bars":[` + strings.Join(rows, ",") + `],"symbol":"X","next_page_token":null}`))
 	default:
 		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+func (p *Provider) serveTrading(w http.ResponseWriter, r *http.Request) {
+	p.mu.Lock()
+	p.assetRequests++
+	assets, fail := slices.Clone(p.Assets), p.FailAssets
+	p.mu.Unlock()
+	if r.Header.Get("APCA-API-KEY-ID") != KeyID || r.Header.Get("APCA-API-SECRET-KEY") != SecretKey {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	query := r.URL.Query()
+	switch {
+	case r.URL.Path != "/v2/assets" || query.Get("status") != "active" || query.Get("asset_class") != "us_equity":
+		w.WriteHeader(http.StatusNotFound)
+	case fail:
+		w.WriteHeader(http.StatusInternalServerError)
+	default:
+		_, _ = w.Write([]byte("[" + strings.Join(assets, ",") + "]"))
 	}
 }
 

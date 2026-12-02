@@ -54,6 +54,9 @@ describe("parsePreferences", () => {
   it("rejects symbols that are not plain exchange symbols", () => {
     expect(parsePreferences(JSON.stringify({ symbol: "<img src=x>" })).symbol).toBe(DEFAULT_PREFERENCES.symbol);
     expect(parsePreferences(JSON.stringify({ symbol: "btcusdt" })).symbol).toBe(DEFAULT_PREFERENCES.symbol);
+    expect(parsePreferences(JSON.stringify({ symbol: "BRK..B" })).symbol).toBe(DEFAULT_PREFERENCES.symbol);
+    expect(parsePreferences(JSON.stringify({ symbol: "F" })).symbol).toBe("F");
+    expect(parsePreferences(JSON.stringify({ symbol: "BRK.B" })).symbol).toBe("BRK.B");
   });
 });
 

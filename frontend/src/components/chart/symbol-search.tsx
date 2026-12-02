@@ -14,7 +14,7 @@ import { useErrorMessage } from "@/lib/use-error-message";
 import { cn } from "@/lib/utils";
 
 const SEARCH_DELAY_MS = 200;
-const MAX_QUERY_LENGTH = 20;
+const MAX_QUERY_LENGTH = 40;
 const RESULT_LIMIT = 30;
 
 type SymbolSearchProps = {
@@ -97,7 +97,7 @@ export function SymbolSearch({ open, onOpenChange, onSelect }: SymbolSearchProps
             placeholder={t("searchPlaceholder")}
             value={query}
             maxLength={MAX_QUERY_LENGTH}
-            onChange={(event) => setQuery(event.target.value.replace(/[^A-Za-z0-9]/g, ""))}
+            onChange={(event) => setQuery(event.target.value.replace(/[^A-Za-z0-9 .&-]/g, ""))}
             onKeyDown={onKeyDown}
             className="h-12 bg-field pl-10 font-mono text-base uppercase md:text-base"
           />

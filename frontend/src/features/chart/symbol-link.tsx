@@ -9,8 +9,8 @@ import { useEffect } from "react";
 import { panePatch, useChartPreferences } from "@/features/chart/preferences";
 import { ROUTES } from "@/lib/constants";
 
-/** Symbols as the exchange spells them; anything else in the address is ignored. */
-const SYMBOL_PATTERN = /^[A-Z0-9]{2,20}$/;
+/** Symbols as the exchange spells them (BTCUSDT, F, BRK.B); anything else in the address is ignored. */
+const SYMBOL_PATTERN = /^(?:[A-Z0-9]{1,20}|[A-Z0-9]{1,15}\.[A-Z0-9]{1,4})$/;
 
 export function SymbolLink() {
   const router = useRouter();

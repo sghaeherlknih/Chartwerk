@@ -126,9 +126,19 @@ func (h *MarketHandler) Stream(w http.ResponseWriter, r *http.Request) {
 
 // streamStock sends the live bar and day statistics of a stock. The stock hub builds the bar
 // itself (from the loaded minutes, minute bars and trades) and sends at most four updates a
-// second; outside regular trading hours the stream only reports "closed".
+// second; outside regular trading hours the stream only reports "closed". When the provider's
+// live symbol limit is reached, the bar and ticker are read every few seconds instead and the
+// stream reports "limited".
 func (h *MarketHandler) streamStock(w http.ResponseWriter, r *http.Request, symbol string, interval market.Interval) {
 	subscription, err := h.stockHub.SubscribeChart(symbol, interval)
+	if errors.Is(err, market.ErrTooManyStreams) {
+		poll := h.stockHub.PollChart(r.Context(), symbol, interval)
+		if err := h.pump(w, r, poll, passThrough, poll.Status()); err != nil {
+			h.logger.Info(r.Context(), eventStreamWriteFailed, "live stream ended by a write error",
+				slog.String("error", err.Error()))
+		}
+		return
+	}
 	if err != nil {
 		h.writeMarketError(w, r, "subscribe stock stream", err)
 		return
@@ -230,13 +240,15 @@ func (h *MarketHandler) TickerStream(w http.ResponseWriter, r *http.Request) {
 		feeds = append(feeds, subscription)
 	}
 	if len(stocks) > 0 && h.stockHub != nil {
-		subscription, err := h.stockHub.SubscribeTickers(stocks)
-		if err != nil {
-			h.writeMarketError(w, r, "subscribe stock tickers", err)
-			return
+		// Stocks beyond the provider's live symbol limit are read every few seconds instead.
+		subscription, rest := h.stockHub.SubscribeTickers(stocks)
+		if subscription != nil {
+			defer subscription.Close()
+			feeds = append(feeds, subscription)
 		}
-		defer subscription.Close()
-		feeds = append(feeds, subscription)
+		if len(rest) > 0 {
+			feeds = append(feeds, h.stockHub.PollTickers(r.Context(), rest))
+		}
 		if len(streams) == 0 {
 			status = h.stockHub.Status()
 		}

@@ -16,7 +16,7 @@ import (
 
 // Query limits of the market routes.
 const (
-	maxSymbolQueryLength = 20
+	maxSymbolQueryLength = 40
 	maxTickerSymbols     = 50
 	// endTime must lie between the start of crypto trading data and slightly in the future.
 	minEndTimeMillis = 1_262_304_000_000 // 2010-01-01
@@ -30,7 +30,7 @@ const (
 )
 
 // symbolQueryPattern limits search text to letters and digits.
-var symbolQueryPattern = regexp.MustCompile(`^[A-Za-z0-9]*$`)
+var symbolQueryPattern = regexp.MustCompile(`^[A-Za-z0-9 .&-]*$`)
 
 // MarketHandler serves the market data routes under /api/v1/market. They require a session (the
 // router enforces it), so the instance is not an open proxy to the providers.

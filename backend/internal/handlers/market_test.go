@@ -39,7 +39,7 @@ func TestSymbolSearchReturnsCatalogMatches(t *testing.T) {
 func TestSymbolSearchValidatesItsInput(t *testing.T) {
 	_, client, _ := marketServer(t)
 
-	for _, query := range []string{"query=%3Cscript%3E", "query=" + strings.Repeat("A", 21), "limit=0", "limit=51"} {
+	for _, query := range []string{"query=%3Cscript%3E", "query=%22x%22", "query=" + strings.Repeat("A", 41), "limit=0", "limit=51"} {
 		response := client.Do(http.MethodGet, "/api/v1/market/symbols?"+query, nil)
 
 		assert.Equal(t, http.StatusBadRequest, response.Status, query)

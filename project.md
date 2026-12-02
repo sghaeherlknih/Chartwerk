@@ -16,7 +16,9 @@ alerts, bar replay, paper trading and a strategy tester. Web UI for desktop and 
 - Binance public market-data REST API (no API key, read-only market data). The backend is the
   only component that calls it; the hosts are fixed in the backend configuration.
 - Alpaca Market Data API (`data.alpaca.markets` REST, `stream.data.alpaca.markets/v2/iex`
-  WebSocket), optional: US stock bars, snapshots and live trades of the free IEX feed. Off unless
+  WebSocket), optional: US stock bars, snapshots and live trades of the free IEX feed, plus the
+  read-only asset list of the Alpaca trading API (`paper-api.alpaca.markets`, or
+  `api.alpaca.markets` for live trading keys) once a day for the stock catalog. Off unless
   `ALPACA_KEY_ID` and `ALPACA_SECRET_KEY` are set; the hosts are fixed in the backend
   configuration and the keys are Confidential.
 - Web Push services of the browser vendors (Google FCM, Apple, Mozilla, Microsoft WNS), optional:

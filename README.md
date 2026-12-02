@@ -40,7 +40,8 @@ angewandte Skripte), pro Chart.
 
 Das Backend ist der einzige Dienst, der nach außen telefoniert: zu den öffentlichen Marktdaten-Adressen von
 Binance (`data-api.binance.vision`, `data-stream.binance.vision`) und, wenn Aktien eingeschaltet sind, zu
-Alpaca (`data.alpaca.markets`, `stream.data.alpaca.markets`). Es hält je eine WebSocket-Verbindung und
+Alpaca (`data.alpaca.markets`, `stream.data.alpaca.markets`, dazu einmal am Tag `paper-api.alpaca.markets`
+oder `api.alpaca.markets` für die Liste der Aktien, nur lesend). Es hält je eine WebSocket-Verbindung und
 verteilt die Kurse an alle offenen Charts. Indikatoren, Skripte, Strategietester und Replay rechnen im
 Browser.
 
@@ -137,7 +138,7 @@ speichert nur den öffentlichen.
 
 ### US-Aktien einschalten
 
-Aktien (QQQ für den Nasdaq-100, SPY, AAPL, MSFT, NVDA, AMZN, GOOGL, META, TSLA, AMD) kommen aus den
+Alle an US-Börsen gelisteten Aktien und ETFs (rund 13.000, ohne außerbörsliche OTC-Werte) kommen aus den
 kostenlosen Marktdaten von Alpaca. Einmalig ein kostenloses Konto auf alpaca.markets anlegen, unter
 **Paper Trading → API Keys** ein Schlüsselpaar erzeugen und beide Werte in die `.env` eintragen:
 
@@ -146,8 +147,11 @@ ALPACA_KEY_ID=…
 ALPACA_SECRET_KEY=…
 ```
 
-Danach den Stack neu starten (`up -d`). Die Symbolsuche zeigt die Aktien dann mit dem Zusatz „Aktie";
-„NASDAQ" findet QQQ. So verhält sich ein Aktien-Chart:
+Danach den Stack neu starten (`up -d`). Die Symbolsuche findet Aktien dann über das Kürzel oder den
+Firmennamen („Circle" findet CRCL, „BRKB" findet BRK.B, „NASDAQ" findet QQQ) und zeigt sie mit dem Zusatz
+„Aktie". Die Liste lädt das Backend beim ersten Zugriff und danach einmal am Tag von Alpaca; ohne sie
+stehen nur zehn bekannte Werte (QQQ, SPY, AAPL, MSFT, NVDA, AMZN, GOOGL, META, TSLA, AMD) bereit. Erst beim
+Öffnen einer Aktie fragt das Backend ihre Kurse ab. So verhält sich ein Aktien-Chart:
 
 - Die Kerzen kommen aus dem Gesamtmarkt aller US-Börsen und reichen bis Anfang 2016 zurück; beim Scrollen
   nach links lädt der Chart ältere Kerzen nach. Bei Kerzen innerhalb eines Tages liefert Alpaca je Abfrage
@@ -161,6 +165,9 @@ Danach den Stack neu starten (`up -d`). Die Symbolsuche zeigt die Aktien dann mi
   Handelszeit steht im Chart „Markt geschlossen" mit der nächsten Öffnung.
 - Das Backend abonniert nur die geöffneten Aktien und die sichtbare Watchlist und meldet sie beim Wechsel
   sofort wieder ab. Es speichert keine einzelnen Trades, nur die laufende Kerze im Speicher.
+- Der kostenlose Zugang streamt höchstens 30 Aktien gleichzeitig, über alle Nutzer zusammen. Watchlists
+  belegen davon höchstens 20, der Rest bleibt für Charts frei. Jede weitere Aktie fragt das Backend alle
+  20 Sekunden ab; der Chart zeigt dann „Live-Limit" statt „Live".
 
 Die Schlüssel sind geheim, nicht weitergeben. Der kostenlose Zugang erlaubt eine Live-Verbindung pro Konto:
 Läuft dasselbe Schlüsselpaar zusätzlich woanders, lehnt Alpaca die zweite Verbindung ab (im Log
@@ -255,7 +262,7 @@ Nach dem Start:
 - [ ] Ein Test-Alarm knapp am Kurs löst aus
 - [ ] Am Handy als App installiert (siehe oben)
 - [ ] Optional Push: Schlüssel und `PUSH_SUBJECT` in der `.env`, Testnachricht kommt am Handy an
-- [ ] Optional Aktien: Alpaca-Schlüssel in der `.env`, die Suche nach „AAPL" findet die Aktie, während der
+- [ ] Optional Aktien: Alpaca-Schlüssel in der `.env`, die Suche nach „Circle" findet CRCL, während der
       US-Handelszeit steht der Chart auf „Live"
 - [ ] Erste Sicherung gezogen und Wiederherstellung einmal ausprobiert
 
@@ -265,7 +272,10 @@ sind, müssen erhalten bleiben.
 
 ## Grenzen
 
-- Aktien nur mit Alpaca-Schlüsseln und nur die zehn Werte der festen Liste, Historie ab 2016. Die letzten
+- Aktien nur mit Alpaca-Schlüsseln, nur an US-Börsen gelistete Werte (keine OTC-Aktien), Historie ab 2016
+  oder ab dem Börsengang. Mehr als 30 Aktien gleichzeitig aktualisieren sich alle 20 Sekunden statt live.
+  Eine Handvoll Aktien, deren Kürzel einem Krypto-Paar gleicht (etwa ETHU oder SETH), bleibt verborgen:
+  Das Kürzel meint das Krypto-Paar. Die letzten
   20 Minuten und die Live-Kurse stammen von der Börse IEX, einem Teil des US-Markts: Bis zum nächsten Laden
   sind Volumen und einzelne Ausreißer der jüngsten Kerze nicht die des Gesamtmarkts. Keine
   Sekunden-Zeitrahmen. Alarme, Paper-Trading und Screener gibt es vorerst nur für Krypto. Forex und

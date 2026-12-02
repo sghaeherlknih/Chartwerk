@@ -83,8 +83,12 @@ const (
 	// the hosts are fixed for the same reason as above.
 	defaultStocksRESTURL   = "https://data.alpaca.markets"
 	defaultStocksStreamURL = "wss://stream.data.alpaca.markets/v2/iex"
-	minAlpacaKeyLength     = 8
-	maxAlpacaKeyLength     = 128
+	// The list of US stocks comes from the trading API (read only, no orders): paper trading keys
+	// work on the first host, live trading keys on the second.
+	defaultStocksPaperTradingURL = "https://paper-api.alpaca.markets"
+	defaultStocksLiveTradingURL  = "https://api.alpaca.markets"
+	minAlpacaKeyLength           = 8
+	maxAlpacaKeyLength           = 128
 
 	// A setup code protects the creation of the first administrator; short codes are guessable.
 	minSetupCodeLength = 16
@@ -149,8 +153,10 @@ type MarketConfig struct {
 type StocksConfig struct {
 	RESTURL   string
 	StreamURL string
-	KeyID     string
-	SecretKey string
+	// TradingURLs serve the asset list, tried in order.
+	TradingURLs []string
+	KeyID       string
+	SecretKey   string
 }
 
 // Enabled reports whether stock data is configured.
@@ -440,7 +446,10 @@ func (r *envReader) stocksConfig() StocksConfig {
 			r.fail(entry.name, fmt.Sprintf("must be %d to %d letters, digits or '-', '_', '/', '+', '='", minAlpacaKeyLength, maxAlpacaKeyLength))
 		}
 	}
-	return StocksConfig{RESTURL: defaultStocksRESTURL, StreamURL: defaultStocksStreamURL, KeyID: keyID, SecretKey: secret}
+	return StocksConfig{
+		RESTURL: defaultStocksRESTURL, StreamURL: defaultStocksStreamURL,
+		TradingURLs: []string{defaultStocksPaperTradingURL, defaultStocksLiveTradingURL}, KeyID: keyID, SecretKey: secret,
+	}
 }
 
 // validAlpacaKey accepts the characters of API keys, so a pasted line break or quote is caught.

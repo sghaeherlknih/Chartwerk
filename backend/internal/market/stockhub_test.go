@@ -20,9 +20,9 @@ var sessionMoment = time.Date(2026, time.November, 30, 15, 47, 30, 0, time.UTC)
 func newTestStockHub(t *testing.T, now time.Time) (*StockHub, *fakestocks.Provider, *bytes.Buffer) {
 	t.Helper()
 	provider := fakestocks.New(t)
-	stocks := NewStocks(provider.REST.URL, testCredentials, 5*time.Second)
-	stocks.now = func() time.Time { return now }
 	var logs bytes.Buffer
+	stocks := NewStocks(provider.REST.URL, []string{provider.Trading.URL}, testCredentials, 5*time.Second, logging.New(&logs, slog.LevelDebug))
+	stocks.now = func() time.Time { return now }
 	hub := NewStockHub(provider.StreamURL(), testCredentials, stocks, logging.New(&logs, slog.LevelDebug))
 	hub.now = func() time.Time { return now }
 	return hub, provider, &logs
@@ -156,8 +156,23 @@ func TestStockHubLimitsTheNumberOfSymbols(t *testing.T) {
 		symbols[i] = string(rune('A'+i/26)) + string(rune('A'+i%26))
 	}
 
-	_, err := hub.SubscribeTickers(symbols)
+	// Tickers take at most stockTickerSlots of the limit and hand the rest back for polling.
+	subscription, rest := hub.SubscribeTickers(append([]string{"AA"}, symbols...))
+	require.NotNil(t, subscription)
+	assert.Len(t, subscription.symbols, stockTickerSlots+1, "a repeated symbol takes no second slot")
+	assert.Equal(t, symbols[stockTickerSlots:], rest)
+	none, rest := hub.SubscribeTickers(symbols[stockTickerSlots:])
+	assert.Nil(t, none)
+	assert.Len(t, rest, len(symbols)-stockTickerSlots)
 
+	// Charts may use the slots left free.
+	minute, _ := ParseInterval("1m")
+	for _, symbol := range symbols[stockTickerSlots:maxAlpacaSymbols] {
+		chart, err := hub.SubscribeChart(symbol, minute)
+		require.NoError(t, err)
+		defer chart.Close()
+	}
+	_, err := hub.SubscribeChart(symbols[maxAlpacaSymbols], minute)
 	assert.ErrorIs(t, err, ErrTooManyStreams)
 	seconds, _ := ParseInterval("1s")
 	_, err = hub.SubscribeChart("AAPL", seconds)

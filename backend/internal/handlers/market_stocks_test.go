@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -26,13 +27,31 @@ func stocksServer(t *testing.T) (*testserver.Server, *testserver.Client, *fakest
 		cfg.Market.RESTURL = crypto.REST.URL
 		cfg.Market.StreamURL = crypto.StreamURL()
 		cfg.Market.Stocks = config.StocksConfig{
-			RESTURL: stocks.REST.URL, StreamURL: stocks.StreamURL(), KeyID: fakestocks.KeyID, SecretKey: fakestocks.SecretKey,
+			RESTURL: stocks.REST.URL, StreamURL: stocks.StreamURL(), TradingURLs: []string{stocks.Trading.URL},
+			KeyID: fakestocks.KeyID, SecretKey: fakestocks.SecretKey,
 		}
 	})
 	return server, server.AdminClient(), stocks
 }
 
-func TestSymbolSearchListsStocksBeforeCryptoPairs(t *testing.T) {
+func searchSymbols(t *testing.T, client *testserver.Client, query string) []string {
+	t.Helper()
+	response := client.Do(http.MethodGet, "/api/v1/market/symbols?"+url.Values{"query": {query}}.Encode(), nil)
+	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
+	var body struct {
+		Items []struct {
+			Symbol string `json:"symbol"`
+		} `json:"items"`
+	}
+	response.Decode(t, &body)
+	symbols := make([]string, 0, len(body.Items))
+	for _, item := range body.Items {
+		symbols = append(symbols, item.Symbol)
+	}
+	return symbols
+}
+
+func TestSymbolSearchFindsStocksAndCryptoPairs(t *testing.T) {
 	_, client, _ := stocksServer(t)
 
 	nasdaq := client.Do(http.MethodGet, "/api/v1/market/symbols?query=nasdaq", nil)
@@ -42,6 +61,31 @@ func TestSymbolSearchListsStocksBeforeCryptoPairs(t *testing.T) {
 	assert.JSONEq(t, `{"items":[{"symbol":"QQQ","base":"QQQ","quote":"USD","pricePrecision":2,"assetClass":"stock",
 		"name":"Invesco QQQ Trust (Nasdaq-100)"}]}`, string(nasdaq.Body))
 	assert.JSONEq(t, `{"items":[{"symbol":"BTCUSDT","base":"BTC","quote":"USDT","pricePrecision":2,"assetClass":"crypto"}]}`, string(btc.Body))
+	// Every listed US stock, by symbol or by name, also with a space or a dot.
+	assert.Equal(t, []string{"CRCL"}, searchSymbols(t, client, "Circle Internet"))
+	assert.Equal(t, []string{"IREN"}, searchSymbols(t, client, "iren"))
+	assert.Equal(t, []string{"BRK.B"}, searchSymbols(t, client, "brk.b"))
+	// The stock named like the crypto pair ETHUSDT stays hidden: the symbol means the pair.
+	assert.Empty(t, searchSymbols(t, client, "ether tracking"))
+	// An empty query lists the featured stocks, then crypto pairs.
+	all := searchSymbols(t, client, "")
+	require.Greater(t, len(all), 10)
+	assert.Equal(t, "QQQ", all[0])
+	assert.Equal(t, "BTCUSDT", all[10])
+}
+
+func TestStocksWithShortOrClassSymbolsWorkThroughout(t *testing.T) {
+	_, client, _ := stocksServer(t)
+
+	for _, symbol := range []string{"F", "BRK.B"} {
+		candles := client.Do(http.MethodGet, "/api/v1/market/candles?symbol="+url.QueryEscape(symbol)+"&interval=1d", nil)
+		require.Equal(t, http.StatusOK, candles.Status, symbol+": "+string(candles.Body))
+	}
+	watchlist := client.Do(http.MethodPost, "/api/v1/watchlists", map[string]any{"name": "US", "symbols": []string{"F", "BRK.B", "CRCL"}})
+	require.Equal(t, http.StatusCreated, watchlist.Status, string(watchlist.Body))
+	drawing := client.Do(http.MethodPut, "/api/v1/drawings/"+drawingA, trendLine("BRK.B", 500))
+	require.Equal(t, http.StatusOK, drawing.Status, string(drawing.Body))
+	assert.Len(t, listDrawings(t, client, "BRK.B").Items, 1)
 }
 
 func TestStockCandlesComeFromTheStockProvider(t *testing.T) {

@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
-	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
+
+	"backend/internal/logging"
 )
 
 // Stock limits. A page holds at most MaxStockCandles bars; older pages reach back to 2016.
@@ -37,128 +40,54 @@ const (
 // second bars).
 var ErrUnsupportedInterval = errors.New("interval not offered for this symbol")
 
-// stockListing is one stock of the catalog. Aliases are extra search words.
-type stockListing struct {
-	symbol  string
-	name    string
-	aliases []string
-}
-
-// stockListings is the stock catalog: the requested US stocks and ETFs plus the most traded large
-// caps. "NASDAQ" finds the Nasdaq-100 ETF QQQ. The list stays below the provider's free-plan
-// limit of 30 live symbols. None of the symbols is a crypto pair, so no listing hides one.
-var stockListings = []stockListing{
-	{symbol: "QQQ", name: "Invesco QQQ Trust (Nasdaq-100)", aliases: []string{"NASDAQ", "NASDAQ100", "NDX"}},
-	{symbol: "SPY", name: "SPDR S&P 500 ETF", aliases: []string{"SP500", "SPX"}},
-	{symbol: "AAPL", name: "Apple"},
-	{symbol: "MSFT", name: "Microsoft"},
-	{symbol: "NVDA", name: "NVIDIA"},
-	{symbol: "AMZN", name: "Amazon"},
-	{symbol: "GOOGL", name: "Alphabet (Class A)"},
-	{symbol: "META", name: "Meta Platforms"},
-	{symbol: "TSLA", name: "Tesla"},
-	{symbol: "AMD", name: "Advanced Micro Devices"},
-}
-
 // Stocks serves US stocks from the stock provider (Alpaca) with caching in front. Bars come from
 // all US exchanges, except the last minutes and the live data, which the free plan offers from
 // IEX only. Intraday bars cover regular trading hours only and start at the session open (an hour
-// bar runs from 09:30 to 10:30); day, week and month bars come from the provider's own bars.
+// bar runs from 09:30 to 10:30); day, week and month bars come from the provider's own bars. The
+// catalog is the provider's asset list (stockcatalog.go).
 type Stocks struct {
-	client   *alpacaClient
-	now      func() time.Time
-	bySymbol map[string]SymbolInfo
-	candles  *ttlCache[CandlePage]
-	history  *ttlCache[CandlePage]
-	tickers  *ttlCache[stockTicker]
+	client       *alpacaClient
+	assetClients []*alpacaClient
+	logger       *logging.Logger
+	now          func() time.Time
+	pollEvery    time.Duration
+	candles      *ttlCache[CandlePage]
+	history      *ttlCache[CandlePage]
+	tickers      *ttlCache[stockTicker]
 	// sipRefusedUntil is the Unix time until which the full-market feed is not asked again.
 	sipRefusedUntil atomic.Int64
+
+	catalogMu sync.Mutex
+	catalog   *stockCatalog
+	// catalogLoaded is true once the provider's list has arrived; catalogNext is when it is loaded
+	// next; catalogDone is closed when the load in progress (or the last one) ends.
+	catalogLoaded  bool
+	catalogLoading bool
+	catalogNext    time.Time
+	catalogDone    chan struct{}
+	// assetHost is the trading API host that accepted the keys last.
+	assetHost int
 }
 
-// NewStocks returns the stock provider reading from restURL with the given credentials.
-func NewStocks(restURL string, credentials Credentials, timeout time.Duration) *Stocks {
-	bySymbol := make(map[string]SymbolInfo, len(stockListings))
-	for _, listing := range stockListings {
-		bySymbol[listing.symbol] = stockInfo(listing)
+// NewStocks returns the stock provider reading market data from restURL and the asset list from
+// the first of tradingURLs that accepts the credentials.
+func NewStocks(restURL string, tradingURLs []string, credentials Credentials, timeout time.Duration, logger *logging.Logger) *Stocks {
+	assetClients := make([]*alpacaClient, 0, len(tradingURLs))
+	for _, tradingURL := range tradingURLs {
+		// Each host has its own breaker: keys refused by one host do not block the other.
+		assetClients = append(assetClients, newAlpacaClient(tradingURL, credentials, stockCatalogTimeout))
 	}
 	return &Stocks{
-		client:   newAlpacaClient(restURL, credentials, timeout),
-		now:      time.Now,
-		bySymbol: bySymbol,
-		candles:  newTTLCache[CandlePage](stockLatestTTL, stockCacheEntries),
-		history:  newTTLCache[CandlePage](stockHistoryTTL, stockCacheEntries),
-		tickers:  newTTLCache[stockTicker](stockTickerTTL, stockCacheEntries),
+		client:       newAlpacaClient(restURL, credentials, timeout),
+		assetClients: assetClients,
+		logger:       logger,
+		now:          time.Now,
+		pollEvery:    StockPollInterval,
+		candles:      newTTLCache[CandlePage](stockLatestTTL, stockCacheEntries),
+		history:      newTTLCache[CandlePage](stockHistoryTTL, stockCacheEntries),
+		tickers:      newTTLCache[stockTicker](stockTickerTTL, stockCacheEntries),
+		catalog:      newStockCatalog(nil),
 	}
-}
-
-func stockInfo(listing stockListing) SymbolInfo {
-	return SymbolInfo{
-		Symbol: listing.symbol, Base: listing.symbol, Quote: stockQuote, PricePrecision: stockPricePlaces,
-		AssetClass: AssetClassStock, Name: listing.name,
-	}
-}
-
-// SearchSymbols matches the symbol, the aliases and the name; an empty query lists all stocks.
-func (s *Stocks) SearchSymbols(_ context.Context, query string, limit int) ([]SymbolInfo, error) {
-	needle := strings.ToUpper(strings.TrimSpace(query))
-	type ranked struct {
-		info  SymbolInfo
-		score int
-		order int
-	}
-	var matches []ranked
-	for order, listing := range stockListings {
-		if score, ok := stockMatchScore(listing, needle); ok {
-			matches = append(matches, ranked{info: s.bySymbol[listing.symbol], score: score, order: order})
-		}
-	}
-	slices.SortStableFunc(matches, func(a, b ranked) int {
-		if a.score != b.score {
-			return a.score - b.score
-		}
-		return a.order - b.order
-	})
-	results := make([]SymbolInfo, 0, min(limit, len(matches)))
-	for _, match := range matches[:min(limit, len(matches))] {
-		results = append(results, match.info)
-	}
-	return results, nil
-}
-
-// stockMatchScore ranks a listing for needle; lower is better.
-func stockMatchScore(listing stockListing, needle string) (int, bool) {
-	name := strings.Map(func(r rune) rune {
-		if (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
-			return r
-		}
-		return -1
-	}, strings.ToUpper(listing.name))
-	switch {
-	case needle == "":
-		return 0, true
-	case listing.symbol == needle:
-		return 0, true
-	case slices.Contains(listing.aliases, needle):
-		return 1, true
-	case strings.HasPrefix(listing.symbol, needle):
-		return 2, true
-	case strings.HasPrefix(name, needle):
-		return 3, true
-	case slices.ContainsFunc(listing.aliases, func(alias string) bool { return strings.HasPrefix(alias, needle) }):
-		return 4, true
-	case strings.Contains(name, needle):
-		return 5, true
-	}
-	return 0, false
-}
-
-// Symbol returns the catalog entry of symbol, or ErrUnknownSymbol.
-func (s *Stocks) Symbol(_ context.Context, symbol string) (SymbolInfo, error) {
-	info, ok := s.bySymbol[symbol]
-	if !ok {
-		return SymbolInfo{}, ErrUnknownSymbol
-	}
-	return info, nil
 }
 
 // stockPlan says how bars of an interval are built from the provider's bars.
@@ -498,9 +427,13 @@ func (s *Stocks) loadTickers(ctx context.Context, symbols []string) (map[string]
 	if len(missing) == 0 {
 		return found, nil
 	}
-	snapshots, err := s.client.snapshots(ctx, missing)
-	if err != nil {
-		return nil, err
+	snapshots := make(map[string]alpacaSnapshot, len(missing))
+	for group := range slices.Chunk(missing, maxAlpacaSymbols) {
+		found, err := s.client.snapshots(ctx, group)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(snapshots, found)
 	}
 	for _, symbol := range missing {
 		snapshot, ok := snapshots[symbol]

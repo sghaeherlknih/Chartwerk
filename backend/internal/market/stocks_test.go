@@ -1,7 +1,9 @@
 package market
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"net/http"
 	"testing"
 	"time"
@@ -9,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"backend/internal/logging"
 	"backend/internal/testsupport/fakestocks"
 )
 
@@ -16,10 +19,19 @@ var testCredentials = Credentials{KeyID: fakestocks.KeyID, SecretKey: fakestocks
 
 func newTestStocks(t *testing.T) (*Stocks, *fakestocks.Provider) {
 	t.Helper()
-	provider := fakestocks.New(t)
-	stocks := NewStocks(provider.REST.URL, testCredentials, 5*time.Second)
-	stocks.now = func() time.Time { return time.Date(2026, time.November, 30, 16, 40, 0, 0, time.UTC) }
+	stocks, provider, _ := newLoggedStocks(t, time.Date(2026, time.November, 30, 16, 40, 0, 0, time.UTC))
 	return stocks, provider
+}
+
+// newLoggedStocks returns a stock provider reading from a fake provider at the fixed time now,
+// with its log.
+func newLoggedStocks(t *testing.T, now time.Time) (*Stocks, *fakestocks.Provider, *bytes.Buffer) {
+	t.Helper()
+	provider := fakestocks.New(t)
+	var logs bytes.Buffer
+	stocks := NewStocks(provider.REST.URL, []string{provider.Trading.URL}, testCredentials, 5*time.Second, logging.New(&logs, slog.LevelDebug))
+	stocks.now = func() time.Time { return now }
+	return stocks, provider, &logs
 }
 
 func utc(year int, month time.Month, day, hour, minute int) int64 {
@@ -162,7 +174,7 @@ func TestStockCandlesRejectUnknownSymbolsAndSecondBars(t *testing.T) {
 
 func TestStockCandlesFailWithoutValidKeys(t *testing.T) {
 	provider := fakestocks.New(t)
-	stocks := NewStocks(provider.REST.URL, Credentials{KeyID: "PKWRONGKEY000001", SecretKey: "wrong-secret-000000000"}, 5*time.Second)
+	stocks := NewStocks(provider.REST.URL, nil, Credentials{KeyID: "PKWRONGKEY000001", SecretKey: "wrong-secret-000000000"}, 5*time.Second, logging.New(&bytes.Buffer{}, slog.LevelDebug))
 
 	_, err := stocks.Candles(context.Background(), "AAPL", "1h", 10, time.Time{})
 
@@ -185,12 +197,32 @@ func TestStockSearchFindsSymbolsAliasesAndNames(t *testing.T) {
 	assert.Equal(t, []string{"QQQ"}, symbols("NASDAQ"))
 	assert.Equal(t, []string{"AAPL"}, symbols("app"))
 	assert.Equal(t, []string{"MSFT", "AMD"}, symbols("MICRO"))
-	assert.Len(t, symbols(""), len(stockListings))
+	assert.Len(t, symbols(""), len(featuredStocks))
 	assert.Empty(t, symbols("BTC"))
+	assert.Equal(t, []string{"CRCL"}, symbols("circle internet"))
+	assert.Equal(t, []string{"BRK.B"}, symbols("brkb"))
+	assert.Equal(t, []string{"F"}, symbols("ford"))
+	assert.Empty(t, symbols("..."))
 
 	info, err := stocks.Symbol(context.Background(), "NVDA")
 	require.NoError(t, err)
 	assert.Equal(t, SymbolInfo{Symbol: "NVDA", Base: "NVDA", Quote: "USD", PricePrecision: 2, AssetClass: AssetClassStock, Name: "NVIDIA"}, info)
+}
+
+func TestStockSearchPrefersNamesStartingWithWholeWords(t *testing.T) {
+	stocks, provider := newTestStocks(t)
+	provider.SetAssets([]string{
+		`{"symbol":"CIRC","name":"Circle8 Group, Inc.","exchange":"NASDAQ","class":"us_equity","status":"active","tradable":true}`,
+		`{"symbol":"CRCL","name":"Circle Internet Group, Inc.","exchange":"NYSE","class":"us_equity","status":"active","tradable":true}`,
+	}, false)
+
+	found, err := stocks.SearchSymbols(context.Background(), "circle", 5)
+
+	require.NoError(t, err)
+	require.Len(t, found, 2)
+	assert.Equal(t, []string{"CRCL", "CIRC"}, []string{found[0].Symbol, found[1].Symbol})
+	assert.False(t, wordPrefix("Circle Internet", "CIRCLEINT"))
+	assert.True(t, wordPrefix("Circle Internet", "CIRCLEINTERNET"))
 }
 
 func TestStockTickersCompareWithThePreviousClose(t *testing.T) {

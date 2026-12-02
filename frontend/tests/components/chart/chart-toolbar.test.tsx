@@ -114,4 +114,12 @@ describe("ChartToolbar for stocks", () => {
     expect(badge).toHaveTextContent(de.chart.connection.closed);
     expect(badge.getAttribute("title")).toMatch(/^öffnet /);
   });
+
+  it("explains the live limit of stocks", () => {
+    renderToolbar({ symbol: "CRCL", stock: true, connection: "limited" });
+
+    const badge = screen.getByRole("status");
+    expect(badge).toHaveTextContent(de.chart.connection.limited);
+    expect(badge).toHaveAttribute("title", de.chart.connection.limitedHint);
+  });
 });

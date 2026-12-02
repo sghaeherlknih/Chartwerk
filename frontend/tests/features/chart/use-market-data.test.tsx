@@ -215,4 +215,20 @@ describe("useMarketData for stocks", () => {
     await waitFor(() => expect(result.current.candles.map((c) => c.time)).toEqual([60, 120]));
     expect(calls).toHaveLength(2);
   });
+
+  it("reports a stock beyond the live limit and reloads when its updates resume", async () => {
+    const calls = mockFetch(jsonResponse(200, stockPage([bar(60)])), jsonResponse(200, stockPage([bar(60), bar(120)])));
+    const { result } = renderHook(() => useMarketData("CRCL", "1m"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const source = FakeEventSource.latest();
+
+    act(() => source.emit("status", { state: "limited" }));
+    expect(result.current.connection).toBe("limited");
+    expect(calls).toHaveLength(1);
+
+    act(() => source.emit("status", { state: "reconnecting" }));
+    act(() => source.emit("status", { state: "limited" }));
+    await waitFor(() => expect(result.current.candles.map((c) => c.time)).toEqual([60, 120]));
+    expect(result.current.connection).toBe("limited");
+  });
 });

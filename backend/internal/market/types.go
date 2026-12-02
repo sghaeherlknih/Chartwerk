@@ -76,9 +76,11 @@ var intervals = map[string]time.Duration{
 	"1M":  30 * 24 * time.Hour,
 }
 
-// symbolPattern is the shape of exchange symbols (e.g. BTCUSDT). It is checked before the catalog
-// lookup so malformed input never reaches the provider.
-var symbolPattern = regexp.MustCompile(`^[A-Z0-9]{2,20}$`)
+// symbolPattern is the shape of exchange symbols: crypto pairs such as BTCUSDT and US stocks
+// such as F (Ford) or BRK.B (a share class after the dot); at most 20 characters. It is checked
+// before the catalog lookup so malformed input never reaches the provider. The database checks
+// the same shape (migration widen_symbol_format).
+var symbolPattern = regexp.MustCompile(`^(?:[A-Z0-9]{1,20}|[A-Z0-9]{1,15}\.[A-Z0-9]{1,4})$`)
 
 // Limits for candle requests (the provider returns at most 1000 bars per call).
 const (

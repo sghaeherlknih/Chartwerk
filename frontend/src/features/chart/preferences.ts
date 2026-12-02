@@ -105,7 +105,8 @@ export function panePatch(current: ChartPreferences, index: number, change: Part
 }
 
 const STORAGE_KEY = "chart-workspace:v1";
-const SYMBOL_PATTERN = /^[A-Z0-9]{2,20}$/;
+/** Crypto pairs (BTCUSDT) and US stocks (F, BRK.B), as the backend accepts them. */
+const SYMBOL_PATTERN = /^(?:[A-Z0-9]{1,20}|[A-Z0-9]{1,15}\.[A-Z0-9]{1,4})$/;
 const listeners = new Set<() => void>();
 
 let cachedRaw: string | null = null;

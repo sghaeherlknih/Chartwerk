@@ -30,6 +30,10 @@ const (
 // full-market feed for the last 15 minutes, or at all). The caller reads the IEX feed instead.
 var errFeedNotPermitted = errors.New("stock provider refused the full-market feed")
 
+// errCredentialsRejected means the provider refused the keys (wrapped in ErrUnavailable). Paper
+// trading keys are refused by the live trading host and the other way round.
+var errCredentialsRejected = errors.New("credentials rejected")
+
 // Credentials authenticate the backend at the stock provider.
 // Data classification: Confidential; never logged, returned or put into an error.
 type Credentials struct {
@@ -37,8 +41,9 @@ type Credentials struct {
 	SecretKey string
 }
 
-// alpacaClient reads stock market data from the Alpaca REST API. All paths are fixed; symbols come
-// from the stock catalog only, so user input never shapes a URL.
+// alpacaClient reads from one host of the Alpaca REST API: market data, or the asset list of the
+// trading API. All paths are fixed; symbols come from the stock catalog only, so user input never
+// shapes a URL.
 type alpacaClient struct {
 	baseURL     string
 	credentials Credentials
@@ -151,6 +156,16 @@ func (c *alpacaClient) snapshots(ctx context.Context, symbols []string) (map[str
 	return result, nil
 }
 
+// assets returns the provider's active US stocks and ETFs (trading API, read only).
+func (c *alpacaClient) assets(ctx context.Context) ([]alpacaAsset, error) {
+	query := url.Values{"status": {"active"}, "asset_class": {"us_equity"}}
+	var assets []alpacaAsset
+	if err := c.get(ctx, "/v2/assets", query, &assets, maxAlpacaAssetsBytes); err != nil {
+		return nil, err
+	}
+	return assets, nil
+}
+
 // alpacaBar is a bar as the provider sends it (REST and stream use the same keys). The stream
 // adds "T" and "S", which differ from "t" only in case; streamed bars are therefore decoded
 // with exact keys (alpacastream.go), REST bars, which lack those keys, with this struct.
@@ -229,7 +244,7 @@ func (c *alpacaClient) checkStatus(response *http.Response, historyFeed bool) er
 	case response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden:
 		// Wrong or revoked keys: retrying soon does not help.
 		c.breaker.openFor(breakerCooldown)
-		return fmt.Errorf("%w: credentials rejected with status %d", ErrUnavailable, response.StatusCode)
+		return fmt.Errorf("%w: %w with status %d", ErrUnavailable, errCredentialsRejected, response.StatusCode)
 	case response.StatusCode >= http.StatusInternalServerError:
 		c.breaker.failure()
 		return fmt.Errorf("%w: status %d", ErrUnavailable, response.StatusCode)

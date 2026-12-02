@@ -226,6 +226,7 @@ func TestStocksUseTheFixedProviderWithTheGivenKeys(t *testing.T) {
 	assert.True(t, cfg.Market.Stocks.Enabled())
 	assert.Equal(t, "https://data.alpaca.markets", cfg.Market.Stocks.RESTURL)
 	assert.Equal(t, "wss://stream.data.alpaca.markets/v2/iex", cfg.Market.Stocks.StreamURL)
+	assert.Equal(t, []string{"https://paper-api.alpaca.markets", "https://api.alpaca.markets"}, cfg.Market.Stocks.TradingURLs)
 	assert.Equal(t, syntheticAlpacaKeyID, cfg.Market.Stocks.KeyID)
 	assert.Equal(t, syntheticAlpacaSecret, cfg.Market.Stocks.SecretKey)
 }
