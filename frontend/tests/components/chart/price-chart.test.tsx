@@ -101,6 +101,7 @@ function bar(time: number, close = 100): Candle {
 type Props = {
   onClick?: (time: number | null) => void;
   onAutoScale?: (autoScale: boolean) => void;
+  autoScale?: boolean;
   candles: Candle[];
   chartType?: ChartType;
   scaleMode?: ScaleMode;
@@ -124,7 +125,7 @@ const DRAWINGS: ChartDrawings = {
   onSelect: () => {},
 };
 
-function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = () => {}, onEdge = () => {}, levels, markers, onClick, onAutoScale }: Props) {
+function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = () => {}, onEdge = () => {}, levels, markers, onClick, onAutoScale, autoScale = true }: Props) {
   return (
     <NextIntlClientProvider locale="de" messages={{}}>
       <PriceChart
@@ -136,7 +137,7 @@ function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = ()
         onAutoScaleChange={onAutoScale}
         chartType={chartType}
         scaleMode={scaleMode}
-        autoScale
+        autoScale={autoScale}
         pricePrecision={2}
         showSeconds={false}
         onHover={onHover}
@@ -315,6 +316,43 @@ describe("PriceChart", () => {
 
     expect(onClick).toHaveBeenNthCalledWith(1, 60);
     expect(onClick).toHaveBeenNthCalledWith(2, null);
+  });
+
+  it("turns auto scaling on when the candles arrive after it was switched off while loading", () => {
+    const onAutoScale = vi.fn();
+    // The page renders with the defaults first; the saved "off" arrives before the candles.
+    const { rerender } = render(ui({ candles: [], autoScale: true, onAutoScale }));
+    rerender(ui({ candles: [], autoScale: false, onAutoScale }));
+    expect(onAutoScale).not.toHaveBeenCalled();
+
+    rerender(ui({ candles: [bar(60), bar(120)], autoScale: false, onAutoScale }));
+
+    expect(fake.state.priceScaleOptions).toHaveBeenLastCalledWith({ autoScale: true });
+    expect(onAutoScale).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it("starts every new main series with auto scaling, because a manual price range is not kept", () => {
+    const onAutoScale = vi.fn();
+    const { rerender } = render(ui({ candles: [bar(60)], autoScale: false, onAutoScale }));
+
+    // Without a range the candles and the price axis would stay empty, so auto scaling comes first.
+    const enabled = fake.state.priceScaleOptions.mock.calls.findIndex(([options]) => options.autoScale === true && !("mode" in options));
+    expect(enabled).toBeGreaterThanOrEqual(0);
+    expect(fake.state.priceScaleOptions.mock.invocationCallOrder[enabled]).toBeLessThan(mainSeries().setData.mock.invocationCallOrder[0]);
+    expect(onAutoScale).toHaveBeenCalledTimes(1);
+    expect(onAutoScale).toHaveBeenCalledWith(true);
+
+    // The parent takes it over; switching it off again keeps it off for live data.
+    rerender(ui({ candles: [bar(60)], autoScale: true, onAutoScale }));
+    rerender(ui({ candles: [bar(60)], autoScale: false, onAutoScale }));
+    rerender(ui({ candles: [bar(60), bar(120)], autoScale: false, onAutoScale }));
+    expect(fake.state.priceScaleOptions).toHaveBeenLastCalledWith({ mode: 0, autoScale: false });
+    expect(onAutoScale).toHaveBeenCalledTimes(1);
+
+    // Another chart type replaces the series, which loses the manual range.
+    rerender(ui({ candles: [bar(60), bar(120)], chartType: "line", autoScale: false, onAutoScale }));
+    expect(fake.state.priceScaleOptions).toHaveBeenLastCalledWith({ autoScale: true });
+    expect(onAutoScale).toHaveBeenCalledTimes(2);
   });
 
   it("reports when an axis gesture switched auto scaling off or on", async () => {

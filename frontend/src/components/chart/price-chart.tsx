@@ -309,6 +309,17 @@ export function PriceChart(props: PriceChartProps) {
       main.update(toPoint(last, chartType));
       volume.update(toVolumePoint(last, colors));
     } else {
+      if (candles.length > 0 && !previous?.length) {
+        // First data of this series (new chart, other chart type, loaded symbol): the price scale
+        // has no range yet, and a manual range is never stored. Without auto scaling the series
+        // and the price axis would stay empty, so the data always arrives with auto scaling on
+        // and the parent is told (toolbar, settings). Switching it off afterwards keeps the range.
+        chart.priceScale("right").applyOptions({ autoScale: true });
+        if (!autoScaleRef.current) {
+          autoScaleRef.current = true;
+          callbacksRef.current.onAutoScaleChange?.(true);
+        }
+      }
       const visible = chart.timeScale().getVisibleLogicalRange();
       if (chartType === "baseline" && candles.length > 0) {
         // The baseline splits gains and losses relative to the first loaded close.

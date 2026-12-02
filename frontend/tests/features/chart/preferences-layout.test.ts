@@ -42,7 +42,21 @@ describe("multi-chart preferences", () => {
     expect(patch.symbol).toBeUndefined();
     expect(patch.extraPanes?.[0].symbol).toBe("DOGEUSDT");
     expect(patch.extraPanes?.[1]).toBe(preferences.extraPanes[1]);
-    expect(panePatch(preferences, 0, { symbol: "DOGEUSDT" })).toEqual({ symbol: "DOGEUSDT" });
+    expect(panePatch(preferences, 0, { chartType: "line" })).toEqual({ chartType: "line" });
     expect(panePatch(preferences, 2, { layout: "1" })).toEqual({ layout: "1" });
+  });
+
+  it("turns auto scaling back on for a new symbol or timeframe, but not for the same one", () => {
+    const off = { ...DEFAULT_PREFERENCES, autoScale: false, extraPanes: DEFAULT_PREFERENCES.extraPanes.map((pane) => ({ ...pane, autoScale: false })) };
+
+    expect(panePatch(off, 0, { symbol: "BTCEUR" })).toEqual({ symbol: "BTCEUR", autoScale: true });
+    expect(panePatch(off, 0, { interval: "4h" })).toEqual({ interval: "4h", autoScale: true });
+    expect(panePatch(off, 0, { symbol: off.symbol, interval: off.interval })).not.toHaveProperty("autoScale");
+    expect(panePatch(off, 0, { autoScale: false, scaleMode: "log" })).toEqual({ autoScale: false, scaleMode: "log" });
+
+    const second = panePatch(off, 1, { symbol: "DOGEUSDT" });
+    expect(second.extraPanes?.[0]).toMatchObject({ symbol: "DOGEUSDT", autoScale: true });
+    expect(second.extraPanes?.[1].autoScale).toBe(false);
+    expect(second).not.toHaveProperty("autoScale");
   });
 });

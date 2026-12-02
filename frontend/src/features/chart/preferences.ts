@@ -77,8 +77,14 @@ export function paneView(preferences: ChartPreferences, index: number): ChartPre
   return { ...preferences, ...(preferences.extraPanes[index - 1] ?? DEFAULT_EXTRA_PANES[index - 1]) };
 }
 
-/** Turns a change made by one pane into a change of the whole settings. */
-export function panePatch(current: ChartPreferences, index: number, patch: Partial<ChartPreferences>): Partial<ChartPreferences> {
+/**
+ * Turns a change made by one pane into a change of the whole settings. A new symbol or timeframe
+ * turns auto scaling back on: a manual price range fitted to other data would hide the candles.
+ */
+export function panePatch(current: ChartPreferences, index: number, change: Partial<ChartPreferences>): Partial<ChartPreferences> {
+  const view = paneView(current, index);
+  const newData = (change.symbol !== undefined && change.symbol !== view.symbol) || (change.interval !== undefined && change.interval !== view.interval);
+  const patch = newData ? { ...change, autoScale: true } : change;
   if (index === 0) {
     return patch;
   }
