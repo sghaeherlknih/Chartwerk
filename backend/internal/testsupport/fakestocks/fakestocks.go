@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -18,11 +19,20 @@ import (
 	"github.com/coder/websocket"
 )
 
-// Test credentials accepted by the fake (not real keys).
+// Test credentials accepted by the fake (not real keys). The second and third pair are accepted
+// once added with AddKey.
 const (
 	KeyID     = "PKTESTKEY0000001"
 	SecretKey = "fake-secret-for-tests-only-0000000000000"
+
+	KeyID2     = "PKTESTKEY0000002"
+	SecretKey2 = "fake-secret-for-tests-only-0000000000002"
+	KeyID3     = "PKTESTKEY0000003"
+	SecretKey3 = "fake-secret-for-tests-only-0000000000003"
 )
+
+// rateWindow is the fake's rate limit window; its minutes start when the fake starts.
+const rateWindow = time.Minute
 
 // Bars of Monday 2026-11-30 (New York is UTC-5): a pre-market bar the app must drop, then the
 // first two regular-hours hours in 30-minute bars.
@@ -81,12 +91,31 @@ type Provider struct {
 	Assets        []string
 	FailAssets    bool
 	assetRequests int
+
+	// keys are the accepted key pairs (ID to secret).
+	keys map[string]string
+	// RateLimit, when set, is the number of market data requests a key may make per minute: the
+	// answers carry the provider's X-RateLimit headers, and requests beyond it get 429.
+	// UsedElsewhere counts requests a key's owner made with it outside the app this minute.
+	RateLimit     int
+	UsedElsewhere map[string]int
+	started       time.Time
+	used          map[string]int
+	byKey         map[string]int
+	// OneConnectionPerKey refuses a second stream connection with the same key (code 406), as
+	// the provider's free plan does.
+	OneConnectionPerKey bool
+	streaming           map[string]bool
 }
 
 // New starts both fake endpoints; they stop when the test ends.
 func New(t *testing.T) *Provider {
 	t.Helper()
-	provider := &Provider{actions: make(chan map[string]any, 32), Assets: slices.Clone(DefaultAssets)}
+	provider := &Provider{
+		actions: make(chan map[string]any, 64), Assets: slices.Clone(DefaultAssets),
+		keys: map[string]string{KeyID: SecretKey}, UsedElsewhere: map[string]int{}, started: time.Now(),
+		used: map[string]int{}, byKey: map[string]int{}, streaming: map[string]bool{},
+	}
 	provider.REST = httptest.NewServer(http.HandlerFunc(provider.serveREST))
 	provider.Stream = httptest.NewServer(http.HandlerFunc(provider.serveStream))
 	provider.Trading = httptest.NewServer(http.HandlerFunc(provider.serveTrading))
@@ -101,6 +130,30 @@ func New(t *testing.T) *Provider {
 // StreamURL returns the ws:// address of the fake stream endpoint.
 func (p *Provider) StreamURL() string {
 	return "ws" + strings.TrimPrefix(p.Stream.URL, "http")
+}
+
+// AddKey makes the fake accept another key pair.
+func (p *Provider) AddKey(keyID, secret string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.keys[keyID] = secret
+}
+
+// RequestsByKey returns how many market data requests each key ID made (accepted or not).
+func (p *Provider) RequestsByKey() map[string]int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	counts := make(map[string]int, len(p.byKey))
+	for key, count := range p.byKey {
+		counts[key] = count
+	}
+	return counts
+}
+
+// accepts reports whether the request carries an accepted key pair. Callers hold p.mu.
+func (p *Provider) accepts(keyID, secret string) bool {
+	known, ok := p.keys[keyID]
+	return ok && known == secret
 }
 
 // AssetRequests returns how often the asset list was asked for.
@@ -149,13 +202,31 @@ func (p *Provider) Push(t *testing.T, message string) {
 }
 
 func (p *Provider) serveREST(w http.ResponseWriter, r *http.Request) {
+	keyID := r.Header.Get("APCA-API-KEY-ID")
 	p.mu.Lock()
 	p.requests = append(p.requests, r)
+	p.byKey[keyID]++
 	minutes := slices.Clone(p.Minutes)
 	refuseSIP := p.RefuseSIP
+	accepted := p.accepts(keyID, r.Header.Get("APCA-API-SECRET-KEY"))
+	limited := false
+	if accepted && p.RateLimit > 0 {
+		windows := int64(time.Since(p.started) / rateWindow)
+		reset := p.started.Add(time.Duration(windows+1) * rateWindow)
+		p.used[keyID]++
+		remaining := p.RateLimit - p.UsedElsewhere[keyID] - p.used[keyID]
+		limited = remaining < 0
+		w.Header().Set("X-RateLimit-Limit", strconv.Itoa(p.RateLimit))
+		w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(max(remaining, 0)))
+		w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(reset.Unix(), 10))
+	}
 	p.mu.Unlock()
-	if r.Header.Get("APCA-API-KEY-ID") != KeyID || r.Header.Get("APCA-API-SECRET-KEY") != SecretKey {
+	if !accepted {
 		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	if limited {
+		w.WriteHeader(http.StatusTooManyRequests)
 		return
 	}
 	query := r.URL.Query()
@@ -195,7 +266,10 @@ func (p *Provider) serveTrading(w http.ResponseWriter, r *http.Request) {
 	p.assetRequests++
 	assets, fail := slices.Clone(p.Assets), p.FailAssets
 	p.mu.Unlock()
-	if r.Header.Get("APCA-API-KEY-ID") != KeyID || r.Header.Get("APCA-API-SECRET-KEY") != SecretKey {
+	p.mu.Lock()
+	accepted := p.accepts(r.Header.Get("APCA-API-KEY-ID"), r.Header.Get("APCA-API-SECRET-KEY"))
+	p.mu.Unlock()
+	if !accepted {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
@@ -245,11 +319,29 @@ func (p *Provider) serveStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var auth map[string]string
-	if json.Unmarshal(data, &auth) != nil || auth["action"] != "auth" || auth["key"] != KeyID || auth["secret"] != SecretKey {
+	p.mu.Lock()
+	accepted := json.Unmarshal(data, &auth) == nil && auth["action"] == "auth" && p.accepts(auth["key"], auth["secret"])
+	busy := accepted && p.OneConnectionPerKey && p.streaming[auth["key"]]
+	if accepted && !busy {
+		p.streaming[auth["key"]] = true
+	}
+	p.mu.Unlock()
+	switch {
+	case !accepted:
 		_ = conn.Write(ctx, websocket.MessageText, []byte(`[{"T":"error","code":402,"msg":"auth failed"}]`))
 		_ = conn.Close(websocket.StatusPolicyViolation, "auth failed")
 		return
+	case busy:
+		_ = conn.Write(ctx, websocket.MessageText, []byte(`[{"T":"error","code":406,"msg":"connection limit exceeded"}]`))
+		_ = conn.Close(websocket.StatusPolicyViolation, "connection limit exceeded")
+		return
 	}
+	key := auth["key"]
+	defer func() {
+		p.mu.Lock()
+		delete(p.streaming, key)
+		p.mu.Unlock()
+	}()
 	if err := conn.Write(ctx, websocket.MessageText, []byte(`[{"T":"success","msg":"authenticated"}]`)); err != nil {
 		return
 	}
@@ -263,7 +355,16 @@ func (p *Provider) serveStream(w http.ResponseWriter, r *http.Request) {
 		}
 		var action map[string]any
 		if json.Unmarshal(data, &action) == nil {
+			action["key"] = key // which key's connection sent it
 			p.actions <- action
 		}
 	}
+}
+
+// HoldStream takes the stream connection of keyID as if its owner streamed with it elsewhere
+// (with OneConnectionPerKey, the app's connection is then refused).
+func (p *Provider) HoldStream(keyID string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.streaming[keyID] = true
 }

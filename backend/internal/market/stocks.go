@@ -70,15 +70,16 @@ type Stocks struct {
 }
 
 // NewStocks returns the stock provider reading market data from restURL and the asset list from
-// the first of tradingURLs that accepts the credentials.
-func NewStocks(restURL string, tradingURLs []string, credentials Credentials, timeout time.Duration, logger *logging.Logger) *Stocks {
+// the first of tradingURLs that accepts the keys. Requests are spread over all keys.
+func NewStocks(restURL string, tradingURLs []string, keys []Credentials, timeout time.Duration, logger *logging.Logger) *Stocks {
 	assetClients := make([]*alpacaClient, 0, len(tradingURLs))
 	for _, tradingURL := range tradingURLs {
-		// Each host has its own breaker: keys refused by one host do not block the other.
-		assetClients = append(assetClients, newAlpacaClient(tradingURL, credentials, stockCatalogTimeout))
+		// Each host has its own breaker and key state: keys refused by one host do not block the
+		// other.
+		assetClients = append(assetClients, newAlpacaClient(tradingURL, keys, stockCatalogTimeout, logger, false))
 	}
 	return &Stocks{
-		client:       newAlpacaClient(restURL, credentials, timeout),
+		client:       newAlpacaClient(restURL, keys, timeout, logger, true),
 		assetClients: assetClients,
 		logger:       logger,
 		now:          time.Now,

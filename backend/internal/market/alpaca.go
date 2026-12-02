@@ -11,7 +11,10 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"backend/internal/logging"
 )
 
 // Limits of the stock provider's REST API (Alpaca Market Data v2, free plan: 200 requests per
@@ -41,22 +44,35 @@ type Credentials struct {
 	SecretKey string
 }
 
-// alpacaClient reads from one host of the Alpaca REST API: market data, or the asset list of the
-// trading API. All paths are fixed; symbols come from the stock catalog only, so user input never
-// shapes a URL.
+// alpacaClient reads from one host of the Alpaca REST API with a pool of keys (alpacakeys.go):
+// market data, or the asset list of the trading API. All paths are fixed; symbols come from the
+// stock catalog only, so user input never shapes a URL.
 type alpacaClient struct {
-	baseURL     string
-	credentials Credentials
-	http        *http.Client
-	breaker     *breaker
+	baseURL string
+	http    *http.Client
+	// breaker guards against outages of the host; keys the provider refuses or rate limits are
+	// skipped one by one instead.
+	breaker *breaker
+	logger  *logging.Logger
+	// logRejects warns when the provider refuses a key (market data host only).
+	logRejects bool
+	now        func() time.Time
+	rateWait   time.Duration
+
+	keysMu sync.Mutex
+	keys   []*alpacaKey
 }
 
-func newAlpacaClient(baseURL string, credentials Credentials, timeout time.Duration) *alpacaClient {
+func newAlpacaClient(baseURL string, credentials []Credentials, timeout time.Duration, logger *logging.Logger, logRejects bool) *alpacaClient {
 	return &alpacaClient{
-		baseURL:     strings.TrimRight(baseURL, "/"),
-		credentials: credentials,
-		http:        &http.Client{Timeout: timeout},
-		breaker:     newBreaker(breakerThreshold, breakerCooldown),
+		baseURL:    strings.TrimRight(baseURL, "/"),
+		http:       &http.Client{Timeout: timeout},
+		breaker:    newBreaker(breakerThreshold, breakerCooldown),
+		logger:     logger,
+		logRejects: logRejects,
+		now:        time.Now,
+		rateWait:   alpacaRateWait,
+		keys:       newAlpacaKeys(credentials),
 	}
 }
 
@@ -191,18 +207,41 @@ func (b alpacaBar) candle() (Candle, error) {
 	return Candle{Time: start.Unix(), Open: b.Open, High: b.High, Low: b.Low, Close: b.Close, Volume: b.Volume}, nil
 }
 
-// get performs one authenticated GET through the circuit breaker and decodes the JSON body.
+// get performs one authenticated GET through the circuit breaker and decodes the JSON body. It
+// uses the key with the most requests left; when the provider rate limits or refuses that key,
+// the request moves on to the next one.
 func (c *alpacaClient) get(ctx context.Context, path string, query url.Values, dst any, maxBytes int64) error {
 	if !c.breaker.allow() {
 		return ErrUnavailable
 	}
+	tried := make(map[*alpacaKey]bool, len(c.keys))
+	var lastErr error
+	for {
+		key, err := c.reserve(ctx, tried)
+		if err != nil {
+			if lastErr != nil {
+				return lastErr
+			}
+			return err
+		}
+		err = c.getWith(ctx, key, path, query, dst, maxBytes)
+		if !errors.Is(err, errRateLimited) && !errors.Is(err, errCredentialsRejected) {
+			return err
+		}
+		tried[key] = true
+		lastErr = err
+	}
+}
+
+// getWith performs the GET with one key of the pool.
+func (c *alpacaClient) getWith(ctx context.Context, key *alpacaKey, path string, query url.Values, dst any, maxBytes int64) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path+"?"+query.Encode(), nil)
 	if err != nil {
 		return fmt.Errorf("build stock provider request: %w", err)
 	}
 	request.Header.Set("Accept", "application/json")
-	request.Header.Set("APCA-API-KEY-ID", c.credentials.KeyID)
-	request.Header.Set("APCA-API-SECRET-KEY", c.credentials.SecretKey)
+	request.Header.Set("APCA-API-KEY-ID", key.credentials.KeyID)
+	request.Header.Set("APCA-API-SECRET-KEY", key.credentials.SecretKey)
 	response, err := c.http.Do(request)
 	if err != nil {
 		c.breaker.failure()
@@ -210,8 +249,9 @@ func (c *alpacaClient) get(ctx context.Context, path string, query url.Values, d
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	defer func() { _ = response.Body.Close() }()
+	c.observe(key, response.Header)
 
-	if err := c.checkStatus(response, query.Get("feed") == alpacaHistoryFeed); err != nil {
+	if err := c.checkStatus(ctx, key, response, query.Get("feed") == alpacaHistoryFeed); err != nil {
 		return err
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxBytes+1))
@@ -232,18 +272,19 @@ func (c *alpacaClient) get(ctx context.Context, path string, query url.Values, d
 // checkStatus maps provider status codes to errors and feeds the circuit breaker. historyFeed marks
 // a request for the full-market feed, which the provider refuses with 403 when the plan does not
 // cover the range; that says nothing about the keys, which the IEX request that follows checks.
-func (c *alpacaClient) checkStatus(response *http.Response, historyFeed bool) error {
+// A rate limit or refusal blocks the key, not the host.
+func (c *alpacaClient) checkStatus(ctx context.Context, key *alpacaKey, response *http.Response, historyFeed bool) error {
 	switch {
 	case response.StatusCode == http.StatusOK:
 		return nil
 	case response.StatusCode == http.StatusForbidden && historyFeed:
 		return errFeedNotPermitted
 	case response.StatusCode == http.StatusTooManyRequests:
-		c.breaker.openFor(alpacaRetryAfter(response.Header.Get("X-RateLimit-Reset"), time.Now()))
-		return fmt.Errorf("%w: rate limited", ErrUnavailable)
+		c.block(ctx, key, alpacaRetryAfter(response.Header.Get("X-RateLimit-Reset"), c.now()), errRateLimited, response.StatusCode)
+		return fmt.Errorf("%w: %w", ErrUnavailable, errRateLimited)
 	case response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden:
 		// Wrong or revoked keys: retrying soon does not help.
-		c.breaker.openFor(breakerCooldown)
+		c.block(ctx, key, alpacaKeyRejectedPause, errCredentialsRejected, response.StatusCode)
 		return fmt.Errorf("%w: %w with status %d", ErrUnavailable, errCredentialsRejected, response.StatusCode)
 	case response.StatusCode >= http.StatusInternalServerError:
 		c.breaker.failure()

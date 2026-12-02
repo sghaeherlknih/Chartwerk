@@ -1,7 +1,9 @@
 package config_test
 
 import (
+	"fmt"
 	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -227,8 +229,60 @@ func TestStocksUseTheFixedProviderWithTheGivenKeys(t *testing.T) {
 	assert.Equal(t, "https://data.alpaca.markets", cfg.Market.Stocks.RESTURL)
 	assert.Equal(t, "wss://stream.data.alpaca.markets/v2/iex", cfg.Market.Stocks.StreamURL)
 	assert.Equal(t, []string{"https://paper-api.alpaca.markets", "https://api.alpaca.markets"}, cfg.Market.Stocks.TradingURLs)
-	assert.Equal(t, syntheticAlpacaKeyID, cfg.Market.Stocks.KeyID)
-	assert.Equal(t, syntheticAlpacaSecret, cfg.Market.Stocks.SecretKey)
+	assert.Equal(t, []config.AlpacaKey{{KeyID: syntheticAlpacaKeyID, SecretKey: syntheticAlpacaSecret}}, cfg.Market.Stocks.Keys)
+}
+
+func TestStocksTakeFurtherKeysThatShareTheLoad(t *testing.T) {
+	environment := validEnvironment()
+	environment[config.EnvAlpacaKeyID] = syntheticAlpacaKeyID
+	environment[config.EnvAlpacaSecretKey] = syntheticAlpacaSecret
+	environment[config.EnvAlpacaExtraKeys] = " PKSYNTHETIC00000002:second-secret-not-real-0000,\n PKSYNTHETIC00000003:third/secret+not=real_000 "
+
+	cfg, err := config.Load(lookupIn(environment))
+
+	require.NoError(t, err)
+	assert.Equal(t, []config.AlpacaKey{
+		{KeyID: syntheticAlpacaKeyID, SecretKey: syntheticAlpacaSecret},
+		{KeyID: "PKSYNTHETIC00000002", SecretKey: "second-secret-not-real-0000"},
+		{KeyID: "PKSYNTHETIC00000003", SecretKey: "third/secret+not=real_000"},
+	}, cfg.Market.Stocks.Keys)
+
+	// The further keys work without the first pair, too.
+	delete(environment, config.EnvAlpacaKeyID)
+	delete(environment, config.EnvAlpacaSecretKey)
+	cfg, err = config.Load(lookupIn(environment))
+	require.NoError(t, err)
+	assert.Len(t, cfg.Market.Stocks.Keys, 2)
+}
+
+func TestFurtherStockKeysAreCheckedWithoutEchoingThem(t *testing.T) {
+	many := make([]string, 0, 21)
+	for i := range 21 {
+		many = append(many, fmt.Sprintf("PKSYNTHETIC%08d:synthetic-secret-%08d", i, i))
+	}
+	cases := map[string]string{
+		"no separator":   "PKSYNTHETIC00000002" + syntheticAlpacaSecret,
+		"empty secret":   "PKSYNTHETIC00000002:",
+		"quoted entry":   `"PKSYNTHETIC00000002:` + syntheticAlpacaSecret + `"`,
+		"repeated key":   "PKSYNTHETIC00000002:" + syntheticAlpacaSecret + ",PKSYNTHETIC00000002:" + syntheticAlpacaSecret,
+		"same as first":  syntheticAlpacaKeyID + ":" + syntheticAlpacaSecret,
+		"too many keys":  strings.Join(many, ","),
+		"semicolon list": "PKSYNTHETIC00000002:" + syntheticAlpacaSecret + ";PKSYNTHETIC00000003:" + syntheticAlpacaSecret,
+	}
+	for name, extra := range cases {
+		environment := validEnvironment()
+		environment[config.EnvAlpacaKeyID] = syntheticAlpacaKeyID
+		environment[config.EnvAlpacaSecretKey] = syntheticAlpacaSecret
+		environment[config.EnvAlpacaExtraKeys] = extra
+
+		_, err := config.Load(lookupIn(environment))
+
+		require.Error(t, err, name)
+		assert.Contains(t, err.Error(), config.EnvAlpacaExtraKeys, name)
+		assert.NotContains(t, err.Error(), syntheticAlpacaSecret, name)
+		assert.NotContains(t, err.Error(), "PKSYNTHETIC0000000", name)
+		assert.NotContains(t, err.Error(), "synthetic-secret", name)
+	}
 }
 
 func TestStocksNeedBothKeysInAPlainShape(t *testing.T) {

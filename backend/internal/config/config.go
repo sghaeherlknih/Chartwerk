@@ -37,6 +37,7 @@ const (
 
 	EnvAlpacaKeyID     = "ALPACA_KEY_ID"
 	EnvAlpacaSecretKey = "ALPACA_SECRET_KEY"
+	EnvAlpacaExtraKeys = "ALPACA_EXTRA_KEYS"
 
 	EnvPasskeyRPID    = "WEBAUTHN_RP_ID"
 	EnvPasskeyOrigins = "WEBAUTHN_RP_ORIGINS"
@@ -89,6 +90,9 @@ const (
 	defaultStocksLiveTradingURL  = "https://api.alpaca.markets"
 	minAlpacaKeyLength           = 8
 	maxAlpacaKeyLength           = 128
+	// The keys of several accounts share the load (ALPACA_EXTRA_KEYS); each adds 200 requests a
+	// minute and 30 live symbols on the free plan.
+	maxAlpacaKeys = 20
 
 	// A setup code protects the creation of the first administrator; short codes are guessable.
 	minSetupCodeLength = 16
@@ -148,20 +152,27 @@ type MarketConfig struct {
 	Stocks         StocksConfig
 }
 
-// StocksConfig holds the US stock data provider settings. Stocks are off while KeyID is empty.
-// Data classification: KeyID and SecretKey are Confidential and must never be logged or returned.
+// StocksConfig holds the US stock data provider settings. Stocks are off while Keys is empty.
 type StocksConfig struct {
 	RESTURL   string
 	StreamURL string
 	// TradingURLs serve the asset list, tried in order.
 	TradingURLs []string
-	KeyID       string
-	SecretKey   string
+	// Keys are the provider keys in configuration order: ALPACA_KEY_ID first, then the entries of
+	// ALPACA_EXTRA_KEYS. The backend spreads requests and live symbols over all of them.
+	Keys []AlpacaKey
+}
+
+// AlpacaKey is one key pair of the stock provider.
+// Data classification: KeyID and SecretKey are Confidential and must never be logged or returned.
+type AlpacaKey struct {
+	KeyID     string
+	SecretKey string
 }
 
 // Enabled reports whether stock data is configured.
 func (c StocksConfig) Enabled() bool {
-	return c.KeyID != ""
+	return len(c.Keys) > 0
 }
 
 // AuthConfig holds the sign-in settings.
@@ -429,27 +440,69 @@ func (r *envReader) clientIPHeader() string {
 	return header
 }
 
-// stocksConfig reads the stock provider keys: both or neither. Values are checked for shape only
-// and never appear in an error.
+// stocksConfig reads the stock provider keys: ALPACA_KEY_ID with ALPACA_SECRET_KEY (both or
+// neither) and the pairs of ALPACA_EXTRA_KEYS. Values are checked for shape only and never appear
+// in an error.
 func (r *envReader) stocksConfig() StocksConfig {
+	var keys []AlpacaKey
 	keyID := strings.TrimSpace(r.lookup(EnvAlpacaKeyID))
 	secret := strings.TrimSpace(r.lookup(EnvAlpacaSecretKey))
-	if keyID == "" && secret == "" {
-		return StocksConfig{}
+	if keyID != "" || secret != "" {
+		valid := true
+		for _, entry := range []struct{ name, value string }{{EnvAlpacaKeyID, keyID}, {EnvAlpacaSecretKey, secret}} {
+			if entry.value == "" {
+				r.fail(entry.name, "is required when "+EnvAlpacaKeyID+" or "+EnvAlpacaSecretKey+" is set")
+				valid = false
+				continue
+			}
+			if !validAlpacaKey(entry.value) {
+				r.fail(entry.name, fmt.Sprintf("must be %d to %d letters, digits or '-', '_', '/', '+', '='", minAlpacaKeyLength, maxAlpacaKeyLength))
+				valid = false
+			}
+		}
+		if valid {
+			keys = append(keys, AlpacaKey{KeyID: keyID, SecretKey: secret})
+		}
 	}
-	for _, entry := range []struct{ name, value string }{{EnvAlpacaKeyID, keyID}, {EnvAlpacaSecretKey, secret}} {
-		if entry.value == "" {
-			r.fail(entry.name, "is required when "+EnvAlpacaKeyID+" or "+EnvAlpacaSecretKey+" is set")
-			continue
-		}
-		if !validAlpacaKey(entry.value) {
-			r.fail(entry.name, fmt.Sprintf("must be %d to %d letters, digits or '-', '_', '/', '+', '='", minAlpacaKeyLength, maxAlpacaKeyLength))
-		}
+	keys = r.extraAlpacaKeys(keys)
+	if len(keys) == 0 {
+		return StocksConfig{}
 	}
 	return StocksConfig{
 		RESTURL: defaultStocksRESTURL, StreamURL: defaultStocksStreamURL,
-		TradingURLs: []string{defaultStocksPaperTradingURL, defaultStocksLiveTradingURL}, KeyID: keyID, SecretKey: secret,
+		TradingURLs: []string{defaultStocksPaperTradingURL, defaultStocksLiveTradingURL}, Keys: keys,
 	}
+}
+
+// extraAlpacaKeys appends the pairs of ALPACA_EXTRA_KEYS to keys: "KEY_ID:SECRET" entries
+// separated by commas, spaces or line breaks (neither ':' nor ',' occurs in a key). Errors name an
+// entry by its position only.
+func (r *envReader) extraAlpacaKeys(keys []AlpacaKey) []AlpacaKey {
+	entries := strings.FieldsFunc(r.lookup(EnvAlpacaExtraKeys), func(c rune) bool {
+		return c == ',' || c == ' ' || c == '\t' || c == '\n' || c == '\r'
+	})
+	seen := make(map[string]bool, len(keys)+len(entries))
+	for _, key := range keys {
+		seen[key.KeyID] = true
+	}
+	for i, entry := range entries {
+		keyID, secret, ok := strings.Cut(entry, ":")
+		switch {
+		case !ok || !validAlpacaKey(keyID) || !validAlpacaKey(secret):
+			r.fail(EnvAlpacaExtraKeys, fmt.Sprintf("entry %d must be KEY_ID:SECRET, each %d to %d letters, digits or '-', '_', '/', '+', '='",
+				i+1, minAlpacaKeyLength, maxAlpacaKeyLength))
+		case seen[keyID]:
+			r.fail(EnvAlpacaExtraKeys, fmt.Sprintf("entry %d repeats a key ID that is already configured", i+1))
+		default:
+			seen[keyID] = true
+			keys = append(keys, AlpacaKey{KeyID: keyID, SecretKey: secret})
+		}
+	}
+	if len(keys) > maxAlpacaKeys {
+		r.fail(EnvAlpacaExtraKeys, fmt.Sprintf("holds too many keys: at most %d in total", maxAlpacaKeys))
+		keys = keys[:maxAlpacaKeys]
+	}
+	return keys
 }
 
 // validAlpacaKey accepts the characters of API keys, so a pasted line break or quote is caught.

@@ -51,6 +51,8 @@ services:
       # Optional US stocks (Alpaca, free IEX feed): both set turns them on (see README).
       ALPACA_KEY_ID: ${ALPACA_KEY_ID:-}
       ALPACA_SECRET_KEY: ${ALPACA_SECRET_KEY:-}
+      # Optional further Alpaca keys (KEY_ID:SECRET, comma separated) that share the load.
+      ALPACA_EXTRA_KEYS: ${ALPACA_EXTRA_KEYS:-}
       # Traefik sets X-Real-Ip to the client address and overwrites values sent by clients.
       CLIENT_IP_HEADER: X-Real-Ip
       # Passkeys (mandatory second sign-in step) are bound to the hostname in the browser's

@@ -370,7 +370,7 @@
     "connection": {
       "live": "Live",
       "limited": "Live limit",
-      "limitedHint": "The free Alpaca plan streams at most 30 stocks at a time. This chart updates every 20 seconds.",
+      "limitedHint": "All live slots are taken (30 stocks per Alpaca key on the free plan). This chart updates every 20 seconds.",
       "connecting": "Connecting",
       "reconnecting": "Connection lost",
       "offline": "Offline",

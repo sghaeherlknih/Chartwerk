@@ -19,8 +19,9 @@ alerts, bar replay, paper trading and a strategy tester. Web UI for desktop and 
   WebSocket), optional: US stock bars, snapshots and live trades of the free IEX feed, plus the
   read-only asset list of the Alpaca trading API (`paper-api.alpaca.markets`, or
   `api.alpaca.markets` for live trading keys) once a day for the stock catalog. Off unless
-  `ALPACA_KEY_ID` and `ALPACA_SECRET_KEY` are set; the hosts are fixed in the backend
-  configuration and the keys are Confidential.
+  `ALPACA_KEY_ID` and `ALPACA_SECRET_KEY` or `ALPACA_EXTRA_KEYS` are set; requests and live
+  symbols are spread over all keys. The hosts are fixed in the backend configuration and the keys
+  are Confidential (logs name a key by its position only).
 - Web Push services of the browser vendors (Google FCM, Apple, Mozilla, Microsoft WNS), optional:
   the backend posts end-to-end encrypted notifications to the subscription endpoints browsers
   registered, restricted to an allowlist of these hosts. Off unless `PUSH_VAPID_PRIVATE_KEY` and

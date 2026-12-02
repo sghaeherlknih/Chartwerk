@@ -29,7 +29,7 @@ func newLoggedStocks(t *testing.T, now time.Time) (*Stocks, *fakestocks.Provider
 	t.Helper()
 	provider := fakestocks.New(t)
 	var logs bytes.Buffer
-	stocks := NewStocks(provider.REST.URL, []string{provider.Trading.URL}, testCredentials, 5*time.Second, logging.New(&logs, slog.LevelDebug))
+	stocks := NewStocks(provider.REST.URL, []string{provider.Trading.URL}, []Credentials{testCredentials}, 5*time.Second, logging.New(&logs, slog.LevelDebug))
 	stocks.now = func() time.Time { return now }
 	return stocks, provider, &logs
 }
@@ -174,7 +174,7 @@ func TestStockCandlesRejectUnknownSymbolsAndSecondBars(t *testing.T) {
 
 func TestStockCandlesFailWithoutValidKeys(t *testing.T) {
 	provider := fakestocks.New(t)
-	stocks := NewStocks(provider.REST.URL, nil, Credentials{KeyID: "PKWRONGKEY000001", SecretKey: "wrong-secret-000000000"}, 5*time.Second, logging.New(&bytes.Buffer{}, slog.LevelDebug))
+	stocks := NewStocks(provider.REST.URL, nil, []Credentials{{KeyID: "PKWRONGKEY000001", SecretKey: "wrong-secret-000000000"}}, 5*time.Second, logging.New(&bytes.Buffer{}, slog.LevelDebug))
 
 	_, err := stocks.Candles(context.Background(), "AAPL", "1h", 10, time.Time{})
 

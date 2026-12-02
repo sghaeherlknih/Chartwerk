@@ -370,7 +370,7 @@
     "connection": {
       "live": "Live",
       "limited": "Live-Limit",
-      "limitedHint": "Der kostenlose Alpaca-Plan streamt höchstens 30 Aktien gleichzeitig. Dieser Chart wird alle 20 Sekunden aktualisiert.",
+      "limitedHint": "Alle Live-Plätze sind belegt (30 Aktien je Alpaca-Schlüssel im kostenlosen Plan). Dieser Chart wird alle 20 Sekunden aktualisiert.",
       "connecting": "Verbinde",
       "reconnecting": "Verbindung unterbrochen",
       "offline": "Offline",

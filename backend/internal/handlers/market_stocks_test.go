@@ -28,7 +28,7 @@ func stocksServer(t *testing.T) (*testserver.Server, *testserver.Client, *fakest
 		cfg.Market.StreamURL = crypto.StreamURL()
 		cfg.Market.Stocks = config.StocksConfig{
 			RESTURL: stocks.REST.URL, StreamURL: stocks.StreamURL(), TradingURLs: []string{stocks.Trading.URL},
-			KeyID: fakestocks.KeyID, SecretKey: fakestocks.SecretKey,
+			Keys: []config.AlpacaKey{{KeyID: fakestocks.KeyID, SecretKey: fakestocks.SecretKey}},
 		}
 	})
 	return server, server.AdminClient(), stocks

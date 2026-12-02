@@ -112,7 +112,7 @@ func TestStockCatalogUsesTheTradingHostThatAcceptsTheKeys(t *testing.T) {
 	t.Cleanup(paper.Close)
 	provider := fakestocks.New(t)
 	now := sessionMoment
-	stocks := NewStocks(provider.REST.URL, []string{paper.URL, provider.Trading.URL}, testCredentials, 5*time.Second, logging.New(&bytes.Buffer{}, slog.LevelDebug))
+	stocks := NewStocks(provider.REST.URL, []string{paper.URL, provider.Trading.URL}, []Credentials{testCredentials}, 5*time.Second, logging.New(&bytes.Buffer{}, slog.LevelDebug))
 	stocks.now = func() time.Time { return now }
 
 	_, err := stocks.Symbol(context.Background(), "IREN")

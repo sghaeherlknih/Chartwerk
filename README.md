@@ -165,13 +165,44 @@ stehen nur zehn bekannte Werte (QQQ, SPY, AAPL, MSFT, NVDA, AMZN, GOOGL, META, T
   Handelszeit steht im Chart „Markt geschlossen" mit der nächsten Öffnung.
 - Das Backend abonniert nur die geöffneten Aktien und die sichtbare Watchlist und meldet sie beim Wechsel
   sofort wieder ab. Es speichert keine einzelnen Trades, nur die laufende Kerze im Speicher.
-- Der kostenlose Zugang streamt höchstens 30 Aktien gleichzeitig, über alle Nutzer zusammen. Watchlists
-  belegen davon höchstens 20, der Rest bleibt für Charts frei. Jede weitere Aktie fragt das Backend alle
-  20 Sekunden ab; der Chart zeigt dann „Live-Limit" statt „Live".
+- Der kostenlose Zugang streamt höchstens 30 Aktien gleichzeitig je Schlüssel, über alle Nutzer zusammen.
+  Watchlists belegen davon höchstens 20, der Rest bleibt für Charts frei. Jede weitere Aktie fragt das
+  Backend alle 20 Sekunden ab; der Chart zeigt dann „Live-Limit" statt „Live".
 
-Die Schlüssel sind geheim, nicht weitergeben. Der kostenlose Zugang erlaubt eine Live-Verbindung pro Konto:
-Läuft dasselbe Schlüsselpaar zusätzlich woanders, lehnt Alpaca die zweite Verbindung ab (im Log
+Die Schlüssel sind geheim. Der kostenlose Zugang erlaubt eine Live-Verbindung pro Konto: Läuft dasselbe
+Schlüsselpaar zusätzlich woanders, lehnt Alpaca die zweite Verbindung ab (im Log
 `market.stock_stream_disconnected` mit Code 406).
+
+#### Mehrere Schlüssel (Last verteilen)
+
+Ein Schlüssel erlaubt 200 Abfragen pro Minute und 30 Live-Aktien, geteilt durch alle Nutzer. Weitere
+Schlüssel anderer Alpaca-Konten (etwa von Kollegen) kommen als `KEY_ID:SECRET`-Paare, durch Kommas
+getrennt, in die `.env`, höchstens 20 Schlüssel insgesamt:
+
+```
+ALPACA_EXTRA_KEYS=PK…:…,PK…:…
+```
+
+Danach den Stack neu starten. So verteilt das Backend die Last:
+
+- Jede Abfrage geht an den Schlüssel, der in seiner laufenden Minute am meisten übrig hat. Alpaca meldet den
+  Rest mit jeder Antwort; ein Schlüssel, den sein Besitzer auch selbst nutzt, wird dadurch geschont. Wer
+  viel nutzt, verbraucht so die Reserven aller Schlüssel, nicht nur eines.
+- Ist ein Schlüssel ausgeschöpft (Antwort 429), übernehmen die anderen bis zu seiner nächsten Minute. Sind
+  alle ausgeschöpft, wartet eine Abfrage bis zu 5 Sekunden.
+- Live-Aktien füllen zuerst die Verbindung des ersten Schlüssels, dann die des nächsten: Jeder Schlüssel
+  bringt 30 Live-Plätze, und es öffnen nur so viele Verbindungen wie nötig.
+- Lehnt Alpaca einen Schlüssel ab (falsch, gelöscht, oder sein Besitzer streamt gerade selbst), überspringt
+  das Backend ihn: Abfragen für 10 Minuten, neue Live-Aktien für 5 Minuten. Laufende Charts auf seiner
+  Verbindung verbinden sich nach wenigen Sekunden über einen anderen Schlüssel neu. Im Log stehen
+  `market.stock_key_rejected` oder `market.stock_stream_disconnected` mit `key_slot`, der Position des
+  Schlüssels (1 = `ALPACA_KEY_ID`, 2 = erster Eintrag in `ALPACA_EXTRA_KEYS` usw.), nie der Schlüssel selbst.
+
+Bitte nur **Paper-Trading-Schlüssel** sammeln: Sie reichen für die Kursdaten und können kein echtes Geld
+bewegen. Schlüssel nicht per Chat oder Mail schicken lassen, sondern zum Beispiel über einen
+Passwortmanager teilen. Wichtig für alle, die einen Schlüssel beisteuern: Ihr Schlüssel lädt auch die
+Charts der anderen Nutzer. Alpaca erlaubt laut seinem Support nicht, seine Daten an andere weiterzugeben;
+fällt das auf, trifft eine Sperre das Konto, dem der Schlüssel gehört.
 
 ### Push-Mitteilungen einrichten
 
@@ -273,7 +304,8 @@ sind, müssen erhalten bleiben.
 ## Grenzen
 
 - Aktien nur mit Alpaca-Schlüsseln, nur an US-Börsen gelistete Werte (keine OTC-Aktien), Historie ab 2016
-  oder ab dem Börsengang. Mehr als 30 Aktien gleichzeitig aktualisieren sich alle 20 Sekunden statt live.
+  oder ab dem Börsengang. Mehr als 30 Aktien je Schlüssel gleichzeitig aktualisieren sich alle 20 Sekunden
+  statt live.
   Eine Handvoll Aktien, deren Kürzel einem Krypto-Paar gleicht (etwa ETHU oder SETH), bleibt verborgen:
   Das Kürzel meint das Krypto-Paar. Die letzten
   20 Minuten und die Live-Kurse stammen von der Börse IEX, einem Teil des US-Markts: Bis zum nächsten Laden

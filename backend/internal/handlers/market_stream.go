@@ -144,7 +144,7 @@ func (h *MarketHandler) streamStock(w http.ResponseWriter, r *http.Request, symb
 		return
 	}
 	defer subscription.Close()
-	if err := h.pump(w, r, subscription, passThrough, h.stockHub.Status()); err != nil {
+	if err := h.pump(w, r, subscription, passThrough, subscription.Status()); err != nil {
 		h.logger.Info(r.Context(), eventStreamWriteFailed, "live stream ended by a write error",
 			slog.String("error", err.Error()))
 	}
@@ -249,7 +249,11 @@ func (h *MarketHandler) TickerStream(w http.ResponseWriter, r *http.Request) {
 		if len(rest) > 0 {
 			feeds = append(feeds, h.stockHub.PollTickers(r.Context(), rest))
 		}
-		if len(streams) == 0 {
+		switch {
+		case len(streams) > 0:
+		case subscription != nil:
+			status = subscription.Status()
+		default:
 			status = h.stockHub.Status()
 		}
 	}
@@ -287,9 +291,19 @@ type channelFeed chan market.Event
 
 func (c channelFeed) Events() <-chan market.Event { return c }
 
-// pump writes events to the client until it disconnects, the maximum duration passes, or a
-// write fails. initial is the status sent first.
+// endingFeed is a feed that can end from the provider's side (a stock subscription whose key the
+// provider refused); the stream then ends so that the browser reconnects.
+type endingFeed interface {
+	Done() <-chan struct{}
+}
+
+// pump writes events to the client until it disconnects, the maximum duration passes, the feed
+// ends or a write fails. initial is the status sent first.
 func (h *MarketHandler) pump(w http.ResponseWriter, r *http.Request, subscription liveFeed, filter eventFilter, initial market.Event) error {
+	var ended <-chan struct{}
+	if feed, ok := subscription.(endingFeed); ok {
+		ended = feed.Done()
+	}
 	controller := http.NewResponseController(w)
 	header := w.Header()
 	header.Set("Content-Type", "text/event-stream")
@@ -328,6 +342,8 @@ func (h *MarketHandler) pump(w http.ResponseWriter, r *http.Request, subscriptio
 		case <-r.Context().Done():
 			return nil
 		case <-deadline.C:
+			return nil
+		case <-ended:
 			return nil
 		case <-heartbeat.C:
 			if err := write(func(out io.Writer) error { _, err := io.WriteString(out, ": heartbeat\n\n"); return err }); err != nil {
