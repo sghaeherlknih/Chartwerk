@@ -67,7 +67,7 @@ function state(overrides: Partial<DrawingLayerState> = {}): DrawingLayerState {
     candles: CANDLES,
     barSeconds: 60,
     formatPrice: (price) => price.toFixed(2),
-    labels: { target: "T", stop: "S", ratio: "R", bars: String, duration: String, percent: String },
+    labels: { target: "T", stop: "S", ratio: "R", leftShoulder: "LS", head: "H", rightShoulder: "RS", bars: String, duration: String, percent: String, angle: String },
     ...overrides,
   };
 }
@@ -155,6 +155,31 @@ describe("DrawingLayer", () => {
       { time: 600, price: 100 },
       { time: 1200, price: 200 },
       { time: 1200, price: 150 },
+    ]);
+  });
+
+  it("places a five-point pattern: a drag fixes the second point, clicks the rest", () => {
+    env.layer.update(state({ tool: "xabcd" }));
+
+    pointer(env.container, "pointerdown", 100, 300);
+    pointer(env.container, "pointermove", 150, 200);
+    pointer(env.container, "pointerup", 150, 200);
+    for (const [x, y] of [
+      [200, 260],
+      [250, 150],
+    ]) {
+      pointer(env.container, "pointerdown", x, y);
+      pointer(env.container, "pointerup", x, y);
+    }
+    expect(env.callbacks.onCreate).not.toHaveBeenCalled();
+    pointer(env.container, "pointerdown", 300, 240);
+
+    expect(env.callbacks.onCreate.mock.calls[0][0].points).toEqual([
+      { time: 600, price: 100 },
+      { time: 900, price: 200 },
+      { time: 1200, price: 140 },
+      { time: 1500, price: 250 },
+      { time: 1800, price: 160 },
     ]);
   });
 

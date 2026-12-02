@@ -150,6 +150,7 @@ export class DrawingLayer {
       height: this.chart.panes()[0]?.getHeight() ?? this.container.clientHeight,
       formatPrice: state.formatPrice,
       barSeconds: state.barSeconds,
+      candles: state.candles,
     };
   }
 
@@ -260,9 +261,14 @@ export class DrawingLayer {
       this.interaction = { mode: "idle" };
       this.setChartInteractive(true);
       this.requestUpdate?.();
-    } else if (interaction.dragged && PLACEMENT[interaction.draft.kind] === "pair") {
-      // Click-and-drag placed both anchors in one gesture.
-      this.finish(interaction.draft);
+    } else if (interaction.dragged) {
+      if (PLACEMENT[interaction.draft.kind] === "pair") {
+        // Click-and-drag placed both anchors in one gesture.
+        this.finish(interaction.draft);
+      } else {
+        // Multi-point tools: releasing a drag fixes the anchor there, the next one follows the pointer.
+        this.advanceCreation(this.localPoint(event));
+      }
     }
   };
 

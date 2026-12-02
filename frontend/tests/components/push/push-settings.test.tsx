@@ -52,6 +52,18 @@ describe("PushSettings", () => {
     expect(await screen.findByText("Dieser Browser kann keine Push-Benachrichtigungen empfangen.")).toBeInTheDocument();
   });
 
+  it("treats a browser that refuses the service worker as one without push", async () => {
+    const browser = installPushBrowser();
+    browser.container.register.mockRejectedValue(new TypeError("An unknown error occurred when fetching the script."));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    backend({ enabled: true, subscriptions: [] });
+
+    renderSettings();
+
+    expect(await screen.findByText("Dieser Browser kann keine Push-Benachrichtigungen empfangen.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("switches push on for this browser and registers it with the backend", async () => {
     const browser = installPushBrowser({ permission: "default" });
     const calls = backend({ enabled: true, subscriptions: [] }, (call) =>

@@ -204,6 +204,7 @@ export function ScriptPanel({ applied, initialId, onToggleApplied, onTest, onClo
               </Button>
             ) : null}
           </div>
+          {(draft.id === null || dirty) && check.error === null ? <p className="text-xs text-muted-foreground">{t("saveFirst")}</p> : null}
         </div>
         {showHelp ? <Reference /> : null}
       </div>

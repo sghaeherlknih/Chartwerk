@@ -36,6 +36,7 @@ import { formatCrosshairTime, formatTickMark, priceFormatter } from "@/features/
 import type { Candle, ChartType, ScaleMode } from "@/features/chart/types";
 import type { RenderLabels } from "@/features/drawings/render";
 import type { Drawing, DrawingKind } from "@/features/drawings/types";
+import { attachAxisWheel } from "./axis-wheel";
 import { DrawingLayer } from "./drawing-layer";
 import { IndicatorLayer, type RenderedIndicator } from "./indicator-layer";
 import { VolumeProfileLayer } from "./volume-profile-layer";
@@ -99,6 +100,11 @@ type PriceChartProps = {
   onReachHistoryEdge: () => void;
   /** A click on the chart with the bar time under the pointer (e.g. to pick the replay start). */
   onChartClick?: (time: number | null) => void;
+  /**
+   * The main price axis switched auto scaling on or off by itself: wheel or drag on the axis turns
+   * it off, a double click on the axis turns it back on.
+   */
+  onAutoScaleChange?: (autoScale: boolean) => void;
 };
 
 type ThemeColors = { text: string; foreground: string; grid: string; border: string; up: string; down: string; accent: string; background: string };
@@ -125,7 +131,7 @@ const SCALE_MODE: Record<ScaleMode, PriceScaleMode> = {
 };
 
 export function PriceChart(props: PriceChartProps) {
-  const { candles, drawings, indicators, chartType, scaleMode, autoScale, pricePrecision, showSeconds, onHover, onReachHistoryEdge, onChartClick, levels, markers } = props;
+  const { candles, drawings, indicators, chartType, scaleMode, autoScale, pricePrecision, showSeconds, onHover, onReachHistoryEdge, onChartClick, onAutoScaleChange, levels, markers } = props;
   const locale = useLocale();
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -135,15 +141,17 @@ export function PriceChart(props: PriceChartProps) {
   const indicatorLayerRef = useRef<IndicatorLayer | null>(null);
   const drawingLayerRef = useRef<DrawingLayer | null>(null);
   const profileLayerRef = useRef<VolumeProfileLayer | null>(null);
-  const renderedRef = useRef<{ chartType: ChartType; first: number; length: number } | null>(null);
+  const renderedRef = useRef<{ chartType: ChartType; first: number; last: number; length: number } | null>(null);
   const markersRef = useRef<{ series: ISeriesApi<SeriesType>; api: ISeriesMarkersPluginApi<Time> } | null>(null);
   const levelLinesRef = useRef<{ series: ISeriesApi<SeriesType>; lines: IPriceLine[] } | null>(null);
-  const callbacksRef = useRef({ onHover, onReachHistoryEdge, onChartClick });
+  const callbacksRef = useRef({ onHover, onReachHistoryEdge, onChartClick, onAutoScaleChange });
   const drawingCallbacksRef = useRef({ onCreate: drawings.onCreate, onChange: drawings.onChange, onSelect: drawings.onSelect });
+  /** Auto scaling as the parent last set or was told; compared with the chart after axis gestures. */
+  const autoScaleRef = useRef(autoScale);
 
   useEffect(() => {
-    callbacksRef.current = { onHover, onReachHistoryEdge, onChartClick };
-  }, [onHover, onReachHistoryEdge, onChartClick]);
+    callbacksRef.current = { onHover, onReachHistoryEdge, onChartClick, onAutoScaleChange };
+  }, [onHover, onReachHistoryEdge, onChartClick, onAutoScaleChange]);
 
   useEffect(() => {
     drawingCallbacksRef.current = { onCreate: drawings.onCreate, onChange: drawings.onChange, onSelect: drawings.onSelect };
@@ -186,6 +194,25 @@ export function PriceChart(props: PriceChartProps) {
     const handleClick = (param: MouseEventParams<Time>) => {
       callbacksRef.current.onChartClick?.(typeof param.time === "number" ? param.time : null);
     };
+    // Axis gestures change auto scaling inside the library; report it so the toolbar stays right.
+    const reportAutoScale = () => {
+      if (chartRef.current !== chart) {
+        return;
+      }
+      const actual = chart.priceScale("right").options().autoScale;
+      if (actual !== autoScaleRef.current) {
+        autoScaleRef.current = actual;
+        callbacksRef.current.onAutoScaleChange?.(actual);
+      }
+    };
+    const reportLater = () => window.setTimeout(reportAutoScale, 0);
+    const detachWheel = attachAxisWheel(chart, container, (paneIndex) => {
+      if (paneIndex === 0) {
+        reportAutoScale();
+      }
+    });
+    container.addEventListener("pointerup", reportLater);
+    container.addEventListener("dblclick", reportLater);
     chart.subscribeCrosshairMove(handleCrosshair);
     chart.subscribeClick(handleClick);
     chart.timeScale().subscribeVisibleLogicalRangeChange(handleRange);
@@ -205,6 +232,9 @@ export function PriceChart(props: PriceChartProps) {
     );
 
     return () => {
+      detachWheel();
+      container.removeEventListener("pointerup", reportLater);
+      container.removeEventListener("dblclick", reportLater);
       drawingLayerRef.current?.destroy();
       drawingLayerRef.current = null;
       profileLayerRef.current?.destroy();
@@ -240,6 +270,7 @@ export function PriceChart(props: PriceChartProps) {
 
   // Price scale mode and auto scaling.
   useEffect(() => {
+    autoScaleRef.current = autoScale;
     chartRef.current?.priceScale("right").applyOptions({ mode: SCALE_MODE[scaleMode], autoScale });
   }, [scaleMode, autoScale]);
 
@@ -266,8 +297,12 @@ export function PriceChart(props: PriceChartProps) {
     const main = mainRef.current;
     const data = chartType === "heikinAshi" ? heikinAshi(candles) : candles;
     const first = candles[0]?.time ?? 0;
+    const last = candles.at(-1)?.time ?? 0;
     const previous = renderedRef.current;
-    const isLiveTick = previous !== null && previous.first === first && candles.length - previous.length <= 1 && candles.length > 0;
+    // A live tick changes the newest bar or adds one. Fewer bars (replay going back, a shorter
+    // list) or an older last bar need a full redraw: the library refuses updates to older bars.
+    const grown = candles.length - (previous?.length ?? 0);
+    const isLiveTick = previous !== null && previous.first === first && (grown === 0 || grown === 1) && last >= previous.last && candles.length > 0;
 
     if (isLiveTick && chartType !== "heikinAshi") {
       const last = candles[candles.length - 1];
@@ -287,7 +322,7 @@ export function PriceChart(props: PriceChartProps) {
         chart.timeScale().setVisibleLogicalRange({ from: visible.from + prepended, to: visible.to + prepended });
       }
     }
-    renderedRef.current = { chartType, first, length: candles.length };
+    renderedRef.current = { chartType, first, last, length: candles.length };
     const layer = indicatorLayerRef.current;
     if (layer) {
       layer.setPricePrecision(pricePrecision);

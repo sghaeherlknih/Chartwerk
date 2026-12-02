@@ -61,6 +61,22 @@ func TestValidateRejectsUnknownKindsAndWrongPointCounts(t *testing.T) {
 	assert.Contains(t, fields(brush), "points")
 }
 
+func TestValidateKnowsTheAnchorCountOfEveryPatternTool(t *testing.T) {
+	for kind, count := range map[string]int{"xabcd": 5, "abcd": 4, "headShoulders": 7, "elliottImpulse": 6, "elliottCorrection": 4, "fibExtension": 3, "triangle": 3, "anchoredVwap": 1, "crossLine": 1} {
+		t.Run(kind, func(t *testing.T) {
+			d := valid()
+			d.Kind = kind
+			d.Points = make([]drawings.Point, count)
+			for i := range d.Points {
+				d.Points[i] = drawings.Point{Time: 1_764_000_000 + float64(i*60), Price: 100 + float64(i)}
+			}
+			assert.Empty(t, d.Validate(now))
+			d.Points = append(d.Points, drawings.Point{Time: 1_764_000_000, Price: 1})
+			assert.Contains(t, fields(d), "points")
+		})
+	}
+}
+
 func TestValidateRejectsPointsOutsideTheChart(t *testing.T) {
 	for name, point := range map[string]drawings.Point{
 		"before 2009":       {Time: 1_000, Price: 1},

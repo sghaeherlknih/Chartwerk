@@ -12,6 +12,14 @@ describe("createDrawing", () => {
     expect(createDrawing("horizontalLine", ID, "BTCUSDT", POINT, 60).points).toEqual([POINT]);
   });
 
+  it("gives every tool its number of anchors", () => {
+    expect(createDrawing("xabcd", ID, "BTCUSDT", POINT, 60).points).toHaveLength(5);
+    expect(createDrawing("headShoulders", ID, "BTCUSDT", POINT, 60).points).toHaveLength(7);
+    expect(createDrawing("elliottImpulse", ID, "BTCUSDT", POINT, 60).points).toHaveLength(6);
+    expect(createDrawing("anchoredVwap", ID, "BTCUSDT", POINT, 60).points).toEqual([POINT]);
+    expect(createDrawing("highlighter", ID, "BTCUSDT", POINT, 60).points).toEqual([POINT]);
+  });
+
   it("uses the default style and a fresh style object", () => {
     const drawing = createDrawing("rectangle", ID, "BTCUSDT", POINT, 60);
     expect(drawing).toMatchObject({ id: ID, symbol: "BTCUSDT", kind: "rectangle", text: "", locked: false, visible: true });
@@ -98,6 +106,8 @@ describe("sanitizeDrawing", () => {
     ["too few points", { ...valid, points: [POINT] }],
     ["a non-finite point", { ...valid, points: [POINT, { time: Number.NaN, price: 1 }] }],
     ["a position without three points", { ...valid, kind: "longPosition" }],
+    ["an XABCD pattern without five points", { ...valid, kind: "xabcd", points: [POINT, POINT, POINT, POINT] }],
+    ["a highlighter stroke of one point", { ...valid, kind: "highlighter", points: [POINT] }],
   ])("rejects %s", (_name, raw) => {
     expect(sanitizeDrawing(raw)).toBeNull();
   });

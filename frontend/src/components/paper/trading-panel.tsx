@@ -219,7 +219,7 @@ function OrderTicket({ symbol, price, cash }: { symbol: string; price: number | 
           <input id="paperPrice" inputMode="decimal" value={orderPrice} onChange={(event) => setOrderPrice(event.target.value)} className="h-9 w-full border border-input bg-field px-2 font-mono" />
         </Field>
       ) : null}
-      <Field label={t("quantity")} id="paperQuantity" error={issues.quantity ? t("invalidQuantity") : undefined} hint={value > 0 ? t("value", { value: money(value, locale), quote: PAPER_QUOTE }) : undefined}>
+      <Field label={t("quantity")} id="paperQuantity" error={issues.quantity ? t("invalidQuantity") : undefined} hint={t("value", { value: money(value > 0 ? value : 0, locale), quote: PAPER_QUOTE })}>
         <input id="paperQuantity" inputMode="decimal" value={quantity} onChange={(event) => setQuantity(event.target.value)} className="h-9 w-full border border-input bg-field px-2 font-mono" />
       </Field>
       {side === "buy" ? (

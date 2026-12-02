@@ -16,7 +16,7 @@ type DrawingPropertiesProps = {
   onEditText: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
-  /** Creates a price alert at this drawing's level (horizontal lines). */
+  /** Creates a price alert at this drawing's level (lines and labels that mark one price). */
   onCreateAlert?: () => void;
 };
 

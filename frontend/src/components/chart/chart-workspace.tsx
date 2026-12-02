@@ -38,6 +38,7 @@ import { useOptionalPaper } from "@/features/paper/paper-provider";
 import type { ScriptError } from "@/features/script/language";
 import { MAX_APPLIED_SCRIPTS, scriptIndicators, SCRIPT_INDICATOR_PREFIX } from "@/features/script/script-indicators";
 import { useOptionalScripts } from "@/features/script/scripts-provider";
+import { PRICE_LEVEL_KINDS } from "@/features/drawings/types";
 import { useDrawingSession, type DrawingSession } from "@/features/drawings/use-drawing-session";
 import { createIndicatorConfig, MAX_INDICATORS } from "@/features/indicators/registry";
 import type { IndicatorConfig, IndicatorDefinition } from "@/features/indicators/types";
@@ -427,6 +428,7 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
             chartType={preferences.chartType}
             scaleMode={preferences.scaleMode}
             autoScale={preferences.autoScale}
+            onAutoScaleChange={(autoScale) => update({ autoScale })}
             pricePrecision={pricePrecision}
             showSeconds={barSeconds < 60}
             onHover={setHoverTime}
@@ -451,7 +453,7 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
               onDuplicate={() => drawing.selected && drawing.duplicate(drawing.selected)}
               onDelete={drawing.deleteSelected}
               onCreateAlert={
-                alerts && (drawing.selected.kind === "horizontalLine" || drawing.selected.kind === "horizontalRay")
+                alerts && PRICE_LEVEL_KINDS.includes(drawing.selected.kind)
                   ? () => drawing.selected && openNewAlert(drawing.selected.points[0].price)
                   : undefined
               }

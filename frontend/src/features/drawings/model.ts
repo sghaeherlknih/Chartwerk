@@ -1,7 +1,7 @@
 /**
  * Creating and changing drawings, and checking drawings loaded from the backend.
  */
-import { DEFAULT_STYLE, DRAWING_KINDS, MAX_BRUSH_POINTS, MAX_TEXT_LENGTH, PLACEMENT, type Drawing, type DrawingKind, type DrawingPoint, type DrawingStyle } from "./types";
+import { ANCHOR_COUNT, DEFAULT_STYLE, DRAWING_KINDS, MAX_BRUSH_POINTS, MAX_TEXT_LENGTH, PLACEMENT, type Drawing, type DrawingKind, type DrawingPoint, type DrawingStyle } from "./types";
 
 /** Default size of a new long/short position: width in bars and target/stop distance in percent. */
 const POSITION_BARS = 20;
@@ -23,14 +23,10 @@ function initialPoints(kind: DrawingKind, point: DrawingPoint, barSeconds: numbe
       { time: end, price: point.price * (1 - (direction * POSITION_STOP_PERCENT) / 100) },
     ];
   }
-  switch (PLACEMENT[kind]) {
-    case "pair":
-      return [point, { ...point }];
-    case "triple":
-      return [point, { ...point }, { ...point }];
-    default:
-      return [point];
+  if (PLACEMENT[kind] === "freehand") {
+    return [point];
   }
+  return Array.from({ length: ANCHOR_COUNT[kind] }, () => ({ ...point }));
 }
 
 /** Moves every anchor by a time and price difference. */
@@ -61,12 +57,10 @@ export function appendBrushPoint(drawing: Drawing, point: DrawingPoint): Drawing
 
 const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 const ID_PATTERN = /^[0-9a-f-]{36}$/;
-const POINT_COUNT: Record<string, [number, number]> = {
-  pair: [2, 2],
-  triple: [3, 3],
-  freehand: [2, MAX_BRUSH_POINTS],
-  single: [1, 1],
-};
+/** Allowed number of anchors: fixed per kind, 2 up to the limit for freehand strokes. */
+function pointRange(kind: DrawingKind): [number, number] {
+  return PLACEMENT[kind] === "freehand" ? [2, MAX_BRUSH_POINTS] : [ANCHOR_COUNT[kind], ANCHOR_COUNT[kind]];
+}
 
 /** Accepts a drawing from the backend only if it has the expected shape; otherwise null. */
 export function sanitizeDrawing(raw: unknown): Drawing | null {
@@ -81,7 +75,7 @@ export function sanitizeDrawing(raw: unknown): Drawing | null {
     return null;
   }
   const kind = d.kind as DrawingKind;
-  const [min, max] = kind === "longPosition" || kind === "shortPosition" ? [3, 3] : POINT_COUNT[PLACEMENT[kind]];
+  const [min, max] = pointRange(kind);
   const points = d.points.filter((p): p is DrawingPoint => Number.isFinite(p?.time) && Number.isFinite(p?.price));
   if (points.length !== d.points.length || points.length < min || points.length > max) {
     return null;

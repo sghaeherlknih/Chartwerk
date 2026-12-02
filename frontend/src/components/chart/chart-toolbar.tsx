@@ -69,7 +69,8 @@ export function ChartToolbar(props: ChartToolbarProps) {
   const custom = props.customIntervals.map(findTimeframe).filter((timeframe): timeframe is Timeframe => timeframe !== undefined);
 
   return (
-    <div role="toolbar" aria-label={t("toolbar")} className="flex items-center gap-1 overflow-x-auto border-b px-2 py-1.5 [scrollbar-width:none]">
+    // Phones scroll the row sideways; from tablet width it wraps, so no control ends up off screen.
+    <div role="toolbar" aria-label={t("toolbar")} className="flex items-center gap-1 overflow-x-auto border-b px-2 py-1.5 [scrollbar-width:none] md:flex-wrap md:overflow-x-visible">
       <Button variant="ghost" onClick={props.onOpenSearch} className="shrink-0 gap-2 font-mono font-semibold" aria-label={t("changeSymbol", { symbol: props.symbol })}>
         <Search aria-hidden="true" className="size-4 text-muted-foreground" />
         {props.symbol}
@@ -125,9 +126,9 @@ export function ChartToolbar(props: ChartToolbarProps) {
         </DropdownMenuContent>
       </DropdownMenu>
       <Separator />
-      <Button variant="ghost" size="sm" className="shrink-0" onClick={props.onOpenIndicators}>
+      <Button variant="ghost" size="sm" className="shrink-0" onClick={props.onOpenIndicators} aria-label={t("indicators")} title={t("indicators")}>
         <Activity aria-hidden="true" className="size-4" />
-        {t("indicators")}
+        <span className="hidden xl:inline">{t("indicators")}</span>
       </Button>
       {props.onLayoutChange && props.layout ? (
         <DropdownMenu>
@@ -160,7 +161,7 @@ export function ChartToolbar(props: ChartToolbarProps) {
           title={t("scripts")}
         >
           <Code2 aria-hidden="true" className="size-4" />
-          <span className="hidden lg:inline">{t("scriptsShort")}</span>
+          <span className="hidden 2xl:inline">{t("scriptsShort")}</span>
         </Button>
       ) : null}
       {props.onToggleStrategy ? (
@@ -174,7 +175,7 @@ export function ChartToolbar(props: ChartToolbarProps) {
           title={t("strategy")}
         >
           <FlaskConical aria-hidden="true" className="size-4" />
-          <span className="hidden lg:inline">{t("strategyShort")}</span>
+          <span className="hidden 2xl:inline">{t("strategyShort")}</span>
         </Button>
       ) : null}
       {props.onToggleReplay ? (
@@ -188,7 +189,7 @@ export function ChartToolbar(props: ChartToolbarProps) {
           title={t("replay")}
         >
           <History aria-hidden="true" className="size-4" />
-          <span className="hidden lg:inline">{t("replayShort")}</span>
+          <span className="hidden 2xl:inline">{t("replayShort")}</span>
         </Button>
       ) : null}
       {props.onOpenExport ? (
@@ -226,9 +227,10 @@ export function ChartToolbar(props: ChartToolbarProps) {
             aria-pressed={props.sidePanel === "watchlist"}
             onClick={props.onOpenWatchlist}
             aria-label={t("watchlist")}
+            title={t("watchlist")}
           >
             <ListOrdered aria-hidden="true" className="size-4" />
-            <span className="hidden sm:inline">{t("watchlist")}</span>
+            <span className="hidden xl:inline">{t("watchlist")}</span>
           </Button>
         </>
       ) : null}
@@ -242,9 +244,10 @@ export function ChartToolbar(props: ChartToolbarProps) {
             aria-pressed={props.sidePanel === "trade"}
             onClick={props.onOpenTrade}
             aria-label={t("trade")}
+            title={t("trade")}
           >
             <ArrowLeftRight aria-hidden="true" className="size-4" />
-            <span className="hidden sm:inline">{t("trade")}</span>
+            <span className="hidden xl:inline">{t("trade")}</span>
           </Button>
         </>
       ) : null}
@@ -258,9 +261,10 @@ export function ChartToolbar(props: ChartToolbarProps) {
             aria-pressed={props.sidePanel === "alerts"}
             onClick={props.onOpenAlerts}
             aria-label={t("alerts", { count: props.unseenAlerts ?? 0 })}
+            title={t("alertsShort")}
           >
             <Bell aria-hidden="true" className="size-4" />
-            <span className="hidden sm:inline">{t("alertsShort")}</span>
+            <span className="hidden xl:inline">{t("alertsShort")}</span>
             {props.unseenAlerts ? (
               <span aria-hidden="true" className="absolute top-0.5 right-0.5 min-w-4 bg-primary px-1 font-mono text-[0.625rem] leading-4 text-primary-foreground">
                 {props.unseenAlerts}

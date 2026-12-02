@@ -67,7 +67,7 @@ export function usePush(): PushController {
 
   useEffect(() => {
     let cancelled = false;
-    const detected = pushSupport();
+    let detected = pushSupport();
     void (async () => {
       try {
         const state = await apiRequest<PushServerState>("GET", PUSH_API.state);
@@ -76,8 +76,13 @@ export function usePush(): PushController {
         }
         setServer(state);
         if (detected === "supported" && state.enabled) {
-          registration.current = await registerServiceWorker(locale);
-          const subscription = await registration.current.pushManager.getSubscription();
+          registration.current = await registerServiceWorker(locale).catch((registerError: unknown) => {
+            // Some browsers (embedded views, strict privacy modes) offer the API but refuse workers.
+            console.warn("Service worker registration failed", registerError);
+            detected = "unsupported";
+            return null;
+          });
+          const subscription = registration.current ? await registration.current.pushManager.getSubscription() : null;
           const record = readDeviceRecord();
           const listed = record !== null && record.userId === user.id && state.subscriptions.some((device) => device.id === record.id);
           if (!cancelled && subscription && listed) {

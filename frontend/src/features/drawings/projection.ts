@@ -1,7 +1,8 @@
 /**
- * What drawing and hit-testing need to know about the chart: how to put an anchor on screen and
- * how large the drawing area is.
+ * What drawing and hit-testing need to know about the chart: how to put an anchor on screen, how
+ * large the drawing area is, and the bars (for the tools computed from them).
  */
+import type { Candle } from "@/features/chart/types";
 import type { Vec } from "./geometry";
 import type { Drawing, DrawingPoint } from "./types";
 
@@ -14,6 +15,8 @@ export type Projector = {
   formatPrice: (price: number) => string;
   /** Nominal length of one bar in seconds (for measurements). */
   barSeconds: number;
+  /** The chart's bars, oldest first (regression channel, anchored VWAP, volume profile). */
+  candles: readonly Candle[];
 };
 
 /** Screen positions of all anchors; null if any anchor cannot be placed. */

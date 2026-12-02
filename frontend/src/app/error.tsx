@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Error screen for pages that failed to render, typically because the backend did not answer.
+ * Error screen for pages that failed to render: the backend did not answer or the page itself failed.
  * It shows no technical details; those are in the server log under the request ID.
  */
 import { useTranslations } from "next-intl";

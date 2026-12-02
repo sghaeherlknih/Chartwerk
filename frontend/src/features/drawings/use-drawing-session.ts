@@ -7,7 +7,7 @@
  */
 import { useCallback, useState } from "react";
 import { moveDrawing } from "./model";
-import type { Drawing, DrawingKind } from "./types";
+import { TEXT_KINDS, type Drawing, type DrawingKind } from "./types";
 import { useDrawings, type DrawingsApi } from "./use-drawings";
 
 /** A duplicate appears this many bars to the right of the original. */
@@ -60,8 +60,8 @@ export function useDrawingSession(symbol: string, barSeconds: number): DrawingSe
   const create = useCallback(
     (drawing: Drawing) => {
       setTool(null);
-      if (drawing.kind === "text") {
-        // A text drawing is only stored once it has a text.
+      if (TEXT_KINDS.includes(drawing.kind)) {
+        // A text note or callout is only stored once it has a text.
         setTextDraft(drawing);
         return;
       }
@@ -77,7 +77,7 @@ export function useDrawingSession(symbol: string, barSeconds: number): DrawingSe
       setTextDraft(null);
       if (!draft) return;
       const stored = drawings.some((d) => d.id === draft.id);
-      if (draft.kind === "text" && text === "") {
+      if (TEXT_KINDS.includes(draft.kind) && text === "") {
         if (stored) remove(draft.id);
         return;
       }

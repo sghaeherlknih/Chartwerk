@@ -1,11 +1,11 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import de from "../../../locales/de.json";
 import { ClearDrawingsDialog, DrawingTextDialog } from "@/components/chart/drawing-dialogs";
 import { DrawingProperties } from "@/components/chart/drawing-properties";
 import { DrawingToolbar } from "@/components/chart/drawing-toolbar";
-import { DRAWING_KINDS, type Drawing } from "@/features/drawings/types";
+import { TOOL_GROUPS, type Drawing } from "@/features/drawings/types";
 import { renderWithIntl } from "../../support/render";
 
 const LINE: Drawing = {
@@ -43,13 +43,50 @@ function toolbar(overrides: Partial<Parameters<typeof DrawingToolbar>[0]> = {}) 
 }
 
 describe("DrawingToolbar", () => {
-  it("offers every tool with a translated name", () => {
+  it("lists every tool with a translated name in its group", async () => {
+    const user = userEvent.setup();
     toolbar();
 
-    for (const kind of DRAWING_KINDS) {
-      expect(screen.getByRole("button", { name: de.drawings.tools[kind] })).toBeInTheDocument();
+    for (const group of TOOL_GROUPS) {
+      const groupName = de.drawings.groups[group.key as keyof typeof de.drawings.groups];
+      await user.click(screen.getByRole("button", { name: `Alle Werkzeuge: ${groupName}` }));
+      const menu = await screen.findByRole("menu");
+      for (const kind of group.kinds) {
+        expect(within(menu).getByRole("menuitemradio", { name: de.drawings.tools[kind] })).toBeInTheDocument();
+      }
+      await user.keyboard("{Escape}");
     }
     expect(screen.getByRole("button", { name: de.drawings.cursor })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("picks a tool from a group's list and keeps it on the group's button", async () => {
+    const user = userEvent.setup();
+    const props = toolbar();
+
+    await user.click(screen.getByRole("button", { name: "Alle Werkzeuge: Muster" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: de.drawings.tools.headShoulders }));
+
+    expect(props.onToolChange).toHaveBeenCalledWith("headShoulders");
+    await user.click(screen.getByRole("button", { name: de.drawings.tools.headShoulders }));
+    expect(props.onToolChange).toHaveBeenLastCalledWith("headShoulders");
+  });
+
+  it("opens a group's list with a long press on a touch screen", () => {
+    vi.useFakeTimers();
+    try {
+      const props = toolbar();
+      const button = screen.getByRole("button", { name: de.drawings.tools.trendLine });
+
+      fireEvent.pointerDown(button, { pointerType: "touch" });
+      act(() => vi.advanceTimersByTime(500));
+      fireEvent.pointerUp(button, { pointerType: "touch" });
+      fireEvent.click(button);
+
+      expect(screen.getByRole("menu")).toBeInTheDocument();
+      expect(props.onToolChange).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("picks a tool", async () => {

@@ -26,6 +26,7 @@ const fake = vi.hoisted(() => {
     visibleRange: { from: 5, to: 50 } as { from: number; to: number } | null,
     setVisibleLogicalRange: vi.fn(),
     priceScaleOptions: vi.fn(),
+    autoScale: true,
     applyOptions: vi.fn(),
     remove: vi.fn(),
     rangeHandlers: [] as ((range: { from: number; to: number } | null) => void)[],
@@ -52,7 +53,7 @@ const fake = vi.hoisted(() => {
       return series;
     },
     removeSeries: (series: FakeSeries) => state.removed.push(series),
-    priceScale: () => ({ applyOptions: state.priceScaleOptions }),
+    priceScale: () => ({ applyOptions: state.priceScaleOptions, options: () => ({ autoScale: state.autoScale }), width: () => 0 }),
     panes: () => [{ setStretchFactor: vi.fn(), getSeries: () => state.series }],
     removePane: vi.fn(),
     applyOptions: state.applyOptions,
@@ -99,6 +100,7 @@ function bar(time: number, close = 100): Candle {
 
 type Props = {
   onClick?: (time: number | null) => void;
+  onAutoScale?: (autoScale: boolean) => void;
   candles: Candle[];
   chartType?: ChartType;
   scaleMode?: ScaleMode;
@@ -116,13 +118,13 @@ const DRAWINGS: ChartDrawings = {
   tool: null,
   magnet: false,
   barSeconds: 60,
-  labels: { target: "T", stop: "S", ratio: "R", bars: String, duration: String, percent: String },
+  labels: { target: "T", stop: "S", ratio: "R", leftShoulder: "LS", head: "H", rightShoulder: "RS", bars: String, duration: String, percent: String, angle: String },
   onCreate: () => {},
   onChange: () => {},
   onSelect: () => {},
 };
 
-function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = () => {}, onEdge = () => {}, levels, markers, onClick }: Props) {
+function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = () => {}, onEdge = () => {}, levels, markers, onClick, onAutoScale }: Props) {
   return (
     <NextIntlClientProvider locale="de" messages={{}}>
       <PriceChart
@@ -131,6 +133,7 @@ function ui({ candles, chartType = "candles", scaleMode = "normal", onHover = ()
         levels={levels}
         markers={markers}
         onChartClick={onClick}
+        onAutoScaleChange={onAutoScale}
         chartType={chartType}
         scaleMode={scaleMode}
         autoScale
@@ -164,6 +167,7 @@ describe("PriceChart", () => {
     fake.state.visibleRange = { from: 5, to: 50 };
     fake.state.rangeHandlers = [];
     fake.state.markerApis = [];
+    fake.state.autoScale = true;
     vi.clearAllMocks();
     vi.spyOn(window, "getComputedStyle").mockReturnValue({
       getPropertyValue: (name: string) => TOKENS[name] ?? "",
@@ -193,6 +197,21 @@ describe("PriceChart", () => {
     expect(mainSeries().setData).toHaveBeenCalledTimes(1);
     expect(mainSeries().update).toHaveBeenNthCalledWith(1, { time: 120, open: 100, high: 110, low: 90, close: 105 });
     expect(mainSeries().update).toHaveBeenNthCalledWith(2, { time: 180, open: 100, high: 110, low: 90, close: 106 });
+  });
+
+  it("redraws instead of updating when newer bars disappear (replay going back)", () => {
+    const { rerender } = render(ui({ candles: [bar(60), bar(120), bar(180)] }));
+
+    rerender(ui({ candles: [bar(60), bar(120)] }));
+    rerender(ui({ candles: [bar(60), bar(120, 101)] }));
+
+    expect(mainSeries().update).toHaveBeenCalledTimes(1);
+    expect(mainSeries().update).toHaveBeenCalledWith({ time: 120, open: 100, high: 110, low: 90, close: 101 });
+    expect(mainSeries().setData).toHaveBeenCalledTimes(2);
+    expect(mainSeries().setData).toHaveBeenLastCalledWith([
+      { time: 60, open: 100, high: 110, low: 90, close: 100 },
+      { time: 120, open: 100, high: 110, low: 90, close: 100 },
+    ]);
   });
 
   it("keeps the view on the same bars when older history is prepended", () => {
@@ -296,6 +315,26 @@ describe("PriceChart", () => {
 
     expect(onClick).toHaveBeenNthCalledWith(1, 60);
     expect(onClick).toHaveBeenNthCalledWith(2, null);
+  });
+
+  it("reports when an axis gesture switched auto scaling off or on", async () => {
+    const onAutoScale = vi.fn();
+    const { container } = render(ui({ candles: [bar(60)], onAutoScale }));
+    const chartElement = container.firstElementChild!;
+
+    fake.state.autoScale = false;
+    chartElement.dispatchEvent(new Event("pointerup", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onAutoScale).toHaveBeenLastCalledWith(false);
+
+    fake.state.autoScale = true;
+    chartElement.dispatchEvent(new Event("dblclick", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onAutoScale).toHaveBeenLastCalledWith(true);
+
+    chartElement.dispatchEvent(new Event("pointerup", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onAutoScale).toHaveBeenCalledTimes(2);
   });
 
   it("removes the chart on unmount", () => {
