@@ -16,6 +16,8 @@ import {
   Columns2,
   Download,
   Ellipsis,
+  Eye,
+  EyeOff,
   FlaskConical,
   History,
   LayoutGrid,
@@ -82,6 +84,9 @@ type ChartToolbarProps = {
   /** The owner's purchases from BTCTracker; without onTogglePurchases the toolbar shows no button. */
   purchasesOpen?: boolean;
   onTogglePurchases?: () => void;
+  /** Whether the purchase markers and average line are left off the chart; the button needs the handler. */
+  purchasesHidden?: boolean;
+  onTogglePurchasesHidden?: () => void;
   /** Number and arrangement of charts; without onLayoutChange the toolbar shows no layout menu. */
   layout?: ChartLayout;
   onLayoutChange?: (layout: ChartLayout) => void;
@@ -183,6 +188,19 @@ export function ChartToolbar(props: ChartToolbarProps) {
         >
           <Wallet aria-hidden="true" className="size-4" />
           <span className="hidden 2xl:inline">{t("purchasesShort")}</span>
+        </Button>
+      ) : null}
+      {props.onTogglePurchasesHidden ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={cn("shrink-0", props.purchasesHidden && "text-muted-foreground")}
+          aria-pressed={!props.purchasesHidden}
+          onClick={props.onTogglePurchasesHidden}
+          aria-label={t("purchasesOnChart")}
+          title={t(props.purchasesHidden ? "showPurchasesOnChart" : "hidePurchasesOnChart")}
+        >
+          {props.purchasesHidden ? <EyeOff aria-hidden="true" className="size-4" /> : <Eye aria-hidden="true" className="size-4" />}
         </Button>
       ) : null}
       {props.onToggleStrategy ? (
@@ -426,6 +444,12 @@ function CompactToolbar(props: ChartToolbarProps) {
             <DropdownMenuCheckboxItem checked={props.purchasesOpen ?? false} onCheckedChange={props.onTogglePurchases}>
               <Wallet aria-hidden="true" />
               {t("purchases")}
+            </DropdownMenuCheckboxItem>
+          ) : null}
+          {props.onTogglePurchasesHidden ? (
+            <DropdownMenuCheckboxItem checked={!props.purchasesHidden} onCheckedChange={props.onTogglePurchasesHidden}>
+              <Eye aria-hidden="true" />
+              {t("purchasesOnChart")}
             </DropdownMenuCheckboxItem>
           ) : null}
           {props.onToggleStrategy ? (

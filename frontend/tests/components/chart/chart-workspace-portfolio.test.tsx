@@ -83,6 +83,32 @@ describe("ChartWorkspace with the purchases from BTCTracker", () => {
     expect(within(panel).getAllByRole("row")).toHaveLength(3);
   });
 
+  it("leaves the purchases off the chart when hidden, keeps the list and remembers it", async () => {
+    showSymbol("BTCEUR");
+    mockBackend("BTCEUR", "EUR", () => jsonResponse(200, LOTS));
+    const view = renderWithIntl(<ChartWorkspace />);
+    const user = userEvent.setup();
+    await waitFor(() => expect(markersOf()).toHaveLength(1));
+
+    await user.click(screen.getByRole("button", { name: "Käufe im Chart" }));
+
+    expect(markersOf()).toEqual([]);
+    expect(levelsOf()).toEqual([]);
+    expect(screen.getByRole("button", { name: "Käufe im Chart" })).toHaveAttribute("aria-pressed", "false");
+    await user.click(screen.getByRole("button", { name: "Meine Käufe" }));
+    expect(within(screen.getByRole("region", { name: "Meine Käufe" })).getAllByRole("row")).toHaveLength(3);
+
+    // Still hidden after a reload.
+    view.unmount();
+    renderWithIntl(<ChartWorkspace />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Käufe im Chart" })).toHaveAttribute("aria-pressed", "false"));
+    expect(markersOf()).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Käufe im Chart" }));
+    expect(markersOf()).toHaveLength(1);
+    expect(levelsOf()).toEqual([["Ø Kauf", 25_000]]);
+  });
+
   it("uses the dollar cost in the BTCUSD chart", async () => {
     showSymbol("BTCUSD");
     mockBackend("BTCUSD", "USD", () => jsonResponse(200, LOTS));

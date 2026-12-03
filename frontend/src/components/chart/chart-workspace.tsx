@@ -367,8 +367,13 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
   const purchasesShown = currency !== null && (portfolio.status === "ready" || portfolio.status === "error");
   const purchasesOpen = purchasesShown && bottomPanel === "purchases";
   const portfolioLots = portfolio.status === "ready" ? portfolio.lots : null;
-  // Without a price, so markers and the average line do not change with every tick.
-  const purchases = useMemo(() => (portfolioLots && currency ? summarize(portfolioLots, currency, null, utcToday()) : null), [portfolioLots, currency]);
+  // Without a price, so markers and the average line do not change with every tick. Hidden, the
+  // chart draws neither; the list below the chart stays available.
+  const purchasesHidden = preferences.purchasesHidden;
+  const purchases = useMemo(
+    () => (portfolioLots && currency && !purchasesHidden ? summarize(portfolioLots, currency, null, utcToday()) : null),
+    [portfolioLots, currency, purchasesHidden],
+  );
   // The gain or loss uses the latest price, also during a replay.
   const latestPrice = data.candles.at(-1)?.close ?? null;
   const purchasesAtPrice = useMemo(
@@ -498,6 +503,8 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
         }
         purchasesOpen={purchasesOpen}
         onTogglePurchases={purchasesShown ? () => setBottomPanel((open) => (open === "purchases" ? null : "purchases")) : undefined}
+        purchasesHidden={purchasesHidden}
+        onTogglePurchasesHidden={purchasesShown ? () => update((current) => ({ purchasesHidden: !current.purchasesHidden })) : undefined}
         replayActive={replay.active}
         onToggleReplay={replay.active ? replay.stop : replay.start}
         compact={compact}

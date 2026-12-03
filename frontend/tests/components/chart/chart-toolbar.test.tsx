@@ -185,4 +185,35 @@ describe("ChartToolbar on phones", () => {
 
     expect(onToggleDrawingTools).toHaveBeenCalled();
   });
+
+  it("shows the purchases on the chart or leaves them off", async () => {
+    const onTogglePurchasesHidden = vi.fn();
+    renderToolbar({ symbol: "BTCEUR", onTogglePurchases: vi.fn(), onTogglePurchasesHidden });
+
+    const button = screen.getByRole("button", { name: de.chart.purchasesOnChart });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(button).toHaveAttribute("title", de.chart.hidePurchasesOnChart);
+    await userEvent.setup().click(button);
+
+    expect(onTogglePurchasesHidden).toHaveBeenCalledOnce();
+  });
+
+  it("says when the purchases are hidden, also in the phone menu", async () => {
+    const onTogglePurchasesHidden = vi.fn();
+    renderToolbar({ symbol: "BTCEUR", purchasesHidden: true, onTogglePurchasesHidden, compact: true });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: de.chart.moreTools }));
+    const item = screen.getByRole("menuitemcheckbox", { name: de.chart.purchasesOnChart });
+    expect(item).toHaveAttribute("aria-checked", "false");
+    await user.click(item);
+
+    expect(onTogglePurchasesHidden).toHaveBeenCalledOnce();
+  });
+
+  it("offers no purchase switch without purchases", () => {
+    renderToolbar();
+
+    expect(screen.queryByRole("button", { name: de.chart.purchasesOnChart })).not.toBeInTheDocument();
+  });
 });

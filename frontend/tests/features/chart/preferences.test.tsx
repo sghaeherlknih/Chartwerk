@@ -17,6 +17,12 @@ describe("parsePreferences", () => {
     expect(parsed.indicators).toEqual([]);
   });
 
+  it("hides the purchases only when that was stored as true", () => {
+    expect(parsePreferences(JSON.stringify({ purchasesHidden: true })).purchasesHidden).toBe(true);
+    expect(parsePreferences(JSON.stringify({ purchasesHidden: "yes" })).purchasesHidden).toBe(false);
+    expect(parsePreferences(JSON.stringify({ symbol: "ETHUSDT" })).purchasesHidden).toBe(false);
+  });
+
   it("keeps valid indicators, drops broken ones and duplicates", () => {
     const parsed = parsePreferences(
       JSON.stringify({

@@ -2,9 +2,9 @@
 
 /**
  * Chart settings: symbol, timeframe, style, scale and indicators of every chart pane, the layout
- * (1, 2 or 4 charts) and the custom timeframes. Kept in the browser and synchronised with the
- * server (preferences-sync). The fields at the top level describe the first pane, so settings
- * saved before multi-chart layouts existed stay valid.
+ * (1, 2 or 4 charts), the custom timeframes and whether the BTCTracker purchases are drawn. Kept
+ * in the browser and synchronised with the server (preferences-sync). The fields at the top level
+ * describe the first pane, so settings saved before multi-chart layouts existed stay valid.
  * Data classification: Internal, contains no personal data.
  */
 import { useCallback, useSyncExternalStore } from "react";
@@ -42,6 +42,8 @@ export type ChartPreferences = PaneSettings & {
   activePane: number;
   /** Settings of panes 2 to 4 (pane 1 is the top level). */
   extraPanes: PaneSettings[];
+  /** The BTCTracker purchases are left off every chart (markers and average line), e.g. while sharing the screen. */
+  purchasesHidden: boolean;
 };
 
 /** Custom timeframes kept in the menu. */
@@ -67,6 +69,7 @@ export const DEFAULT_PREFERENCES: ChartPreferences = {
   layout: "1",
   activePane: 0,
   extraPanes: DEFAULT_EXTRA_PANES,
+  purchasesHidden: false,
 };
 
 /** The settings as one pane sees them: its own pane fields plus the shared ones. */
@@ -133,6 +136,7 @@ export function parsePreferences(raw: string | null): ChartPreferences {
     layout,
     activePane: activePane >= 0 && activePane < LAYOUT_PANES[layout] ? activePane : 0,
     extraPanes: DEFAULT_EXTRA_PANES.map((defaults, i) => parsePane((storedPanes[i] ?? {}) as Record<string, unknown>, defaults)),
+    purchasesHidden: stored.purchasesHidden === true,
   };
 }
 
