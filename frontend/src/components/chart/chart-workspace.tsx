@@ -4,8 +4,11 @@
  * The chart screen: one to four chart panes (each with toolbar, drawing tools, live price chart
  * with legend, indicators and drawings, dialogs and the states for loading, errors and the
  * connection), plus the side panels (watchlist, alerts) shared by all panes. Toolbar actions,
- * keyboard shortcuts and side panels act on the active pane; on phones only that pane is shown.
+ * keyboard shortcuts and side panels act on the active pane. On phones only that pane is shown,
+ * with a compact toolbar and the drawing tools on demand; upright phones get a tab bar for the
+ * side panels.
  */
+import { ArrowLeftRight, Bell, ChartCandlestick, ListOrdered, type LucideIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AlertDialog, type AlertDefaults } from "@/components/alerts/alert-dialog";
@@ -75,6 +78,8 @@ type SharedControls = {
   unseenAlerts?: number;
   layout: ChartLayout;
   onLayoutChange: (layout: ChartLayout) => void;
+  /** The side panels open from the tab bar, so the toolbar leaves them out. */
+  panelsInTabBar: boolean;
 };
 
 const GRID: Record<ChartLayout, string> = {
@@ -84,22 +89,25 @@ const GRID: Record<ChartLayout, string> = {
   "4": "grid-cols-2 grid-rows-2",
 };
 
+/** Upright phones: one chart, compact toolbar, tab bar for the side panels. */
 const NARROW_QUERY = "(max-width: 767px)";
+/** Phones held sideways (the "short" variant in globals.css): one chart, compact toolbar. */
+const SHORT_QUERY = "(max-height: 500px) and (pointer: coarse)";
 
 /** Colours of paper trading lines (the design's market colours and a neutral blue). */
 const POSITION_COLOR = "#38bdf8";
 const UP_COLOR = "#26a69a";
 const DOWN_COLOR = "#ef5350";
 
-/** True on phone-sized screens, where only the active pane is shown. */
-function useIsNarrow(): boolean {
+/** Whether the media query matches (false while rendering on the server). */
+function useMediaQuery(media: string): boolean {
   return useSyncExternalStore(
     (listener) => {
-      const query = typeof window.matchMedia === "function" ? window.matchMedia(NARROW_QUERY) : null;
+      const query = typeof window.matchMedia === "function" ? window.matchMedia(media) : null;
       query?.addEventListener("change", listener);
       return () => query?.removeEventListener("change", listener);
     },
-    () => (typeof window.matchMedia === "function" ? window.matchMedia(NARROW_QUERY).matches : false),
+    () => (typeof window.matchMedia === "function" ? window.matchMedia(media).matches : false),
     () => false,
   );
 }
@@ -110,7 +118,9 @@ export function ChartWorkspace() {
   const [reloads, setReloads] = useState<number[]>(() => Array.from({ length: MAX_PANES }, () => 0));
   const alerts = useOptionalAlerts();
   const paper = useOptionalPaper();
-  const narrow = useIsNarrow();
+  const narrow = useMediaQuery(NARROW_QUERY);
+  const short = useMediaQuery(SHORT_QUERY);
+  const compact = narrow || short;
   const [sidePanel, setSidePanel] = useState<SidePanel | null>(null);
   const [alertDialog, setAlertDialog] = useState<{ alert?: Alert; defaults?: AlertDefaults } | null>(null);
   const paneInfo = useRef<(AlertDefaults | undefined)[]>([]);
@@ -139,71 +149,84 @@ export function ChartWorkspace() {
     unseenAlerts: alerts?.unseen,
     layout: preferences.layout,
     onLayoutChange: (layout) => update({ layout, activePane: Math.min(active, LAYOUT_PANES[layout] - 1) }),
+    panelsInTabBar: narrow,
   };
-  const visible = narrow ? [active] : Array.from({ length: count }, (_, index) => index);
+  const visible = compact ? [active] : Array.from({ length: count }, (_, index) => index);
   const multi = count > 1;
 
   return (
-    <div className="relative flex h-full min-h-0">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {narrow && multi ? (
-          <div role="tablist" aria-label={t("panes")} className="flex border-b text-xs">
-            {Array.from({ length: count }, (_, index) => (
-              <button
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="relative flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {compact && multi ? (
+            <div role="tablist" aria-label={t("panes")} className="flex border-b text-xs">
+              {Array.from({ length: count }, (_, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  role="tab"
+                  aria-selected={index === active}
+                  onClick={() => activate(index)}
+                  className={cn("h-10 min-w-0 flex-1 truncate px-2 font-mono text-muted-foreground", index === active && "border-b-2 border-primary text-foreground")}
+                >
+                  {index + 1} · {paneView(preferences, index).symbol}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <div className={cn("grid min-h-0 flex-1 gap-px bg-border", GRID[compact ? "1" : preferences.layout])}>
+            {visible.map((index) => (
+              <div
                 key={index}
-                type="button"
-                role="tab"
-                aria-selected={index === active}
-                onClick={() => activate(index)}
-                className={cn("flex-1 truncate px-2 py-1.5 font-mono text-muted-foreground", index === active && "border-b-2 border-primary text-foreground")}
+                data-pane={index}
+                className={cn("relative flex min-h-0 min-w-0 flex-col bg-background", multi && !compact && index === active && "outline outline-1 -outline-offset-1 outline-primary/60")}
+                onPointerDownCapture={() => activate(index)}
+                onFocusCapture={() => activate(index)}
               >
-                {index + 1} · {paneView(preferences, index).symbol}
-              </button>
+                <ChartScreen
+                  key={`${index}-${reloads[index]}`}
+                  preferences={paneView(preferences, index)}
+                  update={updaters[index]}
+                  active={index === active}
+                  compact={compact}
+                  shared={index === active ? shared : undefined}
+                  onRetry={() => setReloads((current) => current.map((value, i) => (i === index ? value + 1 : value)))}
+                  onNewAlert={(defaults) => setAlertDialog({ defaults })}
+                  onInfo={(info) => {
+                    paneInfo.current[index] = info;
+                  }}
+                />
+              </div>
             ))}
           </div>
-        ) : null}
-        <div className={cn("grid min-h-0 flex-1 gap-px bg-border", GRID[narrow ? "1" : preferences.layout])}>
-          {visible.map((index) => (
-            <div
-              key={index}
-              data-pane={index}
-              className={cn("relative flex min-h-0 min-w-0 flex-col bg-background", multi && !narrow && index === active && "outline outline-1 -outline-offset-1 outline-primary/60")}
-              onPointerDownCapture={() => activate(index)}
-              onFocusCapture={() => activate(index)}
-            >
-              <ChartScreen
-                key={`${index}-${reloads[index]}`}
-                preferences={paneView(preferences, index)}
-                update={updaters[index]}
-                active={index === active}
-                shared={index === active ? shared : undefined}
-                onRetry={() => setReloads((current) => current.map((value, i) => (i === index ? value + 1 : value)))}
-                onNewAlert={(defaults) => setAlertDialog({ defaults })}
-                onInfo={(info) => {
-                  paneInfo.current[index] = info;
-                }}
-              />
-            </div>
-          ))}
         </div>
+        {alerts && sidePanel === "alerts" ? (
+          <AlertsPanel
+            onClose={() => setSidePanel(null)}
+            onCreate={() => setAlertDialog({ defaults: paneInfo.current[active] ?? { symbol: activeView.symbol, price: 0 } })}
+            onEdit={(alert) => setAlertDialog({ alert })}
+          />
+        ) : null}
+        {paper && sidePanel === "trade" ? <TradingPanel symbol={activeView.symbol} onClose={() => setSidePanel(null)} /> : null}
+        {sidePanel === "watchlist" ? (
+          <WatchlistPanel
+            activeSymbol={activeView.symbol}
+            onSelectSymbol={(symbol) => {
+              updaters[active]({ symbol });
+              // On phones the panel covers the chart; close it to show the chosen symbol.
+              if (narrow) setSidePanel(null);
+            }}
+            onClose={() => setSidePanel(null)}
+          />
+        ) : null}
       </div>
-      {alerts && sidePanel === "alerts" ? (
-        <AlertsPanel
-          onClose={() => setSidePanel(null)}
-          onCreate={() => setAlertDialog({ defaults: paneInfo.current[active] ?? { symbol: activeView.symbol, price: 0 } })}
-          onEdit={(alert) => setAlertDialog({ alert })}
-        />
-      ) : null}
-      {paper && sidePanel === "trade" ? <TradingPanel symbol={activeView.symbol} onClose={() => setSidePanel(null)} /> : null}
-      {sidePanel === "watchlist" ? (
-        <WatchlistPanel
-          activeSymbol={activeView.symbol}
-          onSelectSymbol={(symbol) => {
-            updaters[active]({ symbol });
-            // On phones the panel covers the chart; close it to show the chosen symbol.
-            if (narrow) setSidePanel(null);
-          }}
-          onClose={() => setSidePanel(null)}
+      {narrow ? (
+        <MobileTabBar
+          sidePanel={sidePanel}
+          onSelect={setSidePanel}
+          alertsAvailable={alerts !== null}
+          tradingAvailable={paper !== null}
+          unseenAlerts={alerts?.unseen}
         />
       ) : null}
       {alerts ? (
@@ -218,12 +241,63 @@ export function ChartWorkspace() {
   );
 }
 
+type MobileTabBarProps = {
+  sidePanel: SidePanel | null;
+  onSelect: (panel: SidePanel | null) => void;
+  alertsAvailable: boolean;
+  tradingAvailable: boolean;
+  unseenAlerts?: number;
+};
+
+/** Bottom bar on phones: the chart and the side panels, each a thumb's reach away. */
+function MobileTabBar({ sidePanel, onSelect, alertsAvailable, tradingAvailable, unseenAlerts }: MobileTabBarProps) {
+  const t = useTranslations("chart");
+  const tabs: { panel: SidePanel | null; label: string; name?: string; icon: LucideIcon; badge?: number }[] = [
+    { panel: null, label: t("chartTab"), icon: ChartCandlestick },
+    { panel: "watchlist", label: t("watchlist"), icon: ListOrdered },
+  ];
+  if (tradingAvailable) tabs.push({ panel: "trade", label: t("trade"), icon: ArrowLeftRight });
+  if (alertsAvailable) {
+    tabs.push({ panel: "alerts", label: t("alertsShort"), name: unseenAlerts ? t("alerts", { count: unseenAlerts }) : undefined, icon: Bell, badge: unseenAlerts });
+  }
+  return (
+    <nav aria-label={t("mobileNav")} className="flex shrink-0 border-t bg-background">
+      {tabs.map(({ panel, label, name, icon: Icon, badge }) => {
+        const current = sidePanel === panel;
+        return (
+          <button
+            key={panel ?? "chart"}
+            type="button"
+            aria-pressed={current}
+            aria-label={name}
+            onClick={() => onSelect(panel)}
+            className={cn(
+              "relative flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium text-muted-foreground transition-colors",
+              current && "text-primary",
+            )}
+          >
+            <Icon aria-hidden="true" className="size-5" />
+            <span className="max-w-full truncate px-1">{label}</span>
+            {badge ? (
+              <span aria-hidden="true" className="absolute top-1.5 left-1/2 ml-1.5 min-w-4 bg-primary px-1 font-mono text-[0.625rem] leading-4 text-primary-foreground">
+                {badge}
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
 type ChartScreenProps = {
   preferences: ChartPreferences;
   update: (patch: PreferencesPatch) => void;
   onRetry: () => void;
   /** The pane the keyboard shortcuts act on. */
   active: boolean;
+  /** Phone layout: compact toolbar, drawing tools shown on demand. */
+  compact: boolean;
   /** Screen-wide controls, given to the active pane only. */
   shared?: SharedControls;
   /** Opens the alert dialog with defaults from this pane. */
@@ -232,7 +306,7 @@ type ChartScreenProps = {
   onInfo: (info: AlertDefaults) => void;
 };
 
-function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert, onInfo }: ChartScreenProps) {
+function ChartScreen({ preferences, update, onRetry, active, compact, shared, onNewAlert, onInfo }: ChartScreenProps) {
   const t = useTranslations("chart");
   const locale = useLocale();
   const errorMessage = useErrorMessage();
@@ -245,6 +319,8 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
   const [exportOpen, setExportOpen] = useState(false);
   const [bottomPanel, setBottomPanel] = useState<"strategy" | "script" | null>(null);
   const [scriptToOpen, setScriptToOpen] = useState<string | null>(null);
+  // Phones show the drawing tools on demand, so the chart gets the full width otherwise.
+  const [drawingToolsOpen, setDrawingToolsOpen] = useState(false);
   const strategyOpen = bottomPanel === "strategy";
   const scriptsApi = useOptionalScripts();
   const tscript = useTranslations("script");
@@ -346,6 +422,11 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
     );
   const editing = preferences.indicators.find((config) => config.id === editingId) ?? null;
   const changeInterval = (interval: string) => update((current) => ({ interval, customIntervals: rememberInterval(current.customIntervals, interval) }));
+  const toggleDrawingTools = () => {
+    // Hiding the tools goes back to the cursor, so a touch on the chart pans it again.
+    if (drawingToolsOpen) drawing.setTool(null);
+    setDrawingToolsOpen(!drawingToolsOpen);
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -366,11 +447,11 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
         onChartTypeChange={(chartType) => update({ chartType })}
         onScaleModeChange={(scaleMode) => update({ scaleMode })}
         onAutoScaleChange={(autoScale) => update({ autoScale })}
-        onOpenAlerts={shared?.alertsAvailable ? () => shared.onToggleSidePanel("alerts") : undefined}
+        onOpenAlerts={shared?.alertsAvailable && !shared.panelsInTabBar ? () => shared.onToggleSidePanel("alerts") : undefined}
         unseenAlerts={shared?.unseenAlerts}
         sidePanel={shared?.sidePanel}
-        onOpenWatchlist={shared ? () => shared.onToggleSidePanel("watchlist") : undefined}
-        onOpenTrade={shared?.tradingAvailable ? () => shared.onToggleSidePanel("trade") : undefined}
+        onOpenWatchlist={shared && !shared.panelsInTabBar ? () => shared.onToggleSidePanel("watchlist") : undefined}
+        onOpenTrade={shared?.tradingAvailable && !shared.panelsInTabBar ? () => shared.onToggleSidePanel("trade") : undefined}
         layout={shared?.layout}
         onLayoutChange={shared?.onLayoutChange}
         onOpenExport={() => setExportOpen(true)}
@@ -387,22 +468,27 @@ function ChartScreen({ preferences, update, onRetry, active, shared, onNewAlert,
         }
         replayActive={replay.active}
         onToggleReplay={replay.active ? replay.stop : replay.start}
+        compact={compact}
+        drawingToolsOpen={drawingToolsOpen}
+        onToggleDrawingTools={toggleDrawingTools}
       />
       <div className="relative flex min-h-0 flex-1">
-        <DrawingToolbar
-          tool={drawing.tool}
-          magnet={drawing.magnet}
-          hidden={drawing.hidden}
-          canUndo={chartUndo.canUndo}
-          canRedo={chartUndo.canRedo}
-          hasDrawings={drawing.drawings.length > 0}
-          onToolChange={drawing.setTool}
-          onMagnetChange={drawing.setMagnet}
-          onHiddenChange={drawing.setHidden}
-          onUndo={chartUndo.undo}
-          onRedo={chartUndo.redo}
-          onClearAll={() => setClearOpen(true)}
-        />
+        {compact && !drawingToolsOpen ? null : (
+          <DrawingToolbar
+            tool={drawing.tool}
+            magnet={drawing.magnet}
+            hidden={drawing.hidden}
+            canUndo={chartUndo.canUndo}
+            canRedo={chartUndo.canRedo}
+            hasDrawings={drawing.drawings.length > 0}
+            onToolChange={drawing.setTool}
+            onMagnetChange={drawing.setMagnet}
+            onHiddenChange={drawing.setHidden}
+            onUndo={chartUndo.undo}
+            onRedo={chartUndo.redo}
+            onClearAll={() => setClearOpen(true)}
+          />
+        )}
         <section aria-label={t("chartRegion", { symbol: preferences.symbol })} className="relative min-h-0 min-w-0 flex-1">
           <ChartLegend symbolInfo={data.symbolInfo} intervalLabel={timeframe?.label ?? preferences.interval} candle={legendCandle} ticker={data.ticker}>
             <IndicatorLegend

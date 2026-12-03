@@ -123,3 +123,66 @@ describe("ChartToolbar for stocks", () => {
     expect(badge).toHaveAttribute("title", de.chart.connection.limitedHint);
   });
 });
+
+describe("ChartToolbar on phones", () => {
+  it("lists every timeframe in one menu", async () => {
+    const props = renderToolbar({ compact: true });
+    const user = userEvent.setup();
+    expect(screen.queryByRole("button", { name: "Zeitrahmen 1H" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Zeitrahmen: 15m" }));
+    expect(screen.getByRole("menuitemradio", { name: "15m" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("menuitemradio", { name: "30s" })).toBeInTheDocument();
+    await user.click(screen.getByRole("menuitemradio", { name: "1H" }));
+
+    expect(props.onIntervalChange).toHaveBeenCalledWith("1h");
+  });
+
+  it("keeps the other tools in a menu", async () => {
+    const props = renderToolbar({ compact: true, scaleMode: "log", onOpenExport: vi.fn(), onToggleReplay: vi.fn() });
+    const user = userEvent.setup();
+    expect(screen.queryByRole("button", { name: de.chart.watchlist })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: de.chart.moreTools }));
+    expect(screen.getByRole("menuitemcheckbox", { name: de.chart.logScale })).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getByRole("menuitemcheckbox", { name: de.chart.percentScale }));
+    expect(props.onScaleModeChange).toHaveBeenCalledWith("percent");
+
+    await user.click(screen.getByRole("button", { name: de.chart.moreTools }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: de.chart.replay }));
+    expect(props.onToggleReplay).toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: de.chart.moreTools }));
+    await user.click(screen.getByRole("menuitem", { name: de.chart.export }));
+    expect(props.onOpenExport).toHaveBeenCalled();
+  });
+
+  it("shows the side panels itself when the screen has no tab bar (phone held sideways)", async () => {
+    const props = renderToolbar({ compact: true, sidePanel: "alerts", unseenAlerts: 2, onOpenWatchlist: vi.fn(), onOpenTrade: vi.fn(), onOpenAlerts: vi.fn() });
+
+    expect(screen.getByRole("button", { name: "Alarme, 2 neu" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.setup().click(screen.getByRole("button", { name: de.chart.watchlist }));
+
+    expect(props.onOpenWatchlist).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: de.chart.trade })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("shows the connection as a dot and spells it out in the menu", async () => {
+    renderToolbar({ compact: true, symbol: "CRCL", stock: true, connection: "limited" });
+
+    expect(screen.getByRole("status")).toHaveTextContent(de.chart.connection.limited);
+    await userEvent.setup().click(screen.getByRole("button", { name: de.chart.moreTools }));
+    expect(screen.getByRole("menu")).toHaveTextContent(de.chart.connection.limitedHint);
+  });
+
+  it("switches the drawing tools on and off", async () => {
+    const onToggleDrawingTools = vi.fn();
+    renderToolbar({ compact: true, drawingToolsOpen: true, onToggleDrawingTools });
+
+    const button = screen.getByRole("button", { name: de.chart.drawingTools });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    await userEvent.setup().click(button);
+
+    expect(onToggleDrawingTools).toHaveBeenCalled();
+  });
+});

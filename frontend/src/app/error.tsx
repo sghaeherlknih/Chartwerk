@@ -16,7 +16,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
   }, [error]);
   return (
     <div className="dot-grid flex min-h-full flex-col">
-      <header className="px-[max(1rem,env(safe-area-inset-left))] py-6">
+      <header className="px-4 py-6">
         <BrandMark />
       </header>
       <main className="flex flex-1 items-center justify-center px-4 pb-16">

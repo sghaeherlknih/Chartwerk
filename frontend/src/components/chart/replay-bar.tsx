@@ -61,7 +61,7 @@ function ReplayButton({ label, pressed, disabled, onClick, children }: { label: 
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={cn("grid size-8 shrink-0 place-items-center text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30 [&_svg]:size-4", pressed && "text-primary")}
+      className={cn("grid size-8 shrink-0 place-items-center text-muted-foreground pointer-coarse:size-11 hover:bg-accent hover:text-foreground disabled:opacity-30 [&_svg]:size-4", pressed && "text-primary")}
     >
       {children}
     </button>

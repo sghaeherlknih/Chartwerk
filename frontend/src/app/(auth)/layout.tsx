@@ -33,10 +33,10 @@ export default async function AuthLayout({ children }: Readonly<{ children: Reac
         </div>
       </aside>
       <div className="flex flex-col">
-        <header className="px-[max(1rem,env(safe-area-inset-left))] py-6 lg:hidden">
+        <header className="px-4 py-6 lg:hidden">
           <BrandMark />
         </header>
-        <main className="flex flex-1 items-center justify-center px-[max(1rem,env(safe-area-inset-left))] py-10">
+        <main className="flex flex-1 items-center justify-center px-4 py-10">
           <div className="w-full max-w-md">{children}</div>
         </main>
       </div>

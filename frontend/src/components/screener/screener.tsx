@@ -39,7 +39,7 @@ import { ROUTES } from "@/lib/constants";
 import { useErrorMessage } from "@/lib/use-error-message";
 import { cn } from "@/lib/utils";
 
-const SELECT_CLASS = "h-9 min-w-0 border border-input bg-field px-2 text-sm";
+const SELECT_CLASS = "h-9 min-w-0 border border-input bg-field px-2 text-sm pointer-coarse:h-11";
 
 /** Columns in display order; the optional ones are hidden on phones. */
 const COLUMNS: { sort: ScreenerSort; align: "left" | "right"; wide?: boolean }[] = [
@@ -86,7 +86,7 @@ export function Screener() {
   const updatedAt = result ? new Intl.DateTimeFormat(locale, { timeStyle: "medium" }).format(new Date(result.updatedAt)) : null;
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-[max(1rem,env(safe-area-inset-left))] py-6">
+    <div className="mx-auto w-full max-w-7xl px-4 py-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow">{t("eyebrow")}</p>
@@ -119,7 +119,7 @@ export function Screener() {
             className={cn(SELECT_CLASS, "font-mono uppercase")}
           />
         </label>
-        <label className="grid gap-1">
+        <label className="grid min-w-0 gap-1">
           <span className="eyebrow">{t("quote")}</span>
           <select value={filters.quote} onChange={(event) => change({ quote: event.target.value })} className={SELECT_CLASS}>
             <option value="">{t("allQuotes")}</option>
@@ -130,7 +130,7 @@ export function Screener() {
             ))}
           </select>
         </label>
-        <label className="grid gap-1">
+        <label className="grid min-w-0 gap-1">
           <span className="eyebrow">{t("minVolume")}</span>
           <select value={filters.minVolume} onChange={(event) => change({ minVolume: Number(event.target.value) as VolumePreset })} className={SELECT_CLASS}>
             {VOLUME_PRESETS.map((volume) => (
@@ -140,7 +140,7 @@ export function Screener() {
             ))}
           </select>
         </label>
-        <label className="grid gap-1">
+        <label className="grid min-w-0 gap-1">
           <span className="eyebrow">{t("change")}</span>
           <select value={filters.change} onChange={(event) => change({ change: event.target.value as ChangePreset })} className={SELECT_CLASS}>
             {CHANGE_PRESETS.map((preset) => (
@@ -151,9 +151,9 @@ export function Screener() {
           </select>
         </label>
         {/* Phones have no room for every column header, so sorting gets its own controls. */}
-        <label className="grid gap-1 md:hidden">
+        <label className="grid min-w-0 gap-1 md:hidden">
           <span className="eyebrow">{t("sortBy")}</span>
-          <div className="flex gap-1">
+          <div className="flex min-w-0 gap-1">
             <select value={filters.sort} onChange={(event) => change({ sort: event.target.value as ScreenerSort })} className={cn(SELECT_CLASS, "flex-1")}>
               {SCREENER_SORTS.map((sort) => (
                 <option key={sort} value={sort}>
@@ -165,7 +165,7 @@ export function Screener() {
               type="button"
               variant="outline"
               size="icon"
-              className="size-9"
+              className="size-9 shrink-0"
               onClick={() => change({ descending: !filters.descending })}
               aria-label={filters.descending ? t("descending") : t("ascending")}
               title={filters.descending ? t("descending") : t("ascending")}
@@ -187,7 +187,8 @@ export function Screener() {
         </p>
       ) : null}
 
-      <div className="mt-4 overflow-x-auto border">
+      {/* relative: hidden labels in the table scroll with it instead of widening the page on phones. */}
+      <div className="relative mt-4 overflow-x-auto border">
         <table aria-label={t("results")} aria-busy={loading} className={cn("w-full text-sm", loading && result && "opacity-60")}>
           <thead className="eyebrow bg-card text-muted-foreground">
             <tr>

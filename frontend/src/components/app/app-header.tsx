@@ -2,9 +2,10 @@
 
 /**
  * Top bar of the signed-in app: brand, main navigation and the account menu (notifications,
- * security, password, sign-out).
+ * security, password, sign-out). On phones it is lower and shows the brand mark and an account
+ * icon only, so the links fit the narrowest screens.
  */
-import { Bell, ChevronDown, KeyRound, LogOut, ShieldCheck } from "lucide-react";
+import { Bell, ChevronDown, KeyRound, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -58,12 +59,12 @@ export function AppHeader() {
   }
 
   return (
-    <header className="z-20 shrink-0 border-b bg-background px-[max(1rem,env(safe-area-inset-left))]">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 sm:gap-8">
+    <header className="z-20 shrink-0 border-b bg-background px-3 sm:px-4">
+      <div className="mx-auto flex h-12 max-w-7xl items-center gap-3 sm:h-16 sm:gap-8 short:h-12">
         <Link href={ROUTES.home} className="shrink-0">
-          <BrandMark />
+          <BrandMark compact />
         </Link>
-        <nav aria-label={t("main")} className="flex flex-1 items-center gap-1">
+        <nav aria-label={t("main")} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
           {links.map((link) => {
             const active = pathname === link.href;
             return (
@@ -72,7 +73,7 @@ export function AppHeader() {
                 href={link.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "border-b-2 px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground",
+                  "shrink-0 border-b-2 px-2 py-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground sm:px-3 sm:py-2",
                   active ? "border-primary text-foreground" : "border-transparent",
                 )}
               >
@@ -83,16 +84,20 @@ export function AppHeader() {
         </nav>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="gap-2 px-2" aria-label={t("accountMenu", { username: user.username })}>
+            <Button variant="ghost" className="h-11 gap-1.5 px-2 sm:h-9 sm:gap-2" aria-label={t("accountMenu", { username: user.username })}>
+              <UserRound aria-hidden="true" className="size-5 sm:hidden" />
               <span className="hidden font-mono text-sm sm:inline">{user.username}</span>
-              <Badge variant="outline" className="font-mono text-[0.625rem] uppercase tracking-widest">
+              <Badge variant="outline" className="hidden font-mono text-[0.625rem] uppercase tracking-widest sm:inline-flex">
                 {user.role === ROLE_ADMIN ? t("roleAdmin") : t("roleUser")}
               </Badge>
               <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel className="font-mono text-xs text-muted-foreground">{user.username}</DropdownMenuLabel>
+            <DropdownMenuLabel className="font-mono text-xs text-muted-foreground">
+              {user.username}
+              <span className="sm:hidden"> · {user.role === ROLE_ADMIN ? t("roleAdmin") : t("roleUser")}</span>
+            </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
               <Link href={ROUTES.notifications}>

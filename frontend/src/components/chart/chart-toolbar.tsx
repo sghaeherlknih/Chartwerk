@@ -2,13 +2,34 @@
 
 /**
  * Chart toolbar: symbol, timeframes, chart style, price scale options and connection state.
- * On narrow screens it scrolls horizontally instead of wrapping.
+ * Compact (phones), it is one row of large touch controls: symbol, timeframe, style, indicators,
+ * drawing tools and a menu with everything else. Watchlist, trading and alerts appear only when
+ * their handlers are given (upright phones have them in the screen's tab bar instead).
  */
-import { Activity, ArrowLeftRight, Bell, ChevronDown, Code2, Columns2, Download, FlaskConical, History, LayoutGrid, ListOrdered, Rows2, Search, Square } from "lucide-react";
+import {
+  Activity,
+  ArrowLeftRight,
+  Bell,
+  ChartCandlestick,
+  ChevronDown,
+  Code2,
+  Columns2,
+  Download,
+  Ellipsis,
+  FlaskConical,
+  History,
+  LayoutGrid,
+  ListOrdered,
+  PencilRuler,
+  Rows2,
+  Search,
+  Square,
+} from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -60,20 +81,21 @@ type ChartToolbarProps = {
   /** Number and arrangement of charts; without onLayoutChange the toolbar shows no layout menu. */
   layout?: ChartLayout;
   onLayoutChange?: (layout: ChartLayout) => void;
+  /** Phone layout (see the file comment). */
+  compact?: boolean;
+  /** Whether the drawing tool column is shown (compact only; it is always shown otherwise). */
+  drawingToolsOpen?: boolean;
+  onToggleDrawingTools?: () => void;
 };
 
 export function ChartToolbar(props: ChartToolbarProps) {
   const t = useTranslations("chart");
+  if (props.compact) {
+    return <CompactToolbar {...props} />;
+  }
   const active = findTimeframe(props.interval);
   const secondaryActive = active && !active.primary ? active : undefined;
-  const offered = (timeframe: Timeframe) => !props.stock || !timeframe.value.endsWith("s");
-  const groups = MENU_GROUPS.map((group) => ({
-    key: group.key,
-    items: TIMEFRAMES.filter((timeframe) => !timeframe.primary && offered(timeframe) && group.units.includes(timeframe.value.slice(-1))),
-  })).filter((group) => group.items.length > 0);
-  const custom = props.customIntervals
-    .map(findTimeframe)
-    .filter((timeframe): timeframe is Timeframe => timeframe !== undefined && offered(timeframe));
+  const offered = offeredFor(props.stock);
 
   return (
     // Phones scroll the row sideways; from tablet width it wraps, so no control ends up off screen.
@@ -101,16 +123,7 @@ export function ChartToolbar(props: ChartToolbarProps) {
               <ChevronDown aria-hidden="true" className="size-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent className="max-h-[70vh] overflow-y-auto">
-            <DropdownMenuRadioGroup value={props.interval} onValueChange={props.onIntervalChange}>
-              {groups.map((group) => (
-                <TimeframeGroup key={group.key} label={t(`timeframeGroups.${group.key}`)} items={group.items} />
-              ))}
-              {custom.length > 0 ? <TimeframeGroup label={t("timeframeGroups.custom")} items={custom} /> : null}
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={props.onOpenCustomInterval}>{t("customTimeframe")}</DropdownMenuItem>
-          </DropdownMenuContent>
+          <TimeframeMenuContent {...props} includePrimary={false} />
         </DropdownMenu>
       </div>
       <Separator />
@@ -121,16 +134,7 @@ export function ChartToolbar(props: ChartToolbarProps) {
             <ChevronDown aria-hidden="true" className="size-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          <DropdownMenuLabel className="eyebrow">{t("chartType")}</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={props.chartType} onValueChange={(value) => props.onChartTypeChange(value as ChartType)}>
-            {CHART_TYPES.map((chartType) => (
-              <DropdownMenuRadioItem key={chartType} value={chartType}>
-                {t(`chartTypes.${chartType}`)}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
+        <ChartTypeMenuContent chartType={props.chartType} onChartTypeChange={props.onChartTypeChange} />
       </DropdownMenu>
       <Separator />
       <Button variant="ghost" size="sm" className="shrink-0" onClick={props.onOpenIndicators} aria-label={t("indicators")} title={t("indicators")}>
@@ -145,15 +149,7 @@ export function ChartToolbar(props: ChartToolbarProps) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent>
-            <DropdownMenuLabel className="eyebrow">{t("layout")}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={props.layout} onValueChange={(value) => props.onLayoutChange?.(value as ChartLayout)}>
-              {CHART_LAYOUTS.map((layout) => (
-                <DropdownMenuRadioItem key={layout} value={layout} className="gap-2">
-                  <LayoutIcon layout={layout} />
-                  {t(`layouts.${layout}`)}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
+            <LayoutMenuItems layout={props.layout} onLayoutChange={props.onLayoutChange} />
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
@@ -287,6 +283,242 @@ export function ChartToolbar(props: ChartToolbarProps) {
   );
 }
 
+/** Touch-sized square button of the compact toolbar. */
+const COMPACT_ICON = "size-11 shrink-0 [&_svg:not([class*='size-'])]:size-5";
+
+function CompactToolbar(props: ChartToolbarProps) {
+  const t = useTranslations("chart");
+  const active = findTimeframe(props.interval);
+  const label = active?.label ?? props.interval;
+  return (
+    <div role="toolbar" aria-label={t("toolbar")} className="flex items-center gap-0.5 border-b px-1">
+      <Button variant="ghost" onClick={props.onOpenSearch} className="h-11 min-w-0 shrink gap-1.5 px-2 font-mono font-semibold" aria-label={t("changeSymbol", { symbol: props.symbol })}>
+        <Search aria-hidden="true" className="size-4 text-muted-foreground" />
+        <span className="truncate">{props.symbol}</span>
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" className="h-11 shrink-0 gap-1 px-2 font-mono" aria-label={t("currentTimeframe", { label })}>
+            {label}
+            <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground" />
+          </Button>
+        </DropdownMenuTrigger>
+        <TimeframeMenuContent {...props} includePrimary />
+      </DropdownMenu>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className={COMPACT_ICON} aria-label={t("currentChartType", { type: t(`chartTypes.${props.chartType}`) })}>
+            <ChartCandlestick aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <ChartTypeMenuContent chartType={props.chartType} onChartTypeChange={props.onChartTypeChange} />
+      </DropdownMenu>
+      <Button variant="ghost" size="icon" className={COMPACT_ICON} onClick={props.onOpenIndicators} aria-label={t("indicators")}>
+        <Activity aria-hidden="true" />
+      </Button>
+      {props.onToggleDrawingTools ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn(COMPACT_ICON, props.drawingToolsOpen && "bg-accent text-primary")}
+          aria-pressed={props.drawingToolsOpen ?? false}
+          onClick={props.onToggleDrawingTools}
+          aria-label={t("drawingTools")}
+        >
+          <PencilRuler aria-hidden="true" />
+        </Button>
+      ) : null}
+      {props.onOpenWatchlist ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn(COMPACT_ICON, props.sidePanel === "watchlist" && "text-primary")}
+          aria-pressed={props.sidePanel === "watchlist"}
+          onClick={props.onOpenWatchlist}
+          aria-label={t("watchlist")}
+        >
+          <ListOrdered aria-hidden="true" />
+        </Button>
+      ) : null}
+      {props.onOpenTrade ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn(COMPACT_ICON, props.sidePanel === "trade" && "text-primary")}
+          aria-pressed={props.sidePanel === "trade"}
+          onClick={props.onOpenTrade}
+          aria-label={t("trade")}
+        >
+          <ArrowLeftRight aria-hidden="true" />
+        </Button>
+      ) : null}
+      {props.onOpenAlerts ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn(COMPACT_ICON, "relative", props.sidePanel === "alerts" && "text-primary")}
+          aria-pressed={props.sidePanel === "alerts"}
+          onClick={props.onOpenAlerts}
+          aria-label={t("alerts", { count: props.unseenAlerts ?? 0 })}
+        >
+          <Bell aria-hidden="true" />
+          {props.unseenAlerts ? (
+            <span aria-hidden="true" className="absolute top-1 right-1 min-w-4 bg-primary px-1 font-mono text-[0.625rem] leading-4 text-primary-foreground">
+              {props.unseenAlerts}
+            </span>
+          ) : null}
+        </Button>
+      ) : null}
+      <div className="ml-auto shrink-0 px-1.5">
+        <ConnectionBadge state={props.connection} nextOpen={props.nextOpen} compact />
+      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className={COMPACT_ICON} aria-label={t("moreTools")}>
+            <Ellipsis aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          <ConnectionDetails state={props.connection} nextOpen={props.nextOpen} />
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel className="eyebrow">{t("priceScale")}</DropdownMenuLabel>
+          <DropdownMenuCheckboxItem checked={props.autoScale} onCheckedChange={props.onAutoScaleChange}>
+            {t("autoScale")}
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem checked={props.scaleMode === "log"} onCheckedChange={(checked) => props.onScaleModeChange(checked ? "log" : "normal")}>
+            {t("logScale")}
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem checked={props.scaleMode === "percent"} onCheckedChange={(checked) => props.onScaleModeChange(checked ? "percent" : "normal")}>
+            {t("percentScale")}
+          </DropdownMenuCheckboxItem>
+          {props.onLayoutChange && props.layout ? (
+            <>
+              <DropdownMenuSeparator />
+              <LayoutMenuItems layout={props.layout} onLayoutChange={props.onLayoutChange} />
+            </>
+          ) : null}
+          <DropdownMenuSeparator />
+          {props.onToggleScripts ? (
+            <DropdownMenuCheckboxItem checked={props.scriptsOpen ?? false} onCheckedChange={props.onToggleScripts}>
+              <Code2 aria-hidden="true" />
+              {t("scripts")}
+            </DropdownMenuCheckboxItem>
+          ) : null}
+          {props.onToggleStrategy ? (
+            <DropdownMenuCheckboxItem checked={props.strategyOpen ?? false} onCheckedChange={props.onToggleStrategy}>
+              <FlaskConical aria-hidden="true" />
+              {t("strategy")}
+            </DropdownMenuCheckboxItem>
+          ) : null}
+          {props.onToggleReplay ? (
+            <DropdownMenuCheckboxItem checked={props.replayActive ?? false} onCheckedChange={props.onToggleReplay}>
+              <History aria-hidden="true" />
+              {t("replay")}
+            </DropdownMenuCheckboxItem>
+          ) : null}
+          {props.onOpenExport ? (
+            <DropdownMenuItem onSelect={props.onOpenExport} className="pl-8">
+              <Download aria-hidden="true" />
+              {t("export")}
+            </DropdownMenuItem>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+/** Whether a timeframe is offered: stocks have no second bars. */
+function offeredFor(stock: boolean | undefined) {
+  return (timeframe: Timeframe) => !stock || !timeframe.value.endsWith("s");
+}
+
+type TimeframeMenuProps = Pick<ChartToolbarProps, "interval" | "customIntervals" | "stock" | "onIntervalChange" | "onOpenCustomInterval"> & {
+  /** Also list the timeframes the full toolbar shows as buttons. */
+  includePrimary: boolean;
+};
+
+function TimeframeMenuContent({ interval, customIntervals, stock, onIntervalChange, onOpenCustomInterval, includePrimary }: TimeframeMenuProps) {
+  const t = useTranslations("chart");
+  const offered = offeredFor(stock);
+  const groups = MENU_GROUPS.map((group) => ({
+    key: group.key,
+    items: TIMEFRAMES.filter((timeframe) => (includePrimary || !timeframe.primary) && offered(timeframe) && group.units.includes(timeframe.value.slice(-1))),
+  })).filter((group) => group.items.length > 0);
+  const custom = customIntervals.map(findTimeframe).filter((timeframe): timeframe is Timeframe => timeframe !== undefined && offered(timeframe));
+  return (
+    <DropdownMenuContent className="max-h-[70vh] overflow-y-auto">
+      <DropdownMenuRadioGroup value={interval} onValueChange={onIntervalChange}>
+        {groups.map((group) => (
+          <TimeframeGroup key={group.key} label={t(`timeframeGroups.${group.key}`)} items={group.items} />
+        ))}
+        {custom.length > 0 ? <TimeframeGroup label={t("timeframeGroups.custom")} items={custom} /> : null}
+      </DropdownMenuRadioGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={onOpenCustomInterval}>{t("customTimeframe")}</DropdownMenuItem>
+    </DropdownMenuContent>
+  );
+}
+
+function ChartTypeMenuContent({ chartType, onChartTypeChange }: { chartType: ChartType; onChartTypeChange: (chartType: ChartType) => void }) {
+  const t = useTranslations("chart");
+  return (
+    <DropdownMenuContent>
+      <DropdownMenuLabel className="eyebrow">{t("chartType")}</DropdownMenuLabel>
+      <DropdownMenuRadioGroup value={chartType} onValueChange={(value) => onChartTypeChange(value as ChartType)}>
+        {CHART_TYPES.map((type) => (
+          <DropdownMenuRadioItem key={type} value={type}>
+            {t(`chartTypes.${type}`)}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuContent>
+  );
+}
+
+function LayoutMenuItems({ layout, onLayoutChange }: { layout: ChartLayout; onLayoutChange: (layout: ChartLayout) => void }) {
+  const t = useTranslations("chart");
+  return (
+    <>
+      <DropdownMenuLabel className="eyebrow">{t("layout")}</DropdownMenuLabel>
+      <DropdownMenuRadioGroup value={layout} onValueChange={(value) => onLayoutChange(value as ChartLayout)}>
+        {CHART_LAYOUTS.map((option) => (
+          <DropdownMenuRadioItem key={option} value={option} className="gap-2">
+            <LayoutIcon layout={option} />
+            {t(`layouts.${option}`)}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </>
+  );
+}
+
+/** Menu section with the connection state spelled out (the compact toolbar shows only its dot). */
+function ConnectionDetails({ state, nextOpen }: { state: ConnectionState; nextOpen?: number | null }) {
+  const t = useTranslations("chart");
+  const opens = useOpensText(state, nextOpen);
+  const hint = state === "limited" ? t("connection.limitedHint") : opens;
+  return (
+    <DropdownMenuLabel className="grid gap-1 font-normal">
+      <span className="eyebrow">{t("connectionTitle")}</span>
+      <span className="flex items-center gap-2 font-mono text-xs uppercase tracking-widest">
+        <span aria-hidden="true" className={cn("size-2 shrink-0", CONNECTION_STYLE[state])} />
+        {t(`connection.${state}`)}
+      </span>
+      {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
+    </DropdownMenuLabel>
+  );
+}
+
+/** When the stock market opens next, as text (connection "closed" only). */
+function useOpensText(state: ConnectionState, nextOpen?: number | null): string | null {
+  const t = useTranslations("chart");
+  const format = useFormatter();
+  return state === "closed" && nextOpen
+    ? t("connection.opens", { time: format.dateTime(new Date(nextOpen * 1000), { weekday: "short", hour: "2-digit", minute: "2-digit" }) })
+    : null;
+}
+
 /** Menu sections of the preset timeframes, by the unit letter of their code. */
 const MENU_GROUPS: readonly { key: "seconds" | "minutes" | "hours" | "days"; units: readonly string[] }[] = [
   { key: "seconds", units: ["s"] },
@@ -347,19 +579,16 @@ const CONNECTION_STYLE: Record<ConnectionState, string> = {
   closed: "border border-muted-foreground",
 };
 
-export function ConnectionBadge({ state, nextOpen }: { state: ConnectionState; nextOpen?: number | null }) {
+/** Connection state; compact, only its dot is visible (the text stays for screen readers). */
+export function ConnectionBadge({ state, nextOpen, compact = false }: { state: ConnectionState; nextOpen?: number | null; compact?: boolean }) {
   const t = useTranslations("chart");
-  const format = useFormatter();
-  const opens =
-    state === "closed" && nextOpen
-      ? t("connection.opens", { time: format.dateTime(new Date(nextOpen * 1000), { weekday: "short", hour: "2-digit", minute: "2-digit" }) })
-      : null;
+  const opens = useOpensText(state, nextOpen);
   const hint = state === "limited" ? t("connection.limitedHint") : opens;
   return (
-    <span role="status" title={hint ?? undefined} className="flex items-center gap-2 font-mono text-xs text-muted-foreground uppercase tracking-widest">
-      <span aria-hidden="true" className={cn("size-2", CONNECTION_STYLE[state])} />
-      {t(`connection.${state}`)}
-      {opens ? <span className="hidden normal-case tracking-normal lg:inline">· {opens}</span> : null}
+    <span role="status" title={hint ?? (compact ? t(`connection.${state}`) : undefined)} className="flex items-center gap-2 font-mono text-xs text-muted-foreground uppercase tracking-widest">
+      <span aria-hidden="true" className={cn(compact ? "size-2.5" : "size-2", CONNECTION_STYLE[state])} />
+      <span className={cn(compact && "sr-only")}>{t(`connection.${state}`)}</span>
+      {opens && !compact ? <span className="hidden normal-case tracking-normal lg:inline">· {opens}</span> : null}
     </span>
   );
 }

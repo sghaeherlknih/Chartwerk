@@ -4,7 +4,7 @@
  * Vertical tool column on the left of the chart: cursor, one button per tool group, magnet,
  * show/hide, undo/redo and "delete all". A group button shows the group's last used tool; the
  * arrow next to it (or a long press / right click on the button) opens the group's full list.
- * The column scrolls when the chart is short (phones).
+ * The column scrolls when the chart is short (phones); on touch screens its buttons are larger.
  */
 import {
   Activity,
@@ -134,7 +134,7 @@ type DrawingToolbarProps = {
 export function DrawingToolbar(props: DrawingToolbarProps) {
   const t = useTranslations("drawings");
   return (
-    <div role="toolbar" aria-orientation="vertical" aria-label={t("toolbar")} className="flex w-11 shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-r py-1 [scrollbar-width:none]">
+    <div role="toolbar" aria-orientation="vertical" aria-label={t("toolbar")} className="flex w-11 shrink-0 flex-col pointer-coarse:w-14 items-center gap-0.5 overflow-y-auto border-r py-1 [scrollbar-width:none]">
       <ToolButton label={t("cursor")} pressed={props.tool === null} onClick={() => props.onToolChange(null)}>
         <MousePointer2 />
       </ToolButton>
@@ -229,7 +229,7 @@ function ToolGroup({ groupKey, kinds, tool, onToolChange }: ToolGroupProps) {
             type="button"
             aria-label={t("moreTools", { group: groupName })}
             title={t("moreTools", { group: groupName })}
-            className="grid h-8 w-2.5 shrink-0 place-items-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:text-primary [&_svg]:size-2.5"
+            className="grid h-8 w-2.5 shrink-0 place-items-center pointer-coarse:h-10 pointer-coarse:w-3.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:text-primary [&_svg]:size-2.5"
           >
             <ChevronRight />
           </button>
@@ -285,7 +285,7 @@ function ToolButton({ label, pressed, disabled, onClick, onPointerDown, onPointe
       onPointerLeave={onPointerLeave}
       onContextMenu={onContextMenu}
       className={cn(
-        "grid size-8 shrink-0 place-items-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-30 [&_svg]:size-4",
+        "grid size-8 shrink-0 place-items-center pointer-coarse:size-10 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-30 [&_svg]:size-4",
         pressed && "bg-accent text-primary",
       )}
     >

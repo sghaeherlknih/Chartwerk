@@ -77,7 +77,7 @@ export function WatchlistPanel({ activeSymbol, onSelectSymbol, onClose }: Watchl
             aria-label={t("choose")}
             value={list.id}
             onChange={(event) => select(event.target.value)}
-            className="h-8 min-w-0 flex-1 border border-input bg-field px-2 text-sm font-medium"
+            className="h-8 min-w-0 flex-1 border border-input bg-field px-2 text-sm font-medium pointer-coarse:h-11"
           >
             {api.lists.map((entry) => (
               <option key={entry.id} value={entry.id}>
@@ -227,7 +227,7 @@ function SymbolTable({ list, sort, onSort, activeSymbol, onSelectSymbol, onRemov
           {header("symbol", t("symbol"), "left")}
           {header("price", t("price"), "right")}
           {header("change", t("change"), "right")}
-          <th scope="col" className="w-7">
+          <th scope="col" className="w-7 pointer-coarse:w-11">
             <span className="sr-only">{t("actions")}</span>
           </th>
         </tr>
@@ -238,8 +238,8 @@ function SymbolTable({ list, sort, onSort, activeSymbol, onSelectSymbol, onRemov
           const change = ticker?.changePercent ?? 0;
           return (
             <tr key={symbol} className={cn("group border-t", symbol === activeSymbol && "bg-accent/60")}>
-              <td className="px-2 py-1.5">
-                <button type="button" onClick={() => onSelectSymbol(symbol)} aria-current={symbol === activeSymbol ? "true" : undefined} className="font-mono font-semibold hover:text-primary">
+              <td className="px-2 py-1.5 pointer-coarse:py-0">
+                <button type="button" onClick={() => onSelectSymbol(symbol)} aria-current={symbol === activeSymbol ? "true" : undefined} className="font-mono font-semibold hover:text-primary pointer-coarse:min-h-11 pointer-coarse:w-full pointer-coarse:text-left">
                   {symbol}
                 </button>
               </td>
@@ -253,7 +253,7 @@ function SymbolTable({ list, sort, onSort, activeSymbol, onSelectSymbol, onRemov
                   onClick={() => onRemove(symbol)}
                   aria-label={t("remove", { symbol })}
                   title={t("remove", { symbol })}
-                  className="grid size-6 place-items-center text-muted-foreground opacity-60 group-hover:opacity-100 hover:text-foreground"
+                  className="grid size-6 place-items-center text-muted-foreground opacity-60 group-hover:opacity-100 hover:text-foreground pointer-coarse:size-11"
                 >
                   <X aria-hidden="true" className="size-3.5" />
                 </button>
@@ -329,7 +329,7 @@ function NameForm({ title, initial, onClose, onSave }: { title: string; initial:
 
 function PanelButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} className="grid size-8 shrink-0 place-items-center text-muted-foreground hover:bg-accent hover:text-foreground [&_svg]:size-4">
+    <button type="button" aria-label={label} title={label} onClick={onClick} className="grid size-8 shrink-0 place-items-center text-muted-foreground pointer-coarse:size-11 hover:bg-accent hover:text-foreground [&_svg]:size-4">
       {children}
     </button>
   );

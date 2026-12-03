@@ -358,3 +358,55 @@ describe("ChartWorkspace", () => {
     expect(screen.getByTestId("price-chart")).toHaveAttribute("data-markers", "0");
   });
 });
+
+describe("ChartWorkspace on phones", () => {
+  beforeEach(() => {
+    FakeEventSource.instances = [];
+    vi.stubGlobal("EventSource", FakeEventSource);
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+  });
+
+  it("switches between the chart and the watchlist with the tab bar", async () => {
+    const eth = { ...PAGE, symbol: { symbol: "ETHUSDT", base: "ETH", quote: "USDT", pricePrecision: 2 } };
+    mockBackend([jsonResponse(200, PAGE), jsonResponse(200, eth)]);
+    renderWithIntl(<ChartWorkspace />);
+    const user = userEvent.setup();
+    await screen.findByText("BTC/USDT");
+
+    const tabs = screen.getByRole("navigation", { name: de.chart.mobileNav });
+    expect(within(tabs).getAllByRole("button").map((tab) => tab.textContent)).toEqual([de.chart.chartTab, de.chart.watchlist]);
+    expect(within(tabs).getByRole("button", { name: de.chart.chartTab })).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(tabs).getByRole("button", { name: de.chart.watchlist }));
+    const panel = screen.getByRole("complementary", { name: de.watchlist.panel });
+    expect(within(tabs).getByRole("button", { name: de.chart.watchlist })).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(tabs).getByRole("button", { name: de.chart.chartTab }));
+    expect(panel).not.toBeInTheDocument();
+
+    // A symbol picked from the watchlist closes it to show the chart.
+    await user.click(within(tabs).getByRole("button", { name: de.chart.watchlist }));
+    await user.click(await within(screen.getByRole("complementary", { name: de.watchlist.panel })).findByRole("button", { name: "ETHUSDT" }));
+    expect(await screen.findByText("ETH/USDT")).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: de.watchlist.panel })).not.toBeInTheDocument();
+  });
+
+  it("shows the drawing tools on demand and returns to the cursor when they close", async () => {
+    mockBackend([jsonResponse(200, PAGE)]);
+    renderWithIntl(<ChartWorkspace />);
+    const user = userEvent.setup();
+    await screen.findByText("BTC/USDT");
+    expect(screen.queryByRole("toolbar", { name: de.drawings.toolbar })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: de.chart.drawingTools }));
+    await user.click(within(screen.getByRole("toolbar", { name: de.drawings.toolbar })).getByRole("button", { name: de.drawings.tools.trendLine }));
+    expect(screen.getByTestId("price-chart")).toHaveAttribute("data-tool", "trendLine");
+    await user.click(screen.getByRole("button", { name: de.chart.drawingTools }));
+
+    expect(screen.queryByRole("toolbar", { name: de.drawings.toolbar })).not.toBeInTheDocument();
+    expect(screen.getByTestId("price-chart")).toHaveAttribute("data-tool", "");
+  });
+});

@@ -16,7 +16,7 @@ export function PaperToasts() {
   const { toasts, dismissToast } = usePaper();
   const t = useTranslations("paper");
   return (
-    <div aria-live="polite" aria-label={t("toastRegion")} className="pointer-events-none fixed right-2 bottom-4 z-50 grid w-[min(22rem,calc(100vw-1rem))] gap-2">
+    <div aria-live="polite" aria-label={t("toastRegion")} className="pointer-events-none fixed right-[calc(0.5rem+env(safe-area-inset-right))] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 grid w-[min(22rem,calc(100vw-1rem))] gap-2 md:bottom-[calc(1rem+env(safe-area-inset-bottom))]">
       {toasts.map((toast) => (
         <Toast key={toast.id} toast={toast} onDismiss={dismissToast} />
       ))}

@@ -15,7 +15,7 @@ export default async function AdminUsersPage() {
     redirect(ROUTES.home);
   }
   return (
-    <div className="mx-auto w-full max-w-7xl px-[max(1rem,env(safe-area-inset-left))] py-8">
+    <div className="mx-auto w-full max-w-7xl px-4 py-8">
       <UserManagement currentUserId={session.user.id} />
     </div>
   );

@@ -169,7 +169,7 @@ function UserTable({ page, currentUserId, onUpdate, onReset, onResetPasskeys, on
     return <p className="font-mono text-sm text-muted-foreground">{t("loading")}</p>;
   }
   return (
-    <div className="overflow-x-auto border bg-card">
+    <div className="relative overflow-x-auto border bg-card">
       <Table>
         <TableCaption className="sr-only">{t("tableCaption")}</TableCaption>
         <TableHeader>

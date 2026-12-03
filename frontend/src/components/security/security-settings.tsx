@@ -12,7 +12,7 @@ import { SessionSection } from "./session-section";
 export function SecuritySettings() {
   const t = useTranslations("security");
   return (
-    <div className="mx-auto w-full max-w-3xl px-[max(1rem,env(safe-area-inset-left))] py-6">
+    <div className="mx-auto w-full max-w-3xl px-4 py-6">
       <p className="eyebrow">{t("eyebrow")}</p>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight">{t("title")}</h1>
       <p className="mt-3 max-w-prose text-sm text-muted-foreground">{t("intro")}</p>

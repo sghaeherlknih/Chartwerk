@@ -6,6 +6,9 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* A phone held sideways: little height, touch input (the chart then uses its compact layout). */
+@custom-variant short (@media (max-height: 500px) and (pointer: coarse));
+
 :root {
   color-scheme: dark;
   --radius: 0rem;
@@ -75,10 +78,37 @@
   html,
   body {
     height: 100%;
+    /* No rubber-band of the whole app (installed on a phone it drags the header along). */
+    overscroll-behavior: none;
+  }
+
+  /*
+   * Installed on an iPhone the app runs under a translucent status bar (layout.tsx) and reaches
+   * to the screen edges, so the page keeps its content clear of the status bar, the home
+   * indicator and, in landscape, the camera cutout; the background fills those strips. On html,
+   * not body: menus and dialogs lock scrolling by resetting the body's padding, which would make
+   * the page jump under the status bar while one is open.
+   */
+  html {
+    @apply bg-background;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
+  }
+
+  /* A double tap on a control does not zoom the page. */
+  a,
+  button,
+  input,
+  label,
+  select,
+  summary,
+  textarea,
+  [role="button"],
+  [role="tab"] {
+    touch-action: manipulation;
   }
 
   :focus-visible {
@@ -94,6 +124,18 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
+  }
+}
+
+/*
+ * Phones zoom into a field whose text is smaller than 16px when it gets the focus. Outside the
+ * layers, so it wins over the text size utilities of compact fields.
+ */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  select,
+  textarea {
+    font-size: 1rem;
   }
 }
 

@@ -16,3 +16,11 @@ describe("BrandMark", () => {
     expect(screen.getByText(BRAND.mark)).toHaveAttribute("aria-hidden", "true");
   });
 });
+
+describe("BrandMark, compact", () => {
+  it("keeps the product name for screen readers", () => {
+    render(<BrandMark compact />);
+
+    expect(screen.getByText(BRAND.name)).toHaveClass("sr-only");
+  });
+});

@@ -107,7 +107,7 @@ function LegendButton({ label, onClick, children }: { label: string; onClick: ()
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="grid size-6 place-items-center text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:text-foreground [&_svg]:size-3.5"
+      className="grid size-6 place-items-center text-muted-foreground pointer-coarse:size-9 hover:bg-accent hover:text-foreground focus-visible:text-foreground [&_svg]:size-3.5"
     >
       {children}
     </button>

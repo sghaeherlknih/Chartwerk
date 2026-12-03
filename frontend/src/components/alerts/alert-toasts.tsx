@@ -17,7 +17,7 @@ export function AlertToasts() {
   const { toasts, dismissToast } = useAlerts();
   const t = useTranslations("alerts");
   return (
-    <div aria-live="assertive" aria-label={t("toastRegion")} className="pointer-events-none fixed top-16 right-2 z-50 grid w-[min(22rem,calc(100vw-1rem))] gap-2">
+    <div aria-live="assertive" aria-label={t("toastRegion")} className="pointer-events-none fixed top-[calc(4rem+env(safe-area-inset-top))] right-[calc(0.5rem+env(safe-area-inset-right))] z-50 grid w-[min(22rem,calc(100vw-1rem))] gap-2">
       {toasts.map((toast) => (
         <Toast key={toast.id} toast={toast} onDismiss={dismissToast} />
       ))}

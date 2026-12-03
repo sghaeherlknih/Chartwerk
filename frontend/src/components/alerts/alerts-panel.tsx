@@ -235,7 +235,7 @@ function Settings() {
 
 function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} className="grid size-7 place-items-center text-muted-foreground hover:bg-accent hover:text-foreground [&_svg]:size-3.5">
+    <button type="button" aria-label={label} title={label} onClick={onClick} className="grid size-7 place-items-center text-muted-foreground pointer-coarse:size-11 hover:bg-accent hover:text-foreground [&_svg]:size-3.5">
       {children}
     </button>
   );

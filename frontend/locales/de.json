@@ -415,6 +415,13 @@
     "strategyShort": "Strategie",
     "scripts": "Skripte",
     "scriptsShort": "Skripte",
+    "currentTimeframe": "Zeitrahmen: {label}",
+    "currentChartType": "Darstellung: {type}",
+    "drawingTools": "Zeichenwerkzeuge",
+    "moreTools": "Weitere Werkzeuge",
+    "connectionTitle": "Verbindung",
+    "mobileNav": "Chart-Bereiche",
+    "chartTab": "Chart",
     "changeDay": "Tag",
     "assetClass": {
       "crypto": "Krypto",

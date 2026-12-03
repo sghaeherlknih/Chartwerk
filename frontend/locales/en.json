@@ -415,6 +415,13 @@
     "strategyShort": "Strategy",
     "scripts": "Scripts",
     "scriptsShort": "Scripts",
+    "currentTimeframe": "Timeframe: {label}",
+    "currentChartType": "Style: {type}",
+    "drawingTools": "Drawing tools",
+    "moreTools": "More tools",
+    "connectionTitle": "Connection",
+    "mobileNav": "Chart sections",
+    "chartTab": "Chart",
     "changeDay": "day",
     "assetClass": {
       "crypto": "Crypto",
