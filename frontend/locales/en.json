@@ -411,6 +411,8 @@
     },
     "panes": "Charts",
     "trade": "Trade",
+    "purchases": "My purchases",
+    "purchasesShort": "Purchases",
     "strategy": "Strategy tester",
     "strategyShort": "Strategy",
     "scripts": "Scripts",
@@ -1253,5 +1255,37 @@
     "nothingRecorded": "No order books are recorded.",
     "noRecordingYet": "Nothing has been recorded for this period yet.",
     "unavailable": "The data is unavailable right now."
+  },
+  "portfolio": {
+    "panel": "My purchases",
+    "close": "Close my purchases",
+    "asOf": "BTCTracker as of {time}",
+    "staleAsOf": "BTCTracker unreachable, as of {time}",
+    "loading": "Loading purchases …",
+    "unavailable": "BTCTracker is unreachable right now.",
+    "empty": "According to BTCTracker no purchases are held any more.",
+    "totals": "Totals",
+    "holding": "Holding",
+    "cost": "Cost basis",
+    "value": "Value",
+    "profit": "Gain/loss",
+    "averagePrice": "Avg. buy price",
+    "taxFreeNow": "Tax-free",
+    "withoutRate": "{count, plural, one {# purchase without a dollar rate of its day} other {# purchases without a dollar rate of their day}}, not included in cost basis, gain and average price.",
+    "columns": {
+      "date": "Purchase",
+      "btc": "BTC",
+      "buyPrice": "Buy price",
+      "cost": "Cost",
+      "value": "Value",
+      "profit": "Gain/loss",
+      "taxFree": "Tax-free from"
+    },
+    "estimated": "estimated",
+    "estimatedHint": "Date or cost are estimated in BTCTracker, not proven.",
+    "taxFreeSince": "since {date}",
+    "marker": "Buy {btc} BTC",
+    "markerMany": "{count} buys · {btc} BTC",
+    "averageLine": "Avg. buy"
   }
 }

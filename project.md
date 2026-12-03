@@ -28,6 +28,12 @@ alerts, bar replay, paper trading and a strategy tester. Web UI for desktop and 
   `ALPACA_KEY_ID` and `ALPACA_SECRET_KEY` or `ALPACA_EXTRA_KEYS` are set; requests and live
   symbols are spread over all keys. The hosts are fixed in the backend configuration and the keys
   are Confidential (logs name a key by its position only).
+- BTCTracker on the same server, optional: the backend reads the owner's held bitcoin purchases
+  (time, satoshis, cost in EUR and USD, estimated flag, tax-free date) from BTCTracker's bridge
+  (`GET /bridge/v1/lots`, bearer token `BTCTRACKER_TOKEN`) over the external Docker network
+  `chartwerk-bridge` (`docker-compose.btctracker.yaml`, backend only), at most once a minute. The lots
+  are Confidential: kept in memory, never logged, served only to the account `BTCTRACKER_USER`. Off
+  unless `BTCTRACKER_URL`, `BTCTRACKER_TOKEN` and `BTCTRACKER_USER` are set.
 - Web Push services of the browser vendors (Google FCM, Apple, Mozilla, Microsoft WNS), optional:
   the backend posts end-to-end encrypted notifications to the subscription endpoints browsers
   registered, restricted to an allowlist of these hosts. Off unless `PUSH_VAPID_PRIVATE_KEY` and

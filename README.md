@@ -14,6 +14,7 @@ Nutzerverwaltung, Weboberfläche für PC und Handy, am Handy als App installierb
 | **Indikatoren** | 29 Stück: SMA, EMA, WMA, HMA, VWMA, VWAP, Bollinger, Keltner, Donchian, Envelope, Ichimoku, Parabolic SAR, Supertrend, ADX, Aroon, RSI, MACD, Stochastik, Stoch-RSI, CCI, Williams %R, Momentum, ROC, Awesome Oscillator, ATR, MFI, OBV, CMF und Volumenprofil des sichtbaren Bereichs. Jeweils mit Einstellungen und Farben. |
 | **Liquidität** | Zwei Heatmaps hinter den Kerzen, für Krypto-Paare, im Indikator-Menü unter „Liquidität“. **Liquidations-Heatmap (geschätzt):** wo gehebelte Futures-Positionen vermutlich liquidiert würden, berechnet aus dem Open Interest des Binance-Perpetuals (bis 29 Tage zurück). **Orderbuch-Heatmap:** wo Kauf- und Verkaufsorders im Orderbuch liegen, vom Backend jede Minute aufgezeichnet. Beide mit Kontrast-Regler, die Farben passen sich dem sichtbaren Ausschnitt an. |
 | **Zeichnen** | 40 Werkzeuge in 8 Gruppen. **Linien:** Trendlinie, Strahl, verlängerte Linie, Info-Linie, Trendwinkel, Pfeil, Horizontale, horizontaler Strahl, Vertikale, Fadenkreuz-Linie. **Kanäle:** Parallel-, Regressionskanal, Pitchfork. **Fibonacci und Gann:** Retracement, trendbasierte Extension, Zeitzonen, Fächer, Gann-Fächer, Gann-Box. **Muster:** XABCD, ABCD, Kopf und Schultern, Elliott-Impuls- und -Korrekturwelle. **Formen:** Rechteck, Ellipse, Kreis, Dreieck, Pinsel, Textmarker. **Text:** Textmarke, Sprechblase, Preismarke. **Messen:** Messen, Preis- und Zeitspanne, Long- und Short-Position. **Volumen:** verankerter VWAP, Volumenprofil für einen festen Bereich. Jede Gruppe merkt sich das zuletzt benutzte Werkzeug; Pfeil, Rechtsklick oder langes Tippen öffnet die ganze Liste. Die Stufen der Fibonacci-Werkzeuge lassen sich anpassen: Wert, Sichtbarkeit und Farbe jeder Stufe, eigene Stufen dazu (höchstens 24). Magnet, Sperren, Rückgängig, gespeichert pro Symbol. |
+| **Meine Käufe** | Optional, mit BTCTracker auf demselben Server: Im BTCEUR- und BTCUSD-Chart markiert ein Pfeil jeden noch gehaltenen Bitcoin-Kauf, eine gestrichelte Linie zeigt den Durchschnittskaufkurs. Die Liste „Meine Käufe" unter dem Chart zeigt je Kauf Datum, Menge, Kaufkurs, Kosten, aktuellen Wert, Gewinn oder Verlust in Euro bzw. Dollar und Prozent und ab wann er steuerfrei ist, dazu die Summen. Nur für ein Konto. |
 | **Watchlists** | Mehrere Listen mit Live-Kursen und 24h-Änderung, sortierbar. |
 | **Screener** | Alle gehandelten Paare mit Kurs, 24h-Änderung, Volumen, Tagesspanne und Trades. Filter nach Gegenwährung, Name, Mindestvolumen und Änderung, Sortierung nach jeder Spalte. Aktualisiert sich alle 30 Sekunden. |
 | **Alarme** | Preis kreuzt, kreuzt nach oben/unten, über, unter, für Krypto-Paare und Aktien. Geprüft im Backend, also auch bei geschlossenem Browser. Meldung in der App mit Ton, auf Wunsch als Systembenachrichtigung, dazu ein Protokoll. |
@@ -247,6 +248,45 @@ ORDERBOOK_SYMBOLS=BTCUSDT,ETHUSDT,SOLUSDT
 Höchstens 5 Paare: Jedes kostet 250 der 6000 Gewichtspunkte, die Binance pro Minute und IP-Adresse erlaubt.
 `ORDERBOOK_SYMBOLS=off` schaltet die Aufzeichnung ab. Danach den Stack neu starten (`up -d`).
 
+### Brücke zu BTCTracker
+
+Läuft BTCTracker auf demselben Server, zeigt Chartwerk die dort noch gehaltenen Bitcoin-Käufe eines Kontos im
+BTCEUR- und BTCUSD-Chart: Pfeile an den Kauf-Kerzen, eine Linie „Ø Kauf" und über den Knopf **Meine Käufe**
+(Brieftaschen-Symbol) eine Liste mit Gewinn oder Verlust zum aktuellen Kurs. Dollar-Beträge rechnet BTCTracker
+mit dem Dollarkurs des Kauftags; Käufe ohne diesen Kurs stehen ohne Dollar-Kosten in der Liste und fehlen in den
+Dollar-Summen. In BTCTracker geschätzte Käufe sind als „geschätzt" markiert.
+
+So funktioniert es: Das Chartwerk-Backend fragt die Brücke von BTCTracker (eigener Port 3200) höchstens einmal
+pro Minute mit einem gemeinsamen Token ab. Beide Backends hängen dafür in einem eigenen Docker-Netz
+`chartwerk-bridge`; Frontends und Datenbanken nicht. Nur das Konto in `BTCTRACKER_USER` sieht die Käufe, alle
+anderen bekommen dieselbe Antwort wie für eine unbekannte Adresse. Die Käufe liegen nur im Arbeitsspeicher und
+stehen nie im Log; jeder Abruf wird mit Nutzer-ID und Anzahl protokolliert (`portfolio.lots_read`).
+
+Einrichten:
+
+1. Token erzeugen: `openssl rand -hex 32`. Derselbe Wert kommt in BTCTracker als `BRIDGE_TOKEN` und hier als
+   `BTCTRACKER_TOKEN` in die `.env`.
+2. In BTCTracker `BRIDGE_USER` auf den dortigen Benutzernamen setzen und die Brücke dort einrichten (README von
+   BTCTracker, „Brücke zu Chartwerk").
+3. Netz einmal anlegen: `docker network create chartwerk-bridge`.
+4. In der `.env` von Chartwerk:
+
+   ```sh
+   BTCTRACKER_URL=http://btctracker-backend:3200
+   BTCTRACKER_TOKEN=<derselbe Wert wie BRIDGE_TOKEN>
+   BTCTRACKER_USER=<dein Chartwerk-Benutzername>
+   ```
+
+5. Mit der zusätzlichen Override-Datei starten:
+
+   ```sh
+   docker compose -f docker-compose.yaml -f docker-compose.server.yaml -f docker-compose.btctracker.yaml up -d --build
+   ```
+
+Ist BTCTracker nicht erreichbar, zeigt die Liste die letzte Antwort der vergangenen 24 Stunden mit ihrem Stand.
+Ein falscher Token steht als `portfolio.token_refused` im Log von Chartwerk und als `bridge_unauthorized` in dem
+von BTCTracker. Klartext-HTTP ist nur zu Docker-Dienstnamen, `localhost` und privaten Adressen erlaubt.
+
 ### Aktualisieren
 
 ```sh
@@ -312,6 +352,9 @@ Nach dem Start:
 - [ ] Optional Push: Schlüssel und `PUSH_SUBJECT` in der `.env`, Testnachricht kommt am Handy an
 - [ ] Optional Aktien: Alpaca-Schlüssel in der `.env`, die Suche nach „Circle" findet CRCL, während der
       US-Handelszeit steht der Chart auf „Live"
+- [ ] Optional Brücke zu BTCTracker: Netz `chartwerk-bridge` enthält nur die beiden Backends
+      (`docker network inspect chartwerk-bridge`), im BTCEUR-Chart erscheinen die Käufe, ein zweites Konto
+      sieht keinen Knopf „Meine Käufe"
 - [ ] Erste Sicherung gezogen und Wiederherstellung einmal ausprobiert
 
 Bei jedem Update: Sicherung ziehen, `git pull`, Stack neu bauen, `docker compose ps` prüfen. Ein Rollback

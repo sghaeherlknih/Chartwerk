@@ -24,6 +24,7 @@ import {
   Rows2,
   Search,
   Square,
+  Wallet,
 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -78,6 +79,9 @@ type ChartToolbarProps = {
   onToggleStrategy?: () => void;
   scriptsOpen?: boolean;
   onToggleScripts?: () => void;
+  /** The owner's purchases from BTCTracker; without onTogglePurchases the toolbar shows no button. */
+  purchasesOpen?: boolean;
+  onTogglePurchases?: () => void;
   /** Number and arrangement of charts; without onLayoutChange the toolbar shows no layout menu. */
   layout?: ChartLayout;
   onLayoutChange?: (layout: ChartLayout) => void;
@@ -165,6 +169,20 @@ export function ChartToolbar(props: ChartToolbarProps) {
         >
           <Code2 aria-hidden="true" className="size-4" />
           <span className="hidden 2xl:inline">{t("scriptsShort")}</span>
+        </Button>
+      ) : null}
+      {props.onTogglePurchases ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={cn("shrink-0", props.purchasesOpen && "text-primary")}
+          aria-pressed={props.purchasesOpen ?? false}
+          onClick={props.onTogglePurchases}
+          aria-label={t("purchases")}
+          title={t("purchases")}
+        >
+          <Wallet aria-hidden="true" className="size-4" />
+          <span className="hidden 2xl:inline">{t("purchasesShort")}</span>
         </Button>
       ) : null}
       {props.onToggleStrategy ? (
@@ -402,6 +420,12 @@ function CompactToolbar(props: ChartToolbarProps) {
             <DropdownMenuCheckboxItem checked={props.scriptsOpen ?? false} onCheckedChange={props.onToggleScripts}>
               <Code2 aria-hidden="true" />
               {t("scripts")}
+            </DropdownMenuCheckboxItem>
+          ) : null}
+          {props.onTogglePurchases ? (
+            <DropdownMenuCheckboxItem checked={props.purchasesOpen ?? false} onCheckedChange={props.onTogglePurchases}>
+              <Wallet aria-hidden="true" />
+              {t("purchases")}
             </DropdownMenuCheckboxItem>
           ) : null}
           {props.onToggleStrategy ? (

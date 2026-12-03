@@ -390,3 +390,86 @@ func TestPasskeysRefuseAddressesTheBrowserWouldReject(t *testing.T) {
 		assert.Contains(t, err.Error(), "WEBAUTHN_", name)
 	}
 }
+
+// syntheticBridgeToken is a fixed pattern, not a real token.
+const syntheticBridgeToken = "synthetic-bridge-token-0123456789abcdef"
+
+func TestTheBridgeToBTCTrackerIsOffByDefault(t *testing.T) {
+	cfg, err := config.Load(lookupIn(validEnvironment()))
+
+	require.NoError(t, err)
+	assert.False(t, cfg.Portfolio.Enabled())
+}
+
+func TestTheBridgeToBTCTrackerIsRead(t *testing.T) {
+	environment := validEnvironment()
+	environment[config.EnvBTCTrackerURL] = "http://btctracker-backend:3200/"
+	environment[config.EnvBTCTrackerToken] = syntheticBridgeToken
+	environment[config.EnvBTCTrackerUser] = " Timo "
+
+	cfg, err := config.Load(lookupIn(environment))
+
+	require.NoError(t, err)
+	assert.True(t, cfg.Portfolio.Enabled())
+	assert.Equal(t, "http://btctracker-backend:3200", cfg.Portfolio.URL)
+	assert.Equal(t, syntheticBridgeToken, cfg.Portfolio.Token)
+	assert.Equal(t, "timo", cfg.Portfolio.Username, "the username is normalised like at sign-in")
+	assert.Positive(t, cfg.Portfolio.RequestTimeout)
+}
+
+func TestTheBridgeAcceptsPlainHTTPOnlyInsideTheServer(t *testing.T) {
+	accepted := []string{"http://btctracker-backend:3200", "http://localhost:3200", "http://127.0.0.1:3200", "http://172.18.0.5:3200", "https://btctracker.example.org"}
+	refused := []string{"http://btctracker.example.org:3200", "http://203.0.113.7:3200", "ftp://btctracker-backend", "http://btctracker-backend:3200/bridge", "http://user:pw@btctracker-backend:3200", "http://btctracker-backend:3200?x=1", "btctracker-backend:3200", "http://btctracker-backend:99999"}
+	for _, address := range accepted {
+		environment := validEnvironment()
+		environment[config.EnvBTCTrackerURL] = address
+		environment[config.EnvBTCTrackerToken] = syntheticBridgeToken
+		environment[config.EnvBTCTrackerUser] = "timo"
+
+		_, err := config.Load(lookupIn(environment))
+
+		assert.NoError(t, err, address)
+	}
+	for _, address := range refused {
+		environment := validEnvironment()
+		environment[config.EnvBTCTrackerURL] = address
+		environment[config.EnvBTCTrackerToken] = syntheticBridgeToken
+		environment[config.EnvBTCTrackerUser] = "timo"
+
+		_, err := config.Load(lookupIn(environment))
+
+		require.Error(t, err, address)
+		assert.Contains(t, err.Error(), config.EnvBTCTrackerURL, address)
+	}
+}
+
+func TestTheBridgeNeedsAllThreeValuesWithoutEchoingTheToken(t *testing.T) {
+	cases := map[string]struct {
+		values map[string]string
+		names  []string
+	}{
+		"token only": {map[string]string{config.EnvBTCTrackerToken: syntheticBridgeToken}, []string{config.EnvBTCTrackerURL, config.EnvBTCTrackerUser}},
+		"no user":    {map[string]string{config.EnvBTCTrackerURL: "http://btctracker-backend:3200", config.EnvBTCTrackerToken: syntheticBridgeToken}, []string{config.EnvBTCTrackerUser}},
+		"short token": {map[string]string{config.EnvBTCTrackerURL: "http://btctracker-backend:3200", config.EnvBTCTrackerToken: "synthetic-short", config.EnvBTCTrackerUser: "timo"},
+			[]string{config.EnvBTCTrackerToken}},
+		"token with a quote": {map[string]string{config.EnvBTCTrackerURL: "http://btctracker-backend:3200", config.EnvBTCTrackerToken: `"` + syntheticBridgeToken + `"`, config.EnvBTCTrackerUser: "timo"},
+			[]string{config.EnvBTCTrackerToken}},
+		"invalid user": {map[string]string{config.EnvBTCTrackerURL: "http://btctracker-backend:3200", config.EnvBTCTrackerToken: syntheticBridgeToken, config.EnvBTCTrackerUser: "timo rosen"},
+			[]string{config.EnvBTCTrackerUser}},
+	}
+	for name, testCase := range cases {
+		environment := validEnvironment()
+		for key, value := range testCase.values {
+			environment[key] = value
+		}
+
+		_, err := config.Load(lookupIn(environment))
+
+		require.Error(t, err, name)
+		for _, variable := range testCase.names {
+			assert.Contains(t, err.Error(), variable, name)
+		}
+		assert.NotContains(t, err.Error(), "synthetic-bridge-token", name)
+		assert.NotContains(t, err.Error(), "synthetic-short", name)
+	}
+}

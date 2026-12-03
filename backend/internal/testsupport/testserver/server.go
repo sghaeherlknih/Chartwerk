@@ -71,6 +71,8 @@ func NewServerWith(t *testing.T, configure func(cfg *config.Config)) *Server {
 	// Tests never call the real exchange, and record order books only when they ask for it.
 	cfg.Market.FuturesURL = "http://127.0.0.1:1"
 	cfg.Market.OrderBookSymbols = nil
+	// The bridge to BTCTracker is off unless a test turns it on.
+	cfg.Portfolio = config.PortfolioConfig{}
 	configure(&cfg)
 
 	logs := &syncBuffer{}

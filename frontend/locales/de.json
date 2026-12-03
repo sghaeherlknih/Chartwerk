@@ -411,6 +411,8 @@
     },
     "panes": "Charts",
     "trade": "Handel",
+    "purchases": "Meine Käufe",
+    "purchasesShort": "Käufe",
     "strategy": "Strategietester",
     "strategyShort": "Strategie",
     "scripts": "Skripte",
@@ -1253,5 +1255,37 @@
     "nothingRecorded": "Es werden keine Orderbücher aufgezeichnet.",
     "noRecordingYet": "Für diesen Zeitraum gibt es noch keine Aufzeichnung.",
     "unavailable": "Die Daten sind gerade nicht erreichbar."
+  },
+  "portfolio": {
+    "panel": "Meine Käufe",
+    "close": "Meine Käufe schließen",
+    "asOf": "Stand BTCTracker: {time}",
+    "staleAsOf": "BTCTracker nicht erreichbar, Stand: {time}",
+    "loading": "Käufe werden geladen …",
+    "unavailable": "BTCTracker ist gerade nicht erreichbar.",
+    "empty": "Laut BTCTracker sind keine Käufe mehr im Bestand.",
+    "totals": "Summen",
+    "holding": "Bestand",
+    "cost": "Einstand",
+    "value": "Wert",
+    "profit": "Gewinn/Verlust",
+    "averagePrice": "Ø Kaufkurs",
+    "taxFreeNow": "Steuerfrei",
+    "withoutRate": "{count, plural, one {# Kauf ohne Dollarkurs des Kauftags} other {# Käufe ohne Dollarkurs des Kauftags}}, nicht in Einstand, Gewinn und Ø Kaufkurs enthalten.",
+    "columns": {
+      "date": "Kauf",
+      "btc": "BTC",
+      "buyPrice": "Kaufkurs",
+      "cost": "Kosten",
+      "value": "Wert",
+      "profit": "Gewinn/Verlust",
+      "taxFree": "Steuerfrei ab"
+    },
+    "estimated": "geschätzt",
+    "estimatedHint": "Datum oder Kosten sind in BTCTracker geschätzt, nicht belegt.",
+    "taxFreeSince": "seit {date}",
+    "marker": "Kauf {btc} BTC",
+    "markerMany": "{count} Käufe · {btc} BTC",
+    "averageLine": "Ø Kauf"
   }
 }

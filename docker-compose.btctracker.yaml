@@ -1,0 +1,22 @@
+# Override for the bridge to BTCTracker on the same server (README, "Brücke zu BTCTracker"). It
+# adds only the backend to the external network chartwerk-bridge, which BTCTracker's backend
+# joins as well; frontend and database stay out of it. The network carries the bearer token and
+# the purchases, so nothing else belongs in it.
+#
+# Create the network once on the server:
+#   docker network create chartwerk-bridge
+# Start together with the other files:
+#   docker compose -f docker-compose.yaml -f docker-compose.server.yaml -f docker-compose.btctracker.yaml up -d --build
+
+services:
+  chartwerk-backend:
+    # "default" must stay listed: without it the backend loses the stack network and can no
+    # longer reach chartwerk-db.
+    networks:
+      - default
+      - chartwerk-bridge
+
+networks:
+  chartwerk-bridge:
+    name: chartwerk-bridge
+    external: true

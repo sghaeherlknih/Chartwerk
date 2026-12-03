@@ -71,6 +71,9 @@ const (
 	CodePushNotFound = "push.not_found"
 	CodePushLimit    = "push.limit_reached"
 
+	// CodePortfolioUnavailable: BTCTracker did not answer and no earlier answer is kept.
+	CodePortfolioUnavailable = "portfolio.unavailable"
+
 	CodeUserNotFound      = "users.not_found"
 	CodeUsernameTaken     = "users.username_taken"
 	CodeSelfModification  = "users.self_modification"

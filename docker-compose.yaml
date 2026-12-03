@@ -56,6 +56,12 @@ services:
       # Optional pairs whose order books are recorded for the order book heatmap (see README);
       # empty means BTCUSDT,ETHUSDT, "off" records none.
       ORDERBOOK_SYMBOLS: ${ORDERBOOK_SYMBOLS:-}
+      # Optional bridge to BTCTracker on the same server (README, "Brücke zu BTCTracker"): all
+      # three set shows the purchases of the account BTCTRACKER_USER in the BTCEUR and BTCUSD
+      # charts. Needs docker-compose.btctracker.yaml for the shared network.
+      BTCTRACKER_URL: ${BTCTRACKER_URL:-}
+      BTCTRACKER_TOKEN: ${BTCTRACKER_TOKEN:-}
+      BTCTRACKER_USER: ${BTCTRACKER_USER:-}
       # Traefik sets X-Real-Ip to the client address and overwrites values sent by clients.
       CLIENT_IP_HEADER: X-Real-Ip
       # Passkeys (mandatory second sign-in step) are bound to the hostname in the browser's

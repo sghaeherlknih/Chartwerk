@@ -51,6 +51,7 @@
   {"method": "PATCH", "path": "/api/v1/push/subscriptions/{subscriptionID}"},
   {"method": "DELETE", "path": "/api/v1/push/subscriptions/{subscriptionID}"},
   {"method": "POST", "path": "/api/v1/push/test"},
+  {"method": "GET", "path": "/api/v1/portfolio/lots"},
   {"method": "GET", "path": "/api/v1/settings/chart"},
   {"method": "PUT", "path": "/api/v1/settings/chart"},
   {"method": "GET", "path": "/api/v1/watchlists"},

@@ -45,6 +45,9 @@ import type { ScriptError } from "@/features/script/language";
 import { MAX_APPLIED_SCRIPTS, scriptIndicators, SCRIPT_INDICATOR_PREFIX, type AppliedScript } from "@/features/script/script-indicators";
 import { useOptionalScripts } from "@/features/script/scripts-provider";
 import { PRICE_LEVEL_KINDS } from "@/features/drawings/types";
+import { portfolioCurrency, purchaseMarkers, summarize, utcToday } from "@/features/portfolio/portfolio";
+import { usePortfolio } from "@/features/portfolio/use-portfolio";
+import { PurchasesPanel } from "@/components/portfolio/purchases-panel";
 import { useDrawingSession, type DrawingSession } from "@/features/drawings/use-drawing-session";
 import { createIndicatorConfig, MAX_INDICATORS } from "@/features/indicators/registry";
 import type { IndicatorConfig, IndicatorDefinition } from "@/features/indicators/types";
@@ -99,6 +102,8 @@ const SHORT_QUERY = "(max-height: 500px) and (pointer: coarse)";
 const POSITION_COLOR = "#38bdf8";
 const UP_COLOR = "#26a69a";
 const DOWN_COLOR = "#ef5350";
+/** Markers and average line of the owner's purchases. */
+const PURCHASE_COLOR = "#f7931a";
 
 /** Whether the media query matches (false while rendering on the server). */
 function useMediaQuery(media: string): boolean {
@@ -318,7 +323,7 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
   const [clearOpen, setClearOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [bottomPanel, setBottomPanel] = useState<"strategy" | "script" | null>(null);
+  const [bottomPanel, setBottomPanel] = useState<"strategy" | "script" | "purchases" | null>(null);
   const [scriptToOpen, setScriptToOpen] = useState<string | null>(null);
   // Phones show the drawing tools on demand, so the chart gets the full width otherwise.
   const [drawingToolsOpen, setDrawingToolsOpen] = useState(false);
@@ -355,19 +360,38 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
   const tester = useStrategyTester(candles, strategyOpen, scriptList);
   const strategyScripts = useMemo(() => (scriptList ?? []).filter((script) => checkScript(script.source).signals), [scriptList]);
   const ts = useTranslations("strategy");
-  const markers = useMemo<ChartMarker[] | undefined>(
-    () =>
-      tester.result?.trades
-        .flatMap((trade): ChartMarker[] => {
-          const long = trade.direction === "long";
-          return [
-            { time: trade.entryTime, position: long ? "belowBar" : "aboveBar", shape: long ? "arrowUp" : "arrowDown", color: long ? UP_COLOR : DOWN_COLOR, text: ts(`directions.${trade.direction}`) },
-            { time: trade.exitTime, position: long ? "aboveBar" : "belowBar", shape: "circle", color: trade.pnl >= 0 ? UP_COLOR : DOWN_COLOR },
-          ];
-        })
-        .sort((a, b) => a.time - b.time),
-    [tester.result, ts],
+  // The owner's purchases from BTCTracker, in the BTCEUR and BTCUSD charts only.
+  const tpf = useTranslations("portfolio");
+  const currency = portfolioCurrency(preferences.symbol);
+  const portfolio = usePortfolio(currency !== null);
+  const purchasesShown = currency !== null && (portfolio.status === "ready" || portfolio.status === "error");
+  const purchasesOpen = purchasesShown && bottomPanel === "purchases";
+  const portfolioLots = portfolio.status === "ready" ? portfolio.lots : null;
+  // Without a price, so markers and the average line do not change with every tick.
+  const purchases = useMemo(() => (portfolioLots && currency ? summarize(portfolioLots, currency, null, utcToday()) : null), [portfolioLots, currency]);
+  // The gain or loss uses the latest price, also during a replay.
+  const latestPrice = data.candles.at(-1)?.close ?? null;
+  const purchasesAtPrice = useMemo(
+    () => (purchasesOpen && portfolioLots && currency ? summarize(portfolioLots, currency, latestPrice, utcToday()) : null),
+    [purchasesOpen, portfolioLots, currency, latestPrice],
   );
+  const markers = useMemo<ChartMarker[] | undefined>(() => {
+    const result: ChartMarker[] = (tester.result?.trades ?? []).flatMap((trade): ChartMarker[] => {
+      const long = trade.direction === "long";
+      return [
+        { time: trade.entryTime, position: long ? "belowBar" : "aboveBar", shape: long ? "arrowUp" : "arrowDown", color: long ? UP_COLOR : DOWN_COLOR, text: ts(`directions.${trade.direction}`) },
+        { time: trade.exitTime, position: long ? "aboveBar" : "belowBar", shape: "circle", color: trade.pnl >= 0 ? UP_COLOR : DOWN_COLOR },
+      ];
+    });
+    if (purchases) {
+      const amount = new Intl.NumberFormat(locale, { maximumFractionDigits: 8 });
+      for (const mark of purchaseMarkers(purchases.rows, candles, barSeconds)) {
+        const btc = amount.format(mark.btc);
+        result.push({ time: mark.time, position: "belowBar", shape: "arrowUp", color: PURCHASE_COLOR, text: mark.count > 1 ? tpf("markerMany", { count: mark.count, btc }) : tpf("marker", { btc }) });
+      }
+    }
+    return result.length > 0 ? result.sort((a, b) => a.time - b.time) : undefined;
+  }, [tester.result, ts, purchases, candles, barSeconds, locale, tpf]);
   const drawing = useDrawingSession(preferences.symbol, barSeconds);
   const drawingLabels = useDrawingLabels();
   // Ctrl+Z and the undo buttons take back the newest change, to a drawing or to the indicators.
@@ -400,8 +424,11 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
         result.push({ id: `order-${order.id}`, price, title: tp("lines.order", { type: tp(`types.${order.type}`), side: tp(`sides.${order.side}`) }), style: "dotted" });
       }
     }
+    if (purchases?.averagePrice) {
+      result.push({ id: "purchase-average", price: purchases.averagePrice, title: tpf("averageLine"), color: PURCHASE_COLOR, style: "dashed" });
+    }
     return result;
-  }, [alerts?.alerts, paper?.snapshot, preferences.symbol, t, tp]);
+  }, [alerts?.alerts, paper?.snapshot, preferences.symbol, t, tp, purchases, tpf]);
   const hoverIndex = hoverTime === null ? -1 : findCandleIndex(candles, hoverTime);
   const legendIndex = hoverIndex === -1 ? candles.length - 1 : hoverIndex;
   const legendCandle = candles[legendIndex] ?? null;
@@ -469,6 +496,8 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
               }
             : undefined
         }
+        purchasesOpen={purchasesOpen}
+        onTogglePurchases={purchasesShown ? () => setBottomPanel((open) => (open === "purchases" ? null : "purchases")) : undefined}
         replayActive={replay.active}
         onToggleReplay={replay.active ? replay.stop : replay.start}
         compact={compact}
@@ -612,6 +641,9 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
           }}
           onClose={() => setBottomPanel(null)}
         />
+      ) : null}
+      {purchasesOpen && currency ? (
+        <PurchasesPanel state={portfolio} summary={purchasesAtPrice} currency={currency} onClose={() => setBottomPanel(null)} />
       ) : null}
       {strategyOpen ? (
         <StrategyPanel

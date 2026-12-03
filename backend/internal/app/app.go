@@ -22,6 +22,7 @@ import (
 	"backend/internal/logging"
 	"backend/internal/market"
 	"backend/internal/paper"
+	"backend/internal/portfolio"
 	"backend/internal/security"
 	"backend/internal/store"
 	"backend/migrations"
@@ -107,6 +108,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 		Paper:        handlers.NewPaperHandler(paperService, paperBroker, logger),
 		Scripts:      handlers.NewScriptsHandler(st, logger),
 		Push:         handlers.NewPushHandler(st, pushService, logger),
+		Portfolio:    newPortfolioHandler(cfg.Portfolio, logger),
 	})
 
 	// Background jobs outlive the start-up context and stop only through Close.
@@ -123,6 +125,15 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	background.Go(func() { pushService.Run(backgroundCtx) })
 
 	return &App{pool: pool, handler: router, stopBackground: stopBackground, background: &background}, nil
+}
+
+// newPortfolioHandler serves the purchases from BTCTracker when the bridge is configured; without
+// it the route answers 404 like an unknown one.
+func newPortfolioHandler(cfg config.PortfolioConfig, logger *logging.Logger) *handlers.PortfolioHandler {
+	if !cfg.Enabled() {
+		return handlers.NewPortfolioHandler(nil, "", logger)
+	}
+	return handlers.NewPortfolioHandler(portfolio.New(cfg.URL, cfg.Token, cfg.RequestTimeout), cfg.Username, logger)
 }
 
 // newMarkets combines the market data providers: crypto pairs first, then US stocks when their

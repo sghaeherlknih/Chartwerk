@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"backend/internal/push"
+	"backend/internal/security"
 )
 
 // Names of the environment variables the backend reads.
@@ -41,6 +42,10 @@ const (
 	EnvAlpacaExtraKeys = "ALPACA_EXTRA_KEYS"
 
 	EnvOrderBookSymbols = "ORDERBOOK_SYMBOLS"
+
+	EnvBTCTrackerURL   = "BTCTRACKER_URL"
+	EnvBTCTrackerToken = "BTCTRACKER_TOKEN"
+	EnvBTCTrackerUser  = "BTCTRACKER_USER"
 
 	EnvPasskeyRPID    = "WEBAUTHN_RP_ID"
 	EnvPasskeyOrigins = "WEBAUTHN_RP_ORIGINS"
@@ -119,6 +124,12 @@ const (
 	maxPasskeyOrigins     = 5
 	maxPasskeyNameLength  = 64
 	localHostname         = "localhost"
+
+	// The bridge to BTCTracker (README, "Brücke zu BTCTracker"). The token is BTCTracker's
+	// BRIDGE_TOKEN; its length bounds match the ones BTCTracker accepts.
+	minBTCTrackerTokenLength = 32
+	maxBTCTrackerTokenLength = 256
+	defaultPortfolioTimeout  = 5 * time.Second
 )
 
 // identifierPattern restricts host, database and user names to characters that cannot break out
@@ -142,6 +153,25 @@ type Config struct {
 	Auth     AuthConfig
 	Market   MarketConfig
 	Push     PushConfig
+	// Portfolio is the bridge to BTCTracker; off while its URL is empty.
+	Portfolio PortfolioConfig
+}
+
+// PortfolioConfig connects to BTCTracker on the same server, which hands out the bitcoin
+// purchases one Chartwerk account may see in its BTC charts. Off while URL is empty.
+// Data classification: Token is Confidential and must never be logged or returned.
+type PortfolioConfig struct {
+	// URL is the root of BTCTracker's bridge, e.g. http://btctracker-backend:3200.
+	URL   string
+	Token string
+	// Username is the Chartwerk account that sees the purchases; every other account gets 404.
+	Username       string
+	RequestTimeout time.Duration
+}
+
+// Enabled reports whether the bridge to BTCTracker is configured.
+func (c PortfolioConfig) Enabled() bool {
+	return c.URL != ""
 }
 
 // PushConfig holds the Web Push settings. Push is off while PrivateKey is empty.
@@ -247,11 +277,12 @@ type DatabaseConfig struct {
 func Load(lookup LookupFunc) (Config, error) {
 	reader := &envReader{lookup: lookup}
 	cfg := Config{
-		LogLevel: reader.logLevel(),
-		HTTP:     reader.httpConfig(),
-		Database: reader.databaseConfig(),
-		Auth:     reader.authConfig(),
-		Push:     reader.pushConfig(),
+		LogLevel:  reader.logLevel(),
+		HTTP:      reader.httpConfig(),
+		Database:  reader.databaseConfig(),
+		Auth:      reader.authConfig(),
+		Push:      reader.pushConfig(),
+		Portfolio: reader.portfolioConfig(),
 		Market: MarketConfig{
 			RESTURL:          defaultMarketRESTURL,
 			StreamURL:        defaultMarketStreamURL,
@@ -560,6 +591,88 @@ func validAlpacaKey(value string) bool {
 	}
 	for _, r := range value {
 		if !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || strings.ContainsRune("-_/+=", r)) {
+			return false
+		}
+	}
+	return true
+}
+
+// portfolioConfig reads the bridge to BTCTracker: URL, token and user all three or none. Values
+// are checked for shape only and never appear in an error.
+func (r *envReader) portfolioConfig() PortfolioConfig {
+	cfg := PortfolioConfig{
+		URL:            strings.TrimRight(strings.TrimSpace(r.lookup(EnvBTCTrackerURL)), "/"),
+		Token:          strings.TrimSpace(r.lookup(EnvBTCTrackerToken)),
+		Username:       security.NormalizeUsername(r.lookup(EnvBTCTrackerUser)),
+		RequestTimeout: defaultPortfolioTimeout,
+	}
+	if cfg.URL == "" && cfg.Token == "" && cfg.Username == "" {
+		return PortfolioConfig{}
+	}
+	valid := true
+	for _, entry := range []struct{ name, value string }{{EnvBTCTrackerURL, cfg.URL}, {EnvBTCTrackerToken, cfg.Token}, {EnvBTCTrackerUser, cfg.Username}} {
+		if entry.value == "" {
+			r.fail(entry.name, "is required when "+EnvBTCTrackerURL+", "+EnvBTCTrackerToken+" or "+EnvBTCTrackerUser+" is set")
+			valid = false
+		}
+	}
+	if cfg.URL != "" && !isBridgeURL(cfg.URL) {
+		r.fail(EnvBTCTrackerURL, "must be the address of BTCTracker's bridge such as http://btctracker-backend:3200 (plain http only for Docker service names, localhost and private addresses)")
+		valid = false
+	}
+	if cfg.Token != "" && !validBridgeToken(cfg.Token) {
+		r.fail(EnvBTCTrackerToken, fmt.Sprintf("must be %d to %d letters, digits or '-', '_', '.', '~', '+', '/', '='", minBTCTrackerTokenLength, maxBTCTrackerTokenLength))
+		valid = false
+	}
+	if cfg.Username != "" && len(security.ValidateUsername(cfg.Username)) > 0 {
+		r.fail(EnvBTCTrackerUser, "must be the username of a Chartwerk account")
+		valid = false
+	}
+	if !valid {
+		return PortfolioConfig{}
+	}
+	return cfg
+}
+
+// isBridgeURL accepts scheme://host[:port] without path, query or credentials. Plain http is
+// accepted only where the token cannot leave the server: a Docker service name (no dot),
+// localhost, or a loopback or private address.
+func isBridgeURL(raw string) bool {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" || parsed.User != nil || (parsed.Path != "" && parsed.Path != "/") || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	ip := net.ParseIP(host)
+	if ip == nil && !isHostname(host) {
+		return false
+	}
+	if port := parsed.Port(); port != "" {
+		number, err := strconv.Atoi(port)
+		if err != nil || number < minPort || number > maxPort {
+			return false
+		}
+	}
+	switch parsed.Scheme {
+	case "https":
+		return true
+	case "http":
+		if ip != nil {
+			return ip.IsLoopback() || ip.IsPrivate()
+		}
+		return host == localHostname || !strings.Contains(host, ".")
+	default:
+		return false
+	}
+}
+
+// validBridgeToken accepts a long random string as hex or base64 tools print it.
+func validBridgeToken(value string) bool {
+	if len(value) < minBTCTrackerTokenLength || len(value) > maxBTCTrackerTokenLength {
+		return false
+	}
+	for _, r := range value {
+		if !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || strings.ContainsRune("-_.~+/=", r)) {
 			return false
 		}
 	}
