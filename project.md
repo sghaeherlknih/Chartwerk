@@ -18,7 +18,8 @@ alerts, bar replay, paper trading and a strategy tester. Web UI for desktop and 
 - Alpaca Market Data API (`data.alpaca.markets` REST, `stream.data.alpaca.markets/v2/iex`
   WebSocket), optional: US stock bars, snapshots and live trades of the free IEX feed, plus the
   read-only asset list of the Alpaca trading API (`paper-api.alpaca.markets`, or
-  `api.alpaca.markets` for live trading keys) once a day for the stock catalog. Off unless
+  `api.alpaca.markets` for live trading keys) once a day for the stock catalog. Stock alerts read
+  snapshots every 20 seconds during regular US trading hours (shared with the ticker cache). Off unless
   `ALPACA_KEY_ID` and `ALPACA_SECRET_KEY` or `ALPACA_EXTRA_KEYS` are set; requests and live
   symbols are spread over all keys. The hosts are fixed in the backend configuration and the keys
   are Confidential (logs name a key by its position only).

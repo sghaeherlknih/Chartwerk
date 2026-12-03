@@ -2,6 +2,7 @@
 
 /**
  * Dialog to create or edit a price alert: symbol, condition, price level, frequency and a note.
+ * A new alert on a stock says when stock prices are checked.
  */
 import { useTranslations } from "next-intl";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -14,7 +15,7 @@ import { ALERT_CONDITIONS, ALERT_FREQUENCIES, MAX_ALERT_MESSAGE, type Alert, typ
 import { fieldIssuesOf } from "@/lib/api";
 import { useErrorMessage, useFieldErrorMessage } from "@/lib/use-error-message";
 
-export type AlertDefaults = { symbol: string; price: number; condition?: AlertCondition; precision?: number };
+export type AlertDefaults = { symbol: string; price: number; condition?: AlertCondition; precision?: number; stock?: boolean };
 
 type AlertDialogProps = {
   open: boolean;
@@ -87,6 +88,7 @@ function AlertForm({ alert, defaults, onDone }: { alert: Alert | null; defaults:
         error={issues.symbol ? t("invalidSymbol") : undefined}
         onChange={(event) => setSymbol(event.target.value.toUpperCase())}
       />
+      {defaults?.stock && !alert && symbol === defaults.symbol ? <p className="-mt-2 text-xs text-muted-foreground">{t("stockHint")}</p> : null}
       <div className="grid grid-cols-2 gap-3">
         <SelectField id="alertCondition" label={t("condition")} value={condition} onChange={(value) => setCondition(value as AlertCondition)}>
           {ALERT_CONDITIONS.map((option) => (

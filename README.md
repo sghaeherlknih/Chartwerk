@@ -15,7 +15,7 @@ Nutzerverwaltung, Weboberfläche für PC und Handy, am Handy als App installierb
 | **Zeichnen** | 40 Werkzeuge in 8 Gruppen. **Linien:** Trendlinie, Strahl, verlängerte Linie, Info-Linie, Trendwinkel, Pfeil, Horizontale, horizontaler Strahl, Vertikale, Fadenkreuz-Linie. **Kanäle:** Parallel-, Regressionskanal, Pitchfork. **Fibonacci und Gann:** Retracement, trendbasierte Extension, Zeitzonen, Fächer, Gann-Fächer, Gann-Box. **Muster:** XABCD, ABCD, Kopf und Schultern, Elliott-Impuls- und -Korrekturwelle. **Formen:** Rechteck, Ellipse, Kreis, Dreieck, Pinsel, Textmarker. **Text:** Textmarke, Sprechblase, Preismarke. **Messen:** Messen, Preis- und Zeitspanne, Long- und Short-Position. **Volumen:** verankerter VWAP, Volumenprofil für einen festen Bereich. Jede Gruppe merkt sich das zuletzt benutzte Werkzeug; Pfeil, Rechtsklick oder langes Tippen öffnet die ganze Liste. Die Stufen der Fibonacci-Werkzeuge lassen sich anpassen: Wert, Sichtbarkeit und Farbe jeder Stufe, eigene Stufen dazu (höchstens 24). Magnet, Sperren, Rückgängig, gespeichert pro Symbol. |
 | **Watchlists** | Mehrere Listen mit Live-Kursen und 24h-Änderung, sortierbar. |
 | **Screener** | Alle gehandelten Paare mit Kurs, 24h-Änderung, Volumen, Tagesspanne und Trades. Filter nach Gegenwährung, Name, Mindestvolumen und Änderung, Sortierung nach jeder Spalte. Aktualisiert sich alle 30 Sekunden. |
-| **Alarme** | Preis kreuzt, kreuzt nach oben/unten, über, unter. Geprüft im Backend, also auch bei geschlossenem Browser. Meldung in der App mit Ton, auf Wunsch als Systembenachrichtigung, dazu ein Protokoll. |
+| **Alarme** | Preis kreuzt, kreuzt nach oben/unten, über, unter, für Krypto-Paare und Aktien. Geprüft im Backend, also auch bei geschlossenem Browser. Meldung in der App mit Ton, auf Wunsch als Systembenachrichtigung, dazu ein Protokoll. |
 | **Push aufs Handy** | Ausgelöste Alarme und im Hintergrund ausgeführte oder abgelehnte Paper-Orders kommen als Mitteilung aufs Handy oder an den PC, auch wenn Chartwerk geschlossen ist (Web Push). Pro Gerät wählbar, mit Testnachricht und Geräteliste. Ein Tipp auf die Mitteilung öffnet den Chart des Symbols. |
 | **Paper-Trading** | Spielgeld-Depot (10.000 USDT, jederzeit zurücksetzbar): Markt-, Limit- und Stop-Orders, Long und Short, Take-Profit und Stop-Loss, Linien im Chart, Historie. Ausgeführt im Backend. |
 | **Strategietester** | Sechs eingebaute Strategien oder ein eigenes Skript, getestet auf den geladenen Kerzen. Kennzahlen, Equity-Kurve, Trade-Liste, Gebühren, Stop-Loss/Take-Profit. |
@@ -310,7 +310,7 @@ sind, müssen erhalten bleiben.
   Das Kürzel meint das Krypto-Paar. Die letzten
   20 Minuten und die Live-Kurse stammen von der Börse IEX, einem Teil des US-Markts: Bis zum nächsten Laden
   sind Volumen und einzelne Ausreißer der jüngsten Kerze nicht die des Gesamtmarkts. Keine
-  Sekunden-Zeitrahmen. Alarme, Paper-Trading und Screener gibt es vorerst nur für Krypto. Forex und
+  Sekunden-Zeitrahmen. Paper-Trading und Screener gibt es vorerst nur für Krypto. Aktien-Alarme prüft das Backend während der regulären US-Börsenzeiten etwa alle 20 Sekunden (ganz kurze Ausschläge dazwischen, die kein neues Tageshoch oder -tief bilden, können durchrutschen). Forex und
   Indizes fehlen.
 - Push braucht `https://` und auf iPhone/iPad die installierte App. Ist ein Gerät länger als 12 Stunden
   offline, verwirft der Push-Dienst die Nachricht; das Protokoll in der App bleibt vollständig.

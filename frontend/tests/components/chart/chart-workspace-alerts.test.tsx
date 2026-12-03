@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import de from "../../../locales/de.json";
@@ -49,9 +49,15 @@ const PAGE = {
   candles: [{ time: 60, open: 100, high: 110, low: 90, close: 105, volume: 2 }],
 };
 
-function backend(): FetchCall[] {
+const STOCK_PAGE = {
+  symbol: { symbol: "AAPL", base: "AAPL", quote: "USD", pricePrecision: 2, assetClass: "stock", name: "Apple" },
+  interval: "15m",
+  candles: [{ time: 60, open: 200, high: 210, low: 190, close: 205, volume: 2 }],
+};
+
+function backend(page: object = PAGE): FetchCall[] {
   return mockFetchWith((call) => {
-    if (call.url.startsWith("/api/v1/market/candles")) return jsonResponse(200, PAGE);
+    if (call.url.startsWith("/api/v1/market/candles")) return jsonResponse(200, page);
     if (call.url.startsWith("/api/v1/drawings")) return call.method === "GET" ? jsonResponse(200, { items: [] }) : new Response(null, { status: 204 });
     if (call.url.startsWith("/api/v1/alerts/events")) return jsonResponse(200, { items: [], unseen: 2 });
     if (call.url === "/api/v1/alerts" && call.method === "GET") return jsonResponse(200, { items: [ALERT, { ...ALERT, id: "x", symbol: "ETHUSDT", price: 3000 }] });
@@ -118,5 +124,21 @@ describe("ChartWorkspace with alerts", () => {
 
     expect(await screen.findByRole("dialog")).toHaveTextContent(de.alerts.createTitle);
     expect(screen.getByRole("textbox", { name: de.alerts.price })).toHaveValue("105");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(de.alerts.stockHint);
+  });
+
+  it("offers alerts on stocks and says when their prices are checked", async () => {
+    window.localStorage.setItem("chart-workspace:v1", JSON.stringify({ symbol: "AAPL" }));
+    backend(STOCK_PAGE);
+    renderWorkspace();
+    const user = userEvent.setup();
+    await screen.findByText("Apple");
+
+    await user.keyboard("{Alt>}a{/Alt}");
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("textbox", { name: de.alerts.symbol })).toHaveValue("AAPL");
+    expect(within(dialog).getByRole("textbox", { name: de.alerts.price })).toHaveValue("205");
+    expect(dialog).toHaveTextContent(de.alerts.stockHint);
   });
 });

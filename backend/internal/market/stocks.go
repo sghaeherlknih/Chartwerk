@@ -392,6 +392,34 @@ func (s *Stocks) Tickers(ctx context.Context, symbols []string) ([]Ticker, error
 	return result, nil
 }
 
+// DayBars returns the forming day bar of each given stock, for background checks that read
+// prices without a live slot (alerts): Time is the trading day, Close the latest trade, High and
+// Low the day's range including it (Open is not set). The day's range only grows, so a new high
+// or low since an earlier read shows a price reached in between. Unknown symbols are skipped;
+// reads share the ticker cache and ask the provider for up to 30 stocks at once.
+func (s *Stocks) DayBars(ctx context.Context, symbols []string) (map[string]Candle, error) {
+	known := make([]string, 0, len(symbols))
+	for _, symbol := range symbols {
+		if _, err := s.Symbol(ctx, symbol); err != nil {
+			if errors.Is(err, ErrUnknownSymbol) {
+				continue
+			}
+			return nil, err
+		}
+		known = append(known, symbol)
+	}
+	found, err := s.loadTickers(ctx, known)
+	if err != nil {
+		return nil, err
+	}
+	bars := make(map[string]Candle, len(found))
+	for symbol, entry := range found {
+		ticker := entry.ticker
+		bars[symbol] = Candle{Time: entry.day, High: ticker.HighPrice, Low: ticker.LowPrice, Close: ticker.LastPrice, Volume: ticker.Volume}
+	}
+	return bars, nil
+}
+
 // stockTicker is a ticker with the trading day it describes and that day's last price.
 type stockTicker struct {
 	ticker Ticker

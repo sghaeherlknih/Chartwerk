@@ -240,6 +240,24 @@ func TestStockTickersCompareWithThePreviousClose(t *testing.T) {
 	assert.Equal(t, "QQQ", tickers[1].Symbol)
 }
 
+func TestDayBarsReadTheFormingDayOfStocksInOneRequest(t *testing.T) {
+	stocks, provider := newTestStocks(t)
+
+	bars, err := stocks.DayBars(context.Background(), []string{"AAPL", "NOPE", "QQQ"})
+
+	require.NoError(t, err)
+	// The latest trade (104.5) is the close; the day's range comes from the day bar.
+	day := Candle{Time: utc(2026, time.November, 30, 0, 0), High: 105, Low: 98, Close: 104.5, Volume: 6000}
+	assert.Equal(t, map[string]Candle{"AAPL": day, "QQQ": day}, bars, "an unknown symbol is skipped")
+	var asked []string
+	for _, request := range provider.Requests() {
+		if request.URL.Path == "/v2/stocks/snapshots" {
+			asked = append(asked, request.URL.Query().Get("symbols"))
+		}
+	}
+	assert.Equal(t, []string{"AAPL,QQQ"}, asked)
+}
+
 func TestFormingBarHoldsTheCompletedMinutesOfTheBar(t *testing.T) {
 	stocks, provider := newTestStocks(t)
 	provider.Minutes = []string{

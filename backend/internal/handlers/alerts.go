@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -37,7 +38,7 @@ const (
 // is scoped to the user from the session (object-level authorization).
 type AlertsHandler struct {
 	store   *store.Store
-	market  *market.Service
+	market  symbolCatalog
 	engine  *alerts.Engine
 	broker  *alerts.Broker
 	logger  *logging.Logger
@@ -45,11 +46,17 @@ type AlertsHandler struct {
 	limit   int
 }
 
+// symbolCatalog checks that an alert's symbol exists (market.Markets: crypto pairs and, with
+// stock keys, US stocks).
+type symbolCatalog interface {
+	Symbol(ctx context.Context, symbol string) (market.SymbolInfo, error)
+}
+
 // NewAlertsHandler returns the alerts handler.
-func NewAlertsHandler(st *store.Store, marketService *market.Service, engine *alerts.Engine, broker *alerts.Broker, logger *logging.Logger) *AlertsHandler {
+func NewAlertsHandler(st *store.Store, markets symbolCatalog, engine *alerts.Engine, broker *alerts.Broker, logger *logging.Logger) *AlertsHandler {
 	return &AlertsHandler{
 		store:   st,
-		market:  marketService,
+		market:  markets,
 		engine:  engine,
 		broker:  broker,
 		logger:  logger,

@@ -71,9 +71,12 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	clientIP := security.NewClientIPResolver(cfg.Auth.ClientIPHeader, logger)
 	marketService := market.NewService(cfg.Market.RESTURL, cfg.Market.RequestTimeout, logger)
 	hub := market.NewHub(cfg.Market.StreamURL, logger)
-	markets, stockHub := newMarkets(cfg.Market, marketService, logger)
+	markets, stocks, stockHub := newMarkets(cfg.Market, marketService, logger)
 	broker := alerts.NewBroker()
 	alertEngine := alerts.NewEngine(st, hub, broker, logger, alerts.DefaultReloadInterval)
+	if stocks != nil {
+		alertEngine.WatchStocks(markets, stocks)
+	}
 	paperBroker := paper.NewBroker()
 	paperService := paper.NewService(st, marketService, paperBroker, logger)
 	paperEngine := paper.NewEngine(paperService, st, hub, logger, paper.DefaultReloadInterval)
@@ -96,7 +99,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 		Users:        handlers.NewUsersHandler(service, logger),
 		Market:       handlers.NewMarketHandler(markets, marketService, hub, stockHub, logger),
 		Drawings:     handlers.NewDrawingsHandler(st, logger),
-		Alerts:       handlers.NewAlertsHandler(st, marketService, alertEngine, broker, logger),
+		Alerts:       handlers.NewAlertsHandler(st, markets, alertEngine, broker, logger),
 		Watchlists:   handlers.NewWatchlistsHandler(st, markets, logger),
 		Settings:     handlers.NewSettingsHandler(st, logger),
 		Paper:        handlers.NewPaperHandler(paperService, paperBroker, logger),
@@ -122,17 +125,17 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 // newMarkets combines the market data providers: crypto pairs first, then US stocks when their
 // keys are set. A stock named like a crypto pair (a handful, e.g. ETHU) thereby stays hidden and
 // saved crypto charts keep their meaning. Requests and live symbols are spread over all stock
-// keys. Alerts and paper trading keep using the crypto service only.
-func newMarkets(cfg config.MarketConfig, crypto *market.Service, logger *logging.Logger) (*market.Markets, *market.StockHub) {
+// keys. Alerts watch both; paper trading keeps using the crypto service only.
+func newMarkets(cfg config.MarketConfig, crypto *market.Service, logger *logging.Logger) (*market.Markets, *market.Stocks, *market.StockHub) {
 	if !cfg.Stocks.Enabled() {
-		return market.NewMarkets(crypto), nil
+		return market.NewMarkets(crypto), nil, nil
 	}
 	keys := make([]market.Credentials, 0, len(cfg.Stocks.Keys))
 	for _, key := range cfg.Stocks.Keys {
 		keys = append(keys, market.Credentials{KeyID: key.KeyID, SecretKey: key.SecretKey})
 	}
 	stocks := market.NewStocks(cfg.Stocks.RESTURL, cfg.Stocks.TradingURLs, keys, cfg.RequestTimeout, logger)
-	return market.NewMarkets(crypto, stocks), market.NewStockHub(cfg.Stocks.StreamURL, keys, stocks, logger)
+	return market.NewMarkets(crypto, stocks), stocks, market.NewStockHub(cfg.Stocks.StreamURL, keys, stocks, logger)
 }
 
 // Handler returns the HTTP handler that serves every backend route.

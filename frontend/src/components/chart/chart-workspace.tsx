@@ -325,7 +325,7 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
   const scriptsApi = useOptionalScripts();
   const tscript = useTranslations("script");
   const data = useMarketData(preferences.symbol, preferences.interval);
-  // Stocks: no second bars, and alerts are offered for crypto pairs only.
+  // Stocks have no second bars.
   const stock = isStock(data.symbolInfo);
   const unsupportedInterval = data.error instanceof ApiError && data.error.code === "market.unsupported_interval";
   useEffect(() => {
@@ -404,13 +404,13 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
   const legendCandle = candles[legendIndex] ?? null;
   const { loadOlder } = data;
   const openNewAlert = useCallback(
-    (price?: number) => onNewAlert({ symbol: preferences.symbol, price: price ?? lastPrice ?? 0, precision: pricePrecision }),
-    [onNewAlert, lastPrice, preferences.symbol, pricePrecision],
+    (price?: number) => onNewAlert({ symbol: preferences.symbol, price: price ?? lastPrice ?? 0, precision: pricePrecision, stock }),
+    [onNewAlert, lastPrice, preferences.symbol, pricePrecision, stock],
   );
-  useAlertShortcut(alerts !== null && active && !stock, openNewAlert);
+  useAlertShortcut(alerts !== null && active, openNewAlert);
   useEffect(() => {
-    onInfo({ symbol: preferences.symbol, price: lastPrice ?? 0, precision: pricePrecision });
-  }, [onInfo, preferences.symbol, lastPrice, pricePrecision]);
+    onInfo({ symbol: preferences.symbol, price: lastPrice ?? 0, precision: pricePrecision, stock });
+  }, [onInfo, preferences.symbol, lastPrice, pricePrecision, stock]);
   const onReachHistoryEdge = useCallback(() => loadOlder(), [loadOlder]);
 
   // Every change starts from the latest stored list, so quick successive clicks are all kept.
@@ -559,7 +559,7 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
               onDuplicate={() => drawing.selected && drawing.duplicate(drawing.selected)}
               onDelete={drawing.deleteSelected}
               onCreateAlert={
-                alerts && !stock && PRICE_LEVEL_KINDS.includes(drawing.selected.kind)
+                alerts && PRICE_LEVEL_KINDS.includes(drawing.selected.kind)
                   ? () => drawing.selected && openNewAlert(drawing.selected.points[0].price)
                   : undefined
               }

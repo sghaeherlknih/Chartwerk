@@ -159,7 +159,7 @@ func TestStockStreamStartsWithTheMarketState(t *testing.T) {
 	}
 }
 
-func TestWatchlistsAcceptStocksButAlertsAndPaperOrdersDoNot(t *testing.T) {
+func TestWatchlistsAndAlertsAcceptStocksButPaperOrdersDoNot(t *testing.T) {
 	_, client, _ := stocksServer(t)
 
 	watchlist := client.Do(http.MethodPost, "/api/v1/watchlists", map[string]any{"name": "Aktien", "symbols": []string{"AAPL", "QQQ", "BTCUSDT"}})
@@ -169,8 +169,7 @@ func TestWatchlistsAcceptStocksButAlertsAndPaperOrdersDoNot(t *testing.T) {
 	order := client.Do(http.MethodPost, "/api/v1/paper/orders", map[string]any{"symbol": "AAPL", "side": "buy", "type": "market", "quantity": 1})
 
 	assert.Equal(t, http.StatusCreated, watchlist.Status, string(watchlist.Body))
-	assert.Equal(t, http.StatusBadRequest, alert.Status, string(alert.Body))
-	assert.Contains(t, fieldIssues(t, alert), "symbol")
+	assert.Equal(t, http.StatusCreated, alert.Status, string(alert.Body))
 	assert.GreaterOrEqual(t, order.Status, http.StatusBadRequest, string(order.Body))
 	assert.Less(t, order.Status, http.StatusInternalServerError, string(order.Body))
 }
