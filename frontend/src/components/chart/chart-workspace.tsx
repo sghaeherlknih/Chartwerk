@@ -49,6 +49,7 @@ import { useDrawingSession, type DrawingSession } from "@/features/drawings/use-
 import { createIndicatorConfig, MAX_INDICATORS } from "@/features/indicators/registry";
 import type { IndicatorConfig, IndicatorDefinition } from "@/features/indicators/types";
 import { useRenderedIndicators } from "@/features/indicators/use-indicators";
+import { useLiquidityHeatmaps } from "@/features/liquidity/use-liquidity";
 import { ApiError } from "@/lib/api";
 import { useErrorMessage } from "@/lib/use-error-message";
 import { cn } from "@/lib/utils";
@@ -346,7 +347,11 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
         : [],
     [scriptList, preferences.scripts, candles, tscript],
   );
-  const indicators = useMemo(() => [...builtIn, ...scriptRendered], [builtIn, scriptRendered]);
+  const combined = useMemo(() => [...builtIn, ...scriptRendered], [builtIn, scriptRendered]);
+  const timeframe = findTimeframe(preferences.interval);
+  const barSeconds = timeframe?.seconds ?? 60;
+  // Whether the pair is a stock is known once its bars arrived; until then the heatmaps wait.
+  const indicators = useLiquidityHeatmaps(combined, { symbol: preferences.symbol, interval: preferences.interval, barSeconds, candles, stock: data.symbolInfo ? stock : null });
   const tester = useStrategyTester(candles, strategyOpen, scriptList);
   const strategyScripts = useMemo(() => (scriptList ?? []).filter((script) => checkScript(script.source).signals), [scriptList]);
   const ts = useTranslations("strategy");
@@ -363,8 +368,6 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
         .sort((a, b) => a.time - b.time),
     [tester.result, ts],
   );
-  const timeframe = findTimeframe(preferences.interval);
-  const barSeconds = timeframe?.seconds ?? 60;
   const drawing = useDrawingSession(preferences.symbol, barSeconds);
   const drawingLabels = useDrawingLabels();
   // Ctrl+Z and the undo buttons take back the newest change, to a drawing or to the indicators.

@@ -244,11 +244,11 @@ describe("PriceChart", () => {
     expect(mainSeries().setData).toHaveBeenCalledWith([{ time: 60, value: 100 }]);
   });
 
-  it("keeps volume profiles and drawings on the main series when the chart style changes", () => {
+  it("keeps volume profiles, heatmaps and drawings on the main series when the chart style changes", () => {
     const { rerender } = render(ui({ candles: [bar(60)] }));
     const candles = mainSeries();
     const primitives = candles.attachPrimitive.mock.calls.map(([primitive]) => primitive);
-    expect(primitives).toHaveLength(2);
+    expect(primitives).toHaveLength(3);
 
     rerender(ui({ candles: [bar(60)], chartType: "area" }));
 

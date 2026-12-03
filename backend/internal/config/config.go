@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -38,6 +39,8 @@ const (
 	EnvAlpacaKeyID     = "ALPACA_KEY_ID"
 	EnvAlpacaSecretKey = "ALPACA_SECRET_KEY"
 	EnvAlpacaExtraKeys = "ALPACA_EXTRA_KEYS"
+
+	EnvOrderBookSymbols = "ORDERBOOK_SYMBOLS"
 
 	EnvPasskeyRPID    = "WEBAUTHN_RP_ID"
 	EnvPasskeyOrigins = "WEBAUTHN_RP_ORIGINS"
@@ -79,6 +82,15 @@ const (
 	defaultMarketRESTURL       = "https://data-api.binance.vision"
 	defaultMarketStreamURL     = "wss://data-stream.binance.vision/stream"
 	defaultMarketRequestTimout = 10 * time.Second
+	// Open interest of perpetual futures for the liquidation heatmap (public, no key).
+	defaultMarketFuturesURL = "https://fapi.binance.com"
+
+	// Pairs whose order books are recorded for the order book heatmap when ORDERBOOK_SYMBOLS is
+	// empty; "off" records none. Each pair costs 250 of the provider's 6000 request weight a
+	// minute, so at most maxOrderBookSymbols are allowed.
+	DefaultOrderBookSymbols = "BTCUSDT,ETHUSDT"
+	orderBookSymbolsOff     = "off"
+	maxOrderBookSymbols     = 5
 
 	// US stock data (Alpaca Market Data API, free IEX feed). Used only when its keys are set;
 	// the hosts are fixed for the same reason as above.
@@ -112,6 +124,9 @@ const (
 // identifierPattern restricts host, database and user names to characters that cannot break out
 // of the key/value connection string (prevents connection-string injection).
 var identifierPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,63}$`)
+
+// cryptoPairPattern accepts crypto pairs such as BTCUSDT.
+var cryptoPairPattern = regexp.MustCompile(`^[A-Z0-9]{2,20}$`)
 
 // headerNamePattern accepts plain HTTP header names such as "X-Real-Ip".
 var headerNamePattern = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
@@ -148,8 +163,11 @@ func (c PushConfig) Enabled() bool {
 type MarketConfig struct {
 	RESTURL        string
 	StreamURL      string
+	FuturesURL     string
 	RequestTimeout time.Duration
-	Stocks         StocksConfig
+	// OrderBookSymbols are the crypto pairs whose order books are recorded; empty records none.
+	OrderBookSymbols []string
+	Stocks           StocksConfig
 }
 
 // StocksConfig holds the US stock data provider settings. Stocks are off while Keys is empty.
@@ -235,10 +253,12 @@ func Load(lookup LookupFunc) (Config, error) {
 		Auth:     reader.authConfig(),
 		Push:     reader.pushConfig(),
 		Market: MarketConfig{
-			RESTURL:        defaultMarketRESTURL,
-			StreamURL:      defaultMarketStreamURL,
-			RequestTimeout: defaultMarketRequestTimout,
-			Stocks:         reader.stocksConfig(),
+			RESTURL:          defaultMarketRESTURL,
+			StreamURL:        defaultMarketStreamURL,
+			FuturesURL:       defaultMarketFuturesURL,
+			RequestTimeout:   defaultMarketRequestTimout,
+			OrderBookSymbols: reader.orderBookSymbols(),
+			Stocks:           reader.stocksConfig(),
 		},
 	}
 	if err := errors.Join(reader.problems...); err != nil {
@@ -438,6 +458,34 @@ func (r *envReader) clientIPHeader() string {
 		r.fail(EnvClientIPHeader, "must be a plain HTTP header name such as X-Real-Ip")
 	}
 	return header
+}
+
+// orderBookSymbols reads ORDERBOOK_SYMBOLS: crypto pairs separated by commas or spaces, empty for
+// the default pairs, or "off".
+func (r *envReader) orderBookSymbols() []string {
+	raw := strings.TrimSpace(r.lookup(EnvOrderBookSymbols))
+	if strings.EqualFold(raw, orderBookSymbolsOff) {
+		return nil
+	}
+	if raw == "" {
+		raw = DefaultOrderBookSymbols
+	}
+	var symbols []string
+	for _, entry := range strings.FieldsFunc(raw, func(c rune) bool { return c == ',' || c == ' ' || c == '\n' }) {
+		symbol := strings.ToUpper(entry)
+		if !cryptoPairPattern.MatchString(symbol) {
+			r.fail(EnvOrderBookSymbols, fmt.Sprintf("entry %d must be a crypto pair such as BTCUSDT", len(symbols)+1))
+			return nil
+		}
+		if !slices.Contains(symbols, symbol) {
+			symbols = append(symbols, symbol)
+		}
+	}
+	if len(symbols) > maxOrderBookSymbols {
+		r.fail(EnvOrderBookSymbols, fmt.Sprintf("may list at most %d pairs", maxOrderBookSymbols))
+		return nil
+	}
+	return symbols
 }
 
 // stocksConfig reads the stock provider keys: ALPACA_KEY_ID with ALPACA_SECRET_KEY (both or

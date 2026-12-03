@@ -12,6 +12,7 @@ Nutzerverwaltung, Weboberfläche für PC und Handy, am Handy als App installierb
 | **Charts** | Live-Kerzen per Server-Sent Events. Zeitrahmen von 1 Sekunde bis 1 Monat, dazu eigene wie 5s, 45m, 10h oder 2W (aus kleineren Kerzen gebaut). Acht Darstellungen (Kerzen, Hohlkerzen, Balken, Linie, Stufenlinie, Fläche, Baseline, Heikin Ashi). Skala automatisch, logarithmisch oder in Prozent. Den Chart in alle Richtungen ziehen: nach oben oder unten verschiebt die Preise und schaltet die automatische Skala aus (**A** schaltet sie wieder ein). Mausrad über der Preisachse streckt die Preise. Ältere Kerzen laden beim Zurückscrollen nach. |
 | **Layouts** | 1, 2 nebeneinander, 2 übereinander oder 4 Charts, jeder mit eigenem Symbol, Zeitrahmen und Indikatoren. Am Handy Umschalten per Reiter. |
 | **Indikatoren** | 29 Stück: SMA, EMA, WMA, HMA, VWMA, VWAP, Bollinger, Keltner, Donchian, Envelope, Ichimoku, Parabolic SAR, Supertrend, ADX, Aroon, RSI, MACD, Stochastik, Stoch-RSI, CCI, Williams %R, Momentum, ROC, Awesome Oscillator, ATR, MFI, OBV, CMF und Volumenprofil des sichtbaren Bereichs. Jeweils mit Einstellungen und Farben. |
+| **Liquidität** | Zwei Heatmaps hinter den Kerzen, für Krypto-Paare, im Indikator-Menü unter „Liquidität“. **Liquidations-Heatmap (geschätzt):** wo gehebelte Futures-Positionen vermutlich liquidiert würden, berechnet aus dem Open Interest des Binance-Perpetuals (bis 29 Tage zurück). **Orderbuch-Heatmap:** wo Kauf- und Verkaufsorders im Orderbuch liegen, vom Backend jede Minute aufgezeichnet. Beide mit Kontrast-Regler, die Farben passen sich dem sichtbaren Ausschnitt an. |
 | **Zeichnen** | 40 Werkzeuge in 8 Gruppen. **Linien:** Trendlinie, Strahl, verlängerte Linie, Info-Linie, Trendwinkel, Pfeil, Horizontale, horizontaler Strahl, Vertikale, Fadenkreuz-Linie. **Kanäle:** Parallel-, Regressionskanal, Pitchfork. **Fibonacci und Gann:** Retracement, trendbasierte Extension, Zeitzonen, Fächer, Gann-Fächer, Gann-Box. **Muster:** XABCD, ABCD, Kopf und Schultern, Elliott-Impuls- und -Korrekturwelle. **Formen:** Rechteck, Ellipse, Kreis, Dreieck, Pinsel, Textmarker. **Text:** Textmarke, Sprechblase, Preismarke. **Messen:** Messen, Preis- und Zeitspanne, Long- und Short-Position. **Volumen:** verankerter VWAP, Volumenprofil für einen festen Bereich. Jede Gruppe merkt sich das zuletzt benutzte Werkzeug; Pfeil, Rechtsklick oder langes Tippen öffnet die ganze Liste. Die Stufen der Fibonacci-Werkzeuge lassen sich anpassen: Wert, Sichtbarkeit und Farbe jeder Stufe, eigene Stufen dazu (höchstens 24). Magnet, Sperren, Rückgängig, gespeichert pro Symbol. |
 | **Watchlists** | Mehrere Listen mit Live-Kursen und 24h-Änderung, sortierbar. |
 | **Screener** | Alle gehandelten Paare mit Kurs, 24h-Änderung, Volumen, Tagesspanne und Trades. Filter nach Gegenwährung, Name, Mindestvolumen und Änderung, Sortierung nach jeder Spalte. Aktualisiert sich alle 30 Sekunden. |
@@ -39,11 +40,12 @@ angewandte Skripte), pro Chart.
 | `chartwerk-db` | PostgreSQL 18 | 5432 | nur intern |
 
 Das Backend ist der einzige Dienst, der nach außen telefoniert: zu den öffentlichen Marktdaten-Adressen von
-Binance (`data-api.binance.vision`, `data-stream.binance.vision`) und, wenn Aktien eingeschaltet sind, zu
+Binance (`data-api.binance.vision`, `data-stream.binance.vision`, für die Liquidations-Heatmap
+`fapi.binance.com`) und, wenn Aktien eingeschaltet sind, zu
 Alpaca (`data.alpaca.markets`, `stream.data.alpaca.markets`, dazu einmal am Tag `paper-api.alpaca.markets`
 oder `api.alpaca.markets` für die Liste der Aktien, nur lesend). Es hält je eine WebSocket-Verbindung und
-verteilt die Kurse an alle offenen Charts. Indikatoren, Skripte, Strategietester und Replay rechnen im
-Browser.
+verteilt die Kurse an alle offenen Charts. Indikatoren, Skripte, Strategietester, Replay und die geschätzte
+Liquidations-Heatmap rechnen im Browser.
 
 ## Voraussetzungen
 
@@ -231,6 +233,20 @@ dafür ausgehendes HTTPS zu `fcm.googleapis.com`, `web.push.apple.com`, `*.push.
 `updates.push.services.mozilla.com` und `*.notify.windows.com`; andere Ziele lehnt es ab. Beim Abmelden endet
 Push auf dem Gerät.
 
+### Orderbuch-Heatmap
+
+Binance bewahrt keine Orderbücher auf. Deshalb liest das Backend die Orderbücher einiger Paare jede Minute
+(5000 Stufen je Seite), fasst sie in Preisstufen von etwa 0,05 % des Kurses zusammen und speichert sie 7 Tage
+lang in der Datenbank. Die Heatmap zeigt also erst ab der Installation etwas. Standard sind `BTCUSDT` und
+`ETHUSDT`; andere Paare in der `.env`:
+
+```sh
+ORDERBOOK_SYMBOLS=BTCUSDT,ETHUSDT,SOLUSDT
+```
+
+Höchstens 5 Paare: Jedes kostet 250 der 6000 Gewichtspunkte, die Binance pro Minute und IP-Adresse erlaubt.
+`ORDERBOOK_SYMBOLS=off` schaltet die Aufzeichnung ab. Danach den Stack neu starten (`up -d`).
+
 ### Aktualisieren
 
 ```sh
@@ -251,7 +267,8 @@ docker exec -i chartwerk-db psql -U "$DB_USER" -d "$DB_NAME" < chartwerk-YYYY-MM
 ```
 
 Die Datenbank liegt im Docker-Volume `chartwerk_dbdata`. `docker compose down -v` löscht es samt allen Konten.
-Gesichert werden damit Konten, Einstellungen, Watchlists, Zeichnungen, Alarme, Skripte und Paper-Depots.
+Gesichert werden damit Konten, Einstellungen, Watchlists, Zeichnungen, Alarme, Skripte, Paper-Depots und die
+aufgezeichneten Orderbücher.
 
 ### Wichtig für Traefik
 
@@ -312,6 +329,13 @@ sind, müssen erhalten bleiben.
   sind Volumen und einzelne Ausreißer der jüngsten Kerze nicht die des Gesamtmarkts. Keine
   Sekunden-Zeitrahmen. Paper-Trading und Screener gibt es vorerst nur für Krypto. Aktien-Alarme prüft das Backend während der regulären US-Börsenzeiten etwa alle 20 Sekunden (ganz kurze Ausschläge dazwischen, die kein neues Tageshoch oder -tief bilden, können durchrutschen). Forex und
   Indizes fehlen.
+- Die Liquidations-Heatmap ist eine Schätzung, keine echten Positionsdaten: Sie nimmt an, dass neue Positionen
+  zu festen Anteilen mit 10-, 25-, 50- und 100-fachem Hebel eröffnet werden, und kennt nur Positionen aus dem
+  gewählten Zeitraum (höchstens 29 Tage, so weit reicht der Open Interest bei Binance). Sie gibt es nur für
+  Paare mit einem gleichnamigen Perpetual bei Binance Futures (etwa BTCUSDT, nicht BTCEUR).
+- Die Orderbuch-Heatmap gibt es nur für die aufgezeichneten Paare (`ORDERBOOK_SYMBOLS`), mit Historie ab der
+  Installation und für 7 Tage. Sie reicht höchstens 10 % über und unter den Kurs; bei BTC decken die 5000
+  Stufen je Seite nur etwa 3 bis 4 % ab.
 - Push braucht `https://` und auf iPhone/iPad die installierte App. Ist ein Gerät länger als 12 Stunden
   offline, verwirft der Push-Dienst die Nachricht; das Protokoll in der App bleibt vollständig.
 - Paper-Trading: nur USDT-Paare, feste Gebühr 0,1 %, Ausführung zum Order- bzw. letzten Kurs ohne Slippage,

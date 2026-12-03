@@ -14,7 +14,12 @@ alerts, bar replay, paper trading and a strategy tester. Web UI for desktop and 
 ## External services
 
 - Binance public market-data REST API (no API key, read-only market data). The backend is the
-  only component that calls it; the hosts are fixed in the backend configuration.
+  only component that calls it; the hosts are fixed in the backend configuration. Spot data comes
+  from `data-api.binance.vision` and `data-stream.binance.vision`; the open interest history of
+  perpetual futures for the liquidation heatmap from `fapi.binance.com`
+  (`/futures/data/openInterestHist`, public). For the order book heatmap the backend reads the
+  order books of the pairs in `ORDERBOOK_SYMBOLS` (default `BTCUSDT,ETHUSDT`, at most 5, `off`
+  disables) once a minute (`/api/v3/depth`, request weight 250 each).
 - Alpaca Market Data API (`data.alpaca.markets` REST, `stream.data.alpaca.markets/v2/iex`
   WebSocket), optional: US stock bars, snapshots and live trades of the free IEX feed, plus the
   read-only asset list of the Alpaca trading API (`paper-api.alpaca.markets`, or
@@ -37,7 +42,8 @@ Next.js + TypeScript + Tailwind CSS + Shadcn · Go (chi) · REST · PostgreSQL �
 User accounts (username, password hash), passkeys (public keys only), recovery-code hashes,
 sessions (with a coarse browser/system label, never the raw User-Agent), watchlists, chart layouts, drawings, alerts,
 paper-trading records, saved scripts and Web Push subscriptions live in PostgreSQL. Market data is fetched on demand and
-cached in memory only.
+cached in memory, except the recorded order books of the configured pairs (summed per price bucket, Public,
+deleted after 7 days).
 
 ## Hosting
 

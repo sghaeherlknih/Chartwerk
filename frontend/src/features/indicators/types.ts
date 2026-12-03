@@ -3,9 +3,10 @@
  * computed. The chart renders any definition without indicator-specific code.
  */
 import type { Candle } from "@/features/chart/types";
+import type { Heatmap } from "@/features/liquidity/types";
 import type { Source } from "./math";
 
-export type IndicatorCategory = "movingAverages" | "bands" | "trend" | "oscillators" | "volatility" | "volume";
+export type IndicatorCategory = "movingAverages" | "bands" | "trend" | "oscillators" | "volatility" | "volume" | "liquidity";
 
 export type InputDefinition =
   | { key: string; kind: "int"; default: number; min: number; max: number }
@@ -58,8 +59,9 @@ export type IndicatorDefinition = {
   /**
    * "series" (default) draws the plots as chart series. "profile" is drawn by the volume profile
    * layer from the visible bars; its plots only define the colours and compute returns nothing.
+   * "heatmap" is drawn by the heatmap layer from data the backend delivers (features/liquidity).
    */
-  render?: "series" | "profile";
+  render?: "series" | "profile" | "heatmap";
   compute: (candles: readonly Candle[], inputs: InputValues) => IndicatorOutput;
 };
 
@@ -84,4 +86,6 @@ export type RenderedIndicator = {
   label?: string;
   /** Why nothing is drawn, e.g. a script error. */
   error?: string;
+  /** The data of a "heatmap" indicator, once loaded. */
+  heatmap?: Heatmap;
 };

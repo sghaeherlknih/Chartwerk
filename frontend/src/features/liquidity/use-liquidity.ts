@@ -1,0 +1,162 @@
+"use client";
+
+/**
+ * Loads the data of the liquidity heatmaps for the chart and attaches the heatmaps to their
+ * indicators: the open interest of the perpetual (estimated liquidations) and the recorded order
+ * books. Data is read only while such an indicator is visible, and again every minute.
+ */
+import { useTranslations } from "next-intl";
+import { useEffect, useMemo, useState } from "react";
+import type { Candle, CandleResponse } from "@/features/chart/types";
+import type { RenderedIndicator } from "@/features/indicators/types";
+import { apiRequest } from "@/lib/api";
+import { estimateLiquidations, liquidationWindow, withLaterBars, type LiquidationModel } from "./liquidation-model";
+import { mergeOrderBookColumns, orderBookHeatmap } from "./orderbook";
+import type { OpenInterestResponse, OrderBookColumn, OrderBookResponse } from "./types";
+
+export const LIQUIDATION_HEATMAP = "liqHeatmap";
+export const ORDER_BOOK_HEATMAP = "bookHeatmap";
+
+/** Both heatmaps are read again this often; the backend records the order books once a minute. */
+export const LIQUIDITY_REFRESH_MS = 60_000;
+
+/** The order book is recorded once a minute, so no column is shorter. */
+const MIN_ORDER_BOOK_PERIOD = 60;
+const DEFAULT_DAYS = 7;
+const MARKET_PATH = "/api/v1/market";
+
+/** Why a heatmap shows nothing; the keys of the "liquidity" messages. */
+type Problem = "cryptoOnly" | "noFutures" | "notRecorded" | "nothingRecorded" | "noRecordingYet" | "unavailable";
+
+type LiquidationState = { key: string; model: LiquidationModel | null; problem: Problem | null };
+
+type OrderBookState = { key: string; columns: OrderBookColumn[]; symbols: string[]; problem: Problem | null };
+
+/** Reads the open interest and bars of the lookback, estimates the levels, repeats every minute. */
+function useLiquidationModel(key: string | null, symbol: string, days: number): LiquidationState | null {
+  const [state, setState] = useState<LiquidationState | null>(null);
+  useEffect(() => {
+    if (key === null) {
+      return;
+    }
+    let cancelled = false;
+    const span = liquidationWindow(days);
+    const load = async () => {
+      try {
+        const [interest, bars] = await Promise.all([
+          apiRequest<OpenInterestResponse>("GET", `${MARKET_PATH}/open-interest?${new URLSearchParams({ symbol, period: span.period, limit: String(span.points) })}`),
+          apiRequest<CandleResponse>("GET", `${MARKET_PATH}/candles?${new URLSearchParams({ symbol, interval: span.period, limit: String(Math.min(1000, span.points + 1)) })}`),
+        ]);
+        if (!cancelled) {
+          const model = estimateLiquidations(interest.points, bars.candles, span.seconds);
+          setState({ key, model, problem: interest.points.length === 0 ? "noFutures" : null });
+        }
+      } catch {
+        // A failed refresh keeps the last estimate.
+        if (!cancelled) {
+          setState((current) => (current?.key === key && current.model ? current : { key, model: null, problem: "unavailable" }));
+        }
+      }
+    };
+    void load();
+    const timer = setInterval(() => void load(), LIQUIDITY_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [key, symbol, days]);
+  return state?.key === key ? state : null;
+}
+
+/** Reads the recorded books, then every minute the books from the newest column on. */
+function useOrderBook(key: string | null, symbol: string, interval: string): OrderBookState | null {
+  const [state, setState] = useState<OrderBookState | null>(null);
+  useEffect(() => {
+    if (key === null) {
+      return;
+    }
+    let cancelled = false;
+    let columns: OrderBookColumn[] = [];
+    const load = async () => {
+      const query = new URLSearchParams({ symbol, interval });
+      const newest = columns.at(-1);
+      if (newest) {
+        query.set("from", String(newest.time));
+      }
+      try {
+        const answer = await apiRequest<OrderBookResponse>("GET", `${MARKET_PATH}/orderbook?${query.toString()}`);
+        if (cancelled) {
+          return;
+        }
+        columns = mergeOrderBookColumns(columns, answer.columns);
+        let problem: Problem | null = null;
+        if (!answer.recorded) {
+          problem = answer.symbols.length > 0 ? "notRecorded" : "nothingRecorded";
+        } else if (columns.length === 0) {
+          problem = "noRecordingYet";
+        }
+        setState({ key, columns, symbols: answer.symbols, problem });
+      } catch {
+        if (!cancelled && columns.length === 0) {
+          setState({ key, columns, symbols: [], problem: "unavailable" });
+        }
+      }
+    };
+    void load();
+    const timer = setInterval(() => void load(), LIQUIDITY_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [key, symbol, interval]);
+  return state?.key === key ? state : null;
+}
+
+type ChartContext = {
+  symbol: string;
+  interval: string;
+  barSeconds: number;
+  /** The chart's bars: their highs and lows also remove liquidation levels the price reached. */
+  candles: readonly Candle[];
+  /** Whether the pair is a stock; null while that is not known yet (its bars are loading). */
+  stock: boolean | null;
+};
+
+/** The indicators with the liquidity heatmaps attached, or the reason they show nothing. */
+export function useLiquidityHeatmaps(indicators: RenderedIndicator[], { symbol, interval, barSeconds, candles, stock }: ChartContext): RenderedIndicator[] {
+  const t = useTranslations("liquidity");
+  const liquidation = indicators.find((indicator) => indicator.config.type === LIQUIDATION_HEATMAP && indicator.config.visible);
+  const book = indicators.find((indicator) => indicator.config.type === ORDER_BOOK_HEATMAP && indicator.config.visible);
+  const days = Number(liquidation?.config.inputs.days ?? DEFAULT_DAYS);
+  const crypto = stock === false;
+  const liquidationState = useLiquidationModel(liquidation && crypto ? `${symbol}|${days}` : null, symbol, days);
+  const bookState = useOrderBook(book && crypto ? `${symbol}|${interval}` : null, symbol, interval);
+  const model = liquidationState?.model ?? null;
+  const liquidationMap = useMemo(() => (model ? withLaterBars(model, candles).heatmap : undefined), [model, candles]);
+  const bookMap = useMemo(
+    () => (bookState && bookState.columns.length > 0 ? orderBookHeatmap(bookState.columns, Math.max(MIN_ORDER_BOOK_PERIOD, barSeconds)) : undefined),
+    [bookState, barSeconds],
+  );
+
+  return useMemo(() => {
+    if (!liquidation && !book) {
+      return indicators;
+    }
+    return indicators.map((indicator) => {
+      const { type, visible } = indicator.config;
+      if (!visible || (type !== LIQUIDATION_HEATMAP && type !== ORDER_BOOK_HEATMAP)) {
+        return indicator;
+      }
+      if (stock) {
+        return { ...indicator, error: t("cryptoOnly") };
+      }
+      if (type === LIQUIDATION_HEATMAP) {
+        const problem = liquidationState?.problem;
+        return { ...indicator, heatmap: liquidationMap, error: problem ? t(problem) : undefined };
+      }
+      const problem = bookState?.problem;
+      const error = problem === "notRecorded" ? t("notRecorded", { symbol, symbols: bookState?.symbols.join(", ") ?? "" }) : problem ? t(problem) : undefined;
+      return { ...indicator, heatmap: bookMap, error };
+    });
+  }, [indicators, liquidation, book, stock, liquidationState, liquidationMap, bookState, bookMap, symbol, t]);
+}

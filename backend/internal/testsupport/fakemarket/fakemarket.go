@@ -32,6 +32,15 @@ const allTickers = `[
  {"symbol":"GONEUSDT","lastPrice":"1","openPrice":"1","highPrice":"1","lowPrice":"1","volume":"0","quoteVolume":"0","count":0}
 ]`
 
+// depth is a small order book around 105.
+const depth = `{"lastUpdateId":1,"bids":[["104.90","2"],["104.50","1"]],"asks":[["105.10","1"],["106.00","3"]]}`
+
+// openInterest is the history of the BTCUSDT perpetual; other symbols have none.
+const openInterest = `[
+ {"symbol":"BTCUSDT","sumOpenInterest":"1000","sumOpenInterestValue":"105000","timestamp":1700000000000},
+ {"symbol":"BTCUSDT","sumOpenInterest":"1200","sumOpenInterestValue":"127200","timestamp":1700000900000}
+]`
+
 // Provider is a fake REST API plus a fake combined-stream WebSocket endpoint.
 type Provider struct {
 	REST     *httptest.Server
@@ -101,6 +110,14 @@ func (p *Provider) serveREST(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(exchangeInfo))
 	case "/api/v3/klines":
 		_, _ = w.Write([]byte(klines))
+	case "/api/v3/depth":
+		_, _ = w.Write([]byte(depth))
+	case "/futures/data/openInterestHist":
+		if r.URL.Query().Get("symbol") == "BTCUSDT" {
+			_, _ = w.Write([]byte(openInterest))
+		} else {
+			_, _ = w.Write([]byte("[]"))
+		}
 	case "/api/v3/ticker/24hr":
 		if r.URL.Query().Has("symbols") {
 			_, _ = w.Write([]byte(tickers))

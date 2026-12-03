@@ -87,6 +87,14 @@ func ParseInterval(code string) (Interval, bool) {
 	return Interval{}, false
 }
 
+// Duration returns the length of one bar; a month counts as 30 days.
+func (i Interval) Duration() time.Duration {
+	if i.unit == 'M' {
+		return time.Duration(i.count) * 30 * daySeconds * time.Second
+	}
+	return time.Duration(int64(i.count)*unitSpecs[i.unit].seconds) * time.Second
+}
+
 // Aggregated reports whether bars are built from a native base interval.
 func (i Interval) Aggregated() bool {
 	return i.Factor > 1

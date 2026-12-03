@@ -455,7 +455,8 @@
       "trend": "Trend",
       "oscillators": "Oszillatoren",
       "volatility": "Volatilität",
-      "volume": "Volumen"
+      "volume": "Volumen",
+      "liquidity": "Liquidität"
     },
     "types": {
       "sma": {
@@ -574,6 +575,14 @@
         "short": "VRVP",
         "name": "Volumenprofil (sichtbarer Bereich)"
       },
+      "liqHeatmap": {
+        "short": "Liquidationen",
+        "name": "Liquidations-Heatmap (geschätzt)"
+      },
+      "bookHeatmap": {
+        "short": "Orderbuch",
+        "name": "Orderbuch-Heatmap"
+      },
       "script": {
         "short": "Skript",
         "name": "Skript"
@@ -604,7 +613,9 @@
       "stochLength": "Stochastik-Länge",
       "rows": "Preiszeilen",
       "valueArea": "Value Area (%)",
-      "width": "Breite (% des Charts)"
+      "width": "Breite (% des Charts)",
+      "days": "Zeitraum (Tage)",
+      "contrast": "Kontrast"
     },
     "plots": {
       "value": "Wert",
@@ -626,7 +637,9 @@
       "signal": "Signal",
       "k": "%K",
       "d": "%D",
-      "poc": "Point of Control"
+      "poc": "Point of Control",
+      "bids": "Kauforders",
+      "asks": "Verkaufsorders"
     },
     "sources": {
       "close": "Schluss",
@@ -1232,5 +1245,13 @@
         "sell": "Verkauf"
       }
     }
+  },
+  "liquidity": {
+    "cryptoOnly": "Nur für Krypto-Paare.",
+    "noFutures": "Für dieses Paar gibt es keine Futures-Daten.",
+    "notRecorded": "Das Orderbuch von {symbol} wird nicht aufgezeichnet (aufgezeichnet: {symbols}).",
+    "nothingRecorded": "Es werden keine Orderbücher aufgezeichnet.",
+    "noRecordingYet": "Für diesen Zeitraum gibt es noch keine Aufzeichnung.",
+    "unavailable": "Die Daten sind gerade nicht erreichbar."
   }
 }

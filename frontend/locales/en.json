@@ -455,7 +455,8 @@
       "trend": "Trend",
       "oscillators": "Oscillators",
       "volatility": "Volatility",
-      "volume": "Volume"
+      "volume": "Volume",
+      "liquidity": "Liquidity"
     },
     "types": {
       "sma": {
@@ -574,6 +575,14 @@
         "short": "VRVP",
         "name": "Volume profile (visible range)"
       },
+      "liqHeatmap": {
+        "short": "Liquidations",
+        "name": "Liquidation heatmap (estimated)"
+      },
+      "bookHeatmap": {
+        "short": "Order book",
+        "name": "Order book heatmap"
+      },
       "script": {
         "short": "Script",
         "name": "Script"
@@ -604,7 +613,9 @@
       "stochLength": "Stochastic length",
       "rows": "Price rows",
       "valueArea": "Value area (%)",
-      "width": "Width (% of chart)"
+      "width": "Width (% of chart)",
+      "days": "Lookback (days)",
+      "contrast": "Contrast"
     },
     "plots": {
       "value": "Value",
@@ -626,7 +637,9 @@
       "signal": "Signal",
       "k": "%K",
       "d": "%D",
-      "poc": "Point of control"
+      "poc": "Point of control",
+      "bids": "Bids",
+      "asks": "Asks"
     },
     "sources": {
       "close": "Close",
@@ -1232,5 +1245,13 @@
         "sell": "Sell"
       }
     }
+  },
+  "liquidity": {
+    "cryptoOnly": "Crypto pairs only.",
+    "noFutures": "There is no futures data for this pair.",
+    "notRecorded": "The order book of {symbol} is not recorded (recorded: {symbols}).",
+    "nothingRecorded": "No order books are recorded.",
+    "noRecordingYet": "Nothing has been recorded for this period yet.",
+    "unavailable": "The data is unavailable right now."
   }
 }

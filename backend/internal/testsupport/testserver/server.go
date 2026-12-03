@@ -68,6 +68,9 @@ func NewServerWith(t *testing.T, configure func(cfg *config.Config)) *Server {
 	cfg.Database = database
 	cfg.Auth.SetupCode = SetupCode
 	cfg.Auth.ClientIPHeader = ClientIPHeader
+	// Tests never call the real exchange, and record order books only when they ask for it.
+	cfg.Market.FuturesURL = "http://127.0.0.1:1"
+	cfg.Market.OrderBookSymbols = nil
 	configure(&cfg)
 
 	logs := &syncBuffer{}

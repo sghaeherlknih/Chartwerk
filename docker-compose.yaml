@@ -53,6 +53,9 @@ services:
       ALPACA_SECRET_KEY: ${ALPACA_SECRET_KEY:-}
       # Optional further Alpaca keys (KEY_ID:SECRET, comma separated) that share the load.
       ALPACA_EXTRA_KEYS: ${ALPACA_EXTRA_KEYS:-}
+      # Optional pairs whose order books are recorded for the order book heatmap (see README);
+      # empty means BTCUSDT,ETHUSDT, "off" records none.
+      ORDERBOOK_SYMBOLS: ${ORDERBOOK_SYMBOLS:-}
       # Traefik sets X-Real-Ip to the client address and overwrites values sent by clients.
       CLIENT_IP_HEADER: X-Real-Ip
       # Passkeys (mandatory second sign-in step) are bound to the hostname in the browser's

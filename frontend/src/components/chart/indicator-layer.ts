@@ -54,7 +54,7 @@ export class IndicatorLayer {
    */
   sync(indicators: readonly RenderedIndicator[], candles: readonly Candle[], liveTick: boolean): void {
     // Profiles are drawn by the volume profile layer, not as series.
-    const visible = indicators.filter((indicator) => indicator.config.visible && indicator.definition.render !== "profile");
+    const visible = indicators.filter((indicator) => indicator.config.visible && (indicator.definition.render ?? "series") === "series");
     const structureKey = JSON.stringify(visible.map(({ config }) => [config.id, config.type, config.plots, this.pricePrecision]));
     let canPatch = liveTick;
     if (structureKey !== this.structureKey) {

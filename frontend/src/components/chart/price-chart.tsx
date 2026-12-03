@@ -3,7 +3,7 @@
 /**
  * Canvas price chart built on lightweight-charts: one main series in the chosen style, a volume
  * histogram in the lower fifth, crosshair, live updates, history paging at the left edge, the
- * indicator panes, volume profiles and the drawing layer.
+ * indicator panes, volume profiles, the liquidity heatmaps and the drawing layer.
  * Colours come from the page's CSS variables so the chart matches the design tokens.
  */
 import {
@@ -39,6 +39,7 @@ import type { Drawing, DrawingKind } from "@/features/drawings/types";
 import { attachAxisWheel } from "./axis-wheel";
 import { attachPriceDrag } from "./price-drag";
 import { DrawingLayer } from "./drawing-layer";
+import { HeatmapLayer } from "./heatmap-layer";
 import { IndicatorLayer, type RenderedIndicator } from "./indicator-layer";
 import { VolumeProfileLayer } from "./volume-profile-layer";
 
@@ -142,6 +143,7 @@ export function PriceChart(props: PriceChartProps) {
   const indicatorLayerRef = useRef<IndicatorLayer | null>(null);
   const drawingLayerRef = useRef<DrawingLayer | null>(null);
   const profileLayerRef = useRef<VolumeProfileLayer | null>(null);
+  const heatmapLayerRef = useRef<HeatmapLayer | null>(null);
   const renderedRef = useRef<{ chartType: ChartType; first: number; last: number; length: number } | null>(null);
   const markersRef = useRef<{ series: ISeriesApi<SeriesType>; api: ISeriesMarkersPluginApi<Time> } | null>(null);
   const levelLinesRef = useRef<{ series: ISeriesApi<SeriesType>; lines: IPriceLine[] } | null>(null);
@@ -224,6 +226,7 @@ export function PriceChart(props: PriceChartProps) {
     volumeRef.current = volume;
     indicatorLayerRef.current = new IndicatorLayer(chart, 2);
     profileLayerRef.current = new VolumeProfileLayer(chart);
+    heatmapLayerRef.current = new HeatmapLayer(chart);
     drawingLayerRef.current = new DrawingLayer(
       chart,
       container,
@@ -244,6 +247,8 @@ export function PriceChart(props: PriceChartProps) {
       drawingLayerRef.current = null;
       profileLayerRef.current?.destroy();
       profileLayerRef.current = null;
+      heatmapLayerRef.current?.destroy();
+      heatmapLayerRef.current = null;
       indicatorLayerRef.current?.destroy();
       indicatorLayerRef.current = null;
       chart.unsubscribeCrosshairMove(handleCrosshair);
@@ -308,10 +313,12 @@ export function PriceChart(props: PriceChartProps) {
       if (mainRef.current) {
         drawingLayerRef.current?.detach();
         profileLayerRef.current?.detach();
+        heatmapLayerRef.current?.detach();
         chart.removeSeries(mainRef.current);
       }
       mainRef.current = addMainSeries(chart, chartType, colors, pricePrecision);
       profileLayerRef.current?.attachTo(mainRef.current);
+      heatmapLayerRef.current?.attachTo(mainRef.current);
       drawingLayerRef.current?.attachTo(mainRef.current);
       renderedRef.current = null;
     }
@@ -426,6 +433,11 @@ export function PriceChart(props: PriceChartProps) {
       labels,
     });
   }, [symbol, items, selectedId, hidden, tool, magnet, candles, barSeconds, labels, locale, pricePrecision, chartType]);
+
+  // Liquidity heatmaps behind the candles; after the data effect, which attaches the layer.
+  useEffect(() => {
+    heatmapLayerRef.current?.update(indicators, candles, barSeconds);
+  }, [indicators, candles, barSeconds, chartType]);
 
   return <div ref={containerRef} className="h-full w-full" />;
 }

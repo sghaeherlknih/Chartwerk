@@ -27,7 +27,7 @@ export function ExportDialog({ open, onOpenChange, symbol, interval, candles, in
   const ti = useTranslations("indicators");
   const locale = useLocale();
   const [format, setFormat] = useState<CsvFormat>(locale.startsWith("de") ? "excel" : "standard");
-  const exported = indicators.filter((indicator) => indicator.config.visible && indicator.definition.render !== "profile");
+  const exported = indicators.filter((indicator) => indicator.config.visible && (indicator.definition.render ?? "series") === "series");
 
   function download() {
     const columns: CsvColumn[] = exported.flatMap(({ config, definition, output }) => {
