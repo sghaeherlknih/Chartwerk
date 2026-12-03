@@ -244,7 +244,7 @@ func (c *alpacaClient) getWith(ctx context.Context, key *alpacaKey, path string,
 	request.Header.Set("APCA-API-SECRET-KEY", key.credentials.SecretKey)
 	response, err := c.http.Do(request)
 	if err != nil {
-		c.breaker.failure()
+		c.breaker.failed(ctx)
 		// The error names the URL (path and query only: no credentials are part of it).
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
@@ -256,7 +256,7 @@ func (c *alpacaClient) getWith(ctx context.Context, key *alpacaKey, path string,
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxBytes+1))
 	if err != nil {
-		c.breaker.failure()
+		c.breaker.failed(ctx)
 		return fmt.Errorf("%w: read body: %v", ErrUnavailable, err)
 	}
 	if int64(len(body)) > maxBytes {

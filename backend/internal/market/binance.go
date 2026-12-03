@@ -189,7 +189,7 @@ func (c *binanceClient) get(ctx context.Context, path string, query url.Values, 
 	request.Header.Set("Accept", "application/json")
 	response, err := c.http.Do(request)
 	if err != nil {
-		c.breaker.failure()
+		c.breaker.failed(ctx)
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	defer func() { _ = response.Body.Close() }()
@@ -199,7 +199,7 @@ func (c *binanceClient) get(ctx context.Context, path string, query url.Values, 
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxBytes+1))
 	if err != nil {
-		c.breaker.failure()
+		c.breaker.failed(ctx)
 		return fmt.Errorf("%w: read body: %v", ErrUnavailable, err)
 	}
 	if int64(len(body)) > maxBytes {

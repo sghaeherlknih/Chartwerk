@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -11,7 +12,10 @@ import (
 	"backend/internal/security"
 )
 
-const eventInternalError = "request.internal_error"
+const (
+	eventInternalError  = "request.internal_error"
+	eventClientCanceled = "request.client_canceled"
+)
 
 // accountErrorResponse describes how one accounts error is presented to the client.
 type accountErrorResponse struct {
@@ -66,8 +70,15 @@ func writeKnownAccountError(w http.ResponseWriter, r *http.Request, err error) b
 	return false
 }
 
-// logInternalError records an unexpected failure. The error text goes to the log only.
+// logInternalError records an unexpected failure. The error text goes to the log only. A request
+// the client gave up on (a closed tab, a reload) failed for that reason; it is logged at debug level
+// so it does not read like an outage.
 func logInternalError(logger *logging.Logger, r *http.Request, operation string, err error) {
+	if errors.Is(r.Context().Err(), context.Canceled) {
+		logger.Debug(r.Context(), eventClientCanceled, "request canceled by the client",
+			slog.String("operation", operation), slog.String("error", err.Error()))
+		return
+	}
 	logger.Error(r.Context(), eventInternalError, "request failed unexpectedly",
 		slog.String("operation", operation), slog.String("error", err.Error()))
 }

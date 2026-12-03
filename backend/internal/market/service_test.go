@@ -214,6 +214,30 @@ func TestProviderFailuresOpenTheCircuitBreaker(t *testing.T) {
 	assert.Equal(t, callsBefore, provider.klineCalls.Load(), "an open breaker stops calls to the failing provider")
 }
 
+func TestRequestsTheCallerCanceledLeaveTheCircuitBreakerClosed(t *testing.T) {
+	provider := newFakeProvider(t)
+	service, _ := newTestService(t, provider)
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// A reload while the catalog loads, then quick symbol switches while candles load.
+	for range breakerThreshold + 1 {
+		_, err := service.Symbol(canceled, "BTCUSDT")
+		require.Error(t, err)
+	}
+	_, err := service.Symbol(context.Background(), "BTCUSDT")
+	require.NoError(t, err, "the catalog still loads for the next caller")
+	for i := range breakerThreshold + 1 {
+		_, err = service.Candles(canceled, "BTCUSDT", "5m", 10+i, time.Time{})
+		require.Error(t, err)
+	}
+	callsBefore := provider.klineCalls.Load()
+	_, err = service.Candles(context.Background(), "BTCUSDT", "5m", 50, time.Time{})
+
+	require.NoError(t, err)
+	assert.Equal(t, callsBefore+1, provider.klineCalls.Load(), "the provider is still asked")
+}
+
 func TestRateLimitResponsesPauseRequests(t *testing.T) {
 	provider := newFakeProvider(t)
 	service, _ := newTestService(t, provider)

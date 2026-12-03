@@ -1,6 +1,8 @@
 package market
 
 import (
+	"context"
+	"errors"
 	"sync"
 	"time"
 )
@@ -45,6 +47,16 @@ func (b *breaker) failure() {
 		b.openUntil = b.now().Add(b.cooldown)
 		b.failures = 0
 	}
+}
+
+// failed records a call that got no answer, unless its caller gave up on it: a cancelled context
+// (a closed tab, a reload, a switched symbol) says nothing about the provider, and counting it would
+// let a few impatient clients cut every user off the provider for the cooldown.
+func (b *breaker) failed(ctx context.Context) {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
+	b.failure()
 }
 
 // openFor rejects calls for d, e.g. when the provider asks the client to back off.

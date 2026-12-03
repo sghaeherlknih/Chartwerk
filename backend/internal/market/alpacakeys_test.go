@@ -40,6 +40,22 @@ func readSnapshots(t *testing.T, stocks *Stocks, n int) {
 	}
 }
 
+func TestStockRequestsTheCallerCanceledLeaveTheCircuitBreakerClosed(t *testing.T) {
+	stocks, provider, _ := newPooledStocks(t, testCredentials)
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	for range breakerThreshold + 1 {
+		_, err := stocks.client.snapshots(canceled, []string{"AAPL"})
+		require.Error(t, err)
+	}
+	asked := len(provider.Requests())
+	_, err := stocks.client.snapshots(context.Background(), []string{"AAPL"})
+
+	require.NoError(t, err)
+	assert.Len(t, provider.Requests(), asked+1, "the provider is still asked")
+}
+
 func TestStockRequestsAreSpreadOverAllKeys(t *testing.T) {
 	stocks, provider, _ := newPooledStocks(t, testCredentials, testCredentials2, testCredentials3)
 
