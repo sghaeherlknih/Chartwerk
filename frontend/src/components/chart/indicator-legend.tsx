@@ -56,7 +56,7 @@ export function IndicatorLegend({ indicators, index, pricePrecision, onToggle, o
               <li key={config.id} className={cn("group pointer-events-auto flex items-center gap-2", !config.visible && "opacity-50")}>
                 <span className="text-foreground">{label}</span>
                 {error ? (
-                  <span role="alert" className="max-w-56 truncate text-destructive" title={error}>
+                  <span role="alert" className="max-w-72 min-w-0 leading-tight text-destructive">
                     {error}
                   </span>
                 ) : null}

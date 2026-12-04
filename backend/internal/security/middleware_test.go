@@ -108,6 +108,24 @@ func TestRequireSessionHidesLookupFailures(t *testing.T) {
 	assert.Contains(t, logs.String(), "auth.session_lookup_failed")
 }
 
+func TestRequireSessionRejectsCanceledRequestsWithoutAnErrorLog(t *testing.T) {
+	var logs bytes.Buffer
+	sessions := fakeSessions{err: errors.New("get active session: context canceled")}
+	next := &okHandler{}
+	handler := security.RequireSession(sessions, logging.New(&logs, slog.LevelDebug))(next)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, newRequest(http.MethodGet, security.NewSessionToken(), "").WithContext(ctx))
+
+	assert.False(t, next.reached)
+	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
+	assert.Contains(t, logs.String(), `"event":"request.client_canceled"`)
+	assert.NotContains(t, logs.String(), "auth.session_lookup_failed")
+	assert.NotContains(t, logs.String(), `"severity":"ERROR"`)
+}
+
 func TestRequireSessionNeverLogsTheToken(t *testing.T) {
 	var logs bytes.Buffer
 	token := security.NewSessionToken()

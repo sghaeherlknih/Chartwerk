@@ -26,6 +26,9 @@ const (
 	eventSessionLookup   = "auth.session_lookup_failed"
 )
 
+// eventClientCanceled marks a request the client gave up on (a closed tab, a reload).
+const eventClientCanceled = "request.client_canceled"
+
 // ErrSessionNotFound is returned by a SessionAuthenticator for unknown or expired sessions.
 var ErrSessionNotFound = errors.New("session not found or expired")
 
@@ -88,7 +91,14 @@ func RequireSession(sessions SessionAuthenticator, logger *logging.Logger) func(
 				return
 			}
 			if err != nil {
-				logger.Error(r.Context(), eventSessionLookup, "session lookup failed", slog.String("error", err.Error()))
+				// Still rejected. A lookup that failed because the client went away is no outage,
+				// so it is logged at debug level like every other canceled request.
+				if errors.Is(r.Context().Err(), context.Canceled) {
+					logger.Debug(r.Context(), eventClientCanceled, "request canceled by the client",
+						slog.String("operation", "session lookup"), slog.String("error", err.Error()))
+				} else {
+					logger.Error(r.Context(), eventSessionLookup, "session lookup failed", slog.String("error", err.Error()))
+				}
 				apierror.Internal(w, r)
 				return
 			}
