@@ -44,12 +44,34 @@ const MAX_BUCKETS = 1_000_000;
 /** Readings of the open interest for a lookback in days: the period and how many readings. */
 export type LiquidationWindow = { period: string; seconds: number; points: number };
 
-/** Short lookbacks use finer readings; the provider keeps about 30 days. */
+/** How far the provider's own history of the open interest reaches (it keeps about 30 days). */
+export const PROVIDER_DAYS = 29;
+/** The longest lookback: the backend records the open interest of some contracts for longer. */
+export const MAX_LOOKBACK_DAYS = 365;
+
+/**
+ * Short lookbacks use finer readings. One request holds at most 1000 readings and 1000 bars, so
+ * lookbacks beyond the provider's month read four-hourly (up to 150 days) or twelve-hourly ones.
+ */
 export function liquidationWindow(days: number): LiquidationWindow {
-  const whole = Math.max(1, Math.min(29, Math.round(days)));
+  const whole = Math.max(1, Math.min(MAX_LOOKBACK_DAYS, Math.round(days)));
   if (whole <= 2) return { period: "5m", seconds: 300, points: whole * 288 };
   if (whole <= 7) return { period: "15m", seconds: 900, points: whole * 96 };
-  return { period: "1h", seconds: 3600, points: whole * 24 };
+  if (whole <= PROVIDER_DAYS) return { period: "1h", seconds: 3600, points: whole * 24 };
+  if (whole <= 150) return { period: "4h", seconds: 14_400, points: whole * 6 };
+  return { period: "12h", seconds: 43_200, points: whole * 2 };
+}
+
+/**
+ * Whole days the readings reach back when they end before the lookback begins (the recording is
+ * younger, or only the provider's month is there); null when they cover it.
+ */
+export function shortfallDays(points: readonly OpenInterestPoint[], window: LiquidationWindow): number | null {
+  if (points.length === 0 || points.length >= window.points) {
+    return null;
+  }
+  const covered = points[points.length - 1].time - points[0].time + window.seconds;
+  return Math.max(0, Math.floor(covered / 86_400));
 }
 
 /** Rounds a positive value to 1, 2, 2.5 or 5 times a power of ten (round bucket edges). */
@@ -100,13 +122,13 @@ export function estimateLiquidations(points: readonly OpenInterestPoint[], candl
   if (!levels) {
     return null;
   }
-  const barAt = new Map(candles.map((candle) => [candle.time, candle]));
   const columns: LevelColumn[] = [];
   for (let i = 1; i < points.length; i++) {
     const previous = points[i - 1];
     const current = points[i];
-    // The bar between the two readings: first the levels it reached, then the positions opened in it.
-    const bar = barAt.get(previous.time);
+    // The bars between the two readings (more than one where readings are missing): first the
+    // levels they reached, then the positions opened in them, spread over their common range.
+    const bar = spanOf(candles, firstAtOrAfter(candles, previous.time), firstAtOrAfter(candles, current.time));
     if (bar) {
       levels.longs.clearFrom(longsReachedFrom(bar.low, step));
       levels.shorts.clearUpTo(shortsReachedTo(bar.high, step));
@@ -233,6 +255,20 @@ function withoutReached(column: LevelColumn, bar: Candle): LevelColumn {
   if (lower.length === 0) lowerFrom = 0;
   if (upper.length === 0) upperFrom = 0;
   return { time: column.time, step, lowerFrom, lower, upperFrom, upper };
+}
+
+/** The bars `from` to `to` (exclusive) as one: their lowest low, highest high and last close; null without bars. */
+function spanOf(bars: readonly Candle[], from: number, to: number): { low: number; high: number; close: number } | null {
+  if (from >= to) {
+    return null;
+  }
+  let low = bars[from].low;
+  let high = bars[from].high;
+  for (let i = from + 1; i < to; i++) {
+    if (bars[i].low < low) low = bars[i].low;
+    if (bars[i].high > high) high = bars[i].high;
+  }
+  return { low, high, close: bars[to - 1].close };
 }
 
 /** Index of the first bar that opens at or after the time. */

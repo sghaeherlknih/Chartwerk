@@ -1253,6 +1253,8 @@
   },
   "liquidity": {
     "fromPerpetual": "Estimated from the {perpetual} perpetual.",
+    "shortHistory": "{days, plural, =0 {The data does not reach back a full day yet.} one {The data reaches back # day.} other {The data reaches back # days.}}",
+    "notRecordedContract": "The data reaches back {days, plural, one {# day} other {# days}}: {perpetual} is not recorded.",
     "cryptoOnly": "Crypto pairs only.",
     "noFutures": "There is no futures data for this pair.",
     "notRecorded": "The order book of {symbol} is not recorded (recorded: {symbols}).",

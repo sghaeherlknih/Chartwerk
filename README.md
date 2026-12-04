@@ -12,7 +12,7 @@ Nutzerverwaltung, Weboberfläche für PC und Handy, am Handy als App installierb
 | **Charts** | Live-Kerzen per Server-Sent Events. Zeitrahmen von 1 Sekunde bis 1 Monat, dazu eigene wie 5s, 45m, 10h oder 2W (aus kleineren Kerzen gebaut). Acht Darstellungen (Kerzen, Hohlkerzen, Balken, Linie, Stufenlinie, Fläche, Baseline, Heikin Ashi). Skala automatisch, logarithmisch oder in Prozent. Den Chart in alle Richtungen ziehen: nach oben oder unten verschiebt die Preise und schaltet die automatische Skala aus (**A** schaltet sie wieder ein). Mausrad über der Preisachse streckt die Preise. Ältere Kerzen laden beim Zurückscrollen nach. |
 | **Layouts** | 1, 2 nebeneinander, 2 übereinander oder 4 Charts, jeder mit eigenem Symbol, Zeitrahmen und Indikatoren. Am Handy Umschalten per Reiter. |
 | **Indikatoren** | 29 Stück: SMA, EMA, WMA, HMA, VWMA, VWAP, Bollinger, Keltner, Donchian, Envelope, Ichimoku, Parabolic SAR, Supertrend, ADX, Aroon, RSI, MACD, Stochastik, Stoch-RSI, CCI, Williams %R, Momentum, ROC, Awesome Oscillator, ATR, MFI, OBV, CMF und Volumenprofil des sichtbaren Bereichs. Jeweils mit Einstellungen und Farben. |
-| **Liquidität** | Zwei Heatmaps hinter den Kerzen, für Krypto-Paare, im Indikator-Menü unter „Liquidität“. **Liquidations-Heatmap (geschätzt):** wo gehebelte Futures-Positionen vermutlich liquidiert würden, berechnet aus dem Open Interest des Binance-Perpetuals (bis 29 Tage zurück). **Orderbuch-Heatmap:** wo Kauf- und Verkaufsorders im Orderbuch liegen, vom Backend jede Minute aufgezeichnet. Beide mit Kontrast-Regler. Eine Stelle behält ihre Farbe beim Zoomen und Verschieben: Die Farbe hängt nur von ihrem Wert ab, das stärkste Hundertstel aller Zellen ist voll gefärbt. Auf Charts mit kürzeren Kerzen endet eine Liquidationsstufe genau an der Kerze, die sie erreicht hat. |
+| **Liquidität** | Zwei Heatmaps hinter den Kerzen, für Krypto-Paare, im Indikator-Menü unter „Liquidität“. **Liquidations-Heatmap (geschätzt):** wo gehebelte Futures-Positionen vermutlich liquidiert würden, berechnet aus dem Open Interest des Binance-Perpetuals (bis 29 Tage zurück, für die vom Backend aufgezeichneten Perpetuals bis 365 Tage). **Orderbuch-Heatmap:** wo Kauf- und Verkaufsorders im Orderbuch liegen, vom Backend jede Minute aufgezeichnet. Beide mit Kontrast-Regler. Eine Stelle behält ihre Farbe beim Zoomen und Verschieben: Die Farbe hängt nur von ihrem Wert ab, das stärkste Hundertstel aller Zellen ist voll gefärbt. Auf Charts mit kürzeren Kerzen endet eine Liquidationsstufe genau an der Kerze, die sie erreicht hat. |
 | **Zeichnen** | 40 Werkzeuge in 8 Gruppen. **Linien:** Trendlinie, Strahl, verlängerte Linie, Info-Linie, Trendwinkel, Pfeil, Horizontale, horizontaler Strahl, Vertikale, Fadenkreuz-Linie. **Kanäle:** Parallel-, Regressionskanal, Pitchfork. **Fibonacci und Gann:** Retracement, trendbasierte Extension, Zeitzonen, Fächer, Gann-Fächer, Gann-Box. **Muster:** XABCD, ABCD, Kopf und Schultern, Elliott-Impuls- und -Korrekturwelle. **Formen:** Rechteck, Ellipse, Kreis, Dreieck, Pinsel, Textmarker. **Text:** Textmarke, Sprechblase, Preismarke. **Messen:** Messen, Preis- und Zeitspanne, Long- und Short-Position. **Volumen:** verankerter VWAP, Volumenprofil für einen festen Bereich. Jede Gruppe merkt sich das zuletzt benutzte Werkzeug; Pfeil, Rechtsklick oder langes Tippen öffnet die ganze Liste. Die Stufen der Fibonacci-Werkzeuge lassen sich anpassen: Wert, Sichtbarkeit und Farbe jeder Stufe, eigene Stufen dazu (höchstens 24). Magnet, Sperren, Rückgängig, gespeichert pro Symbol. |
 | **Meine Käufe** | Optional, mit BTCTracker auf demselben Server: Im BTCEUR- und BTCUSD-Chart markiert ein Pfeil jeden noch gehaltenen Bitcoin-Kauf, eine gestrichelte Linie zeigt den Durchschnittskaufkurs. Die Liste „Meine Käufe" unter dem Chart zeigt je Kauf Datum, Menge, Kaufkurs, Kosten, aktuellen Wert, Gewinn oder Verlust in Euro bzw. Dollar und Prozent und ab wann er steuerfrei ist, dazu die Summen. Pfeile und Linie lassen sich ausblenden. Nur für ein Konto. |
 | **Watchlists** | Mehrere Listen mit Live-Kursen und 24h-Änderung, sortierbar. |
@@ -248,6 +248,24 @@ ORDERBOOK_SYMBOLS=BTCUSDT,ETHUSDT,SOLUSDT
 Höchstens 5 Paare: Jedes kostet 250 der 6000 Gewichtspunkte, die Binance pro Minute und IP-Adresse erlaubt.
 `ORDERBOOK_SYMBOLS=off` schaltet die Aufzeichnung ab. Danach den Stack neu starten (`up -d`).
 
+### Open Interest für die Liquidations-Heatmap
+
+Binance bewahrt den Open Interest der Perpetuals nur etwa einen Monat auf. Damit die Liquidations-Heatmap weiter
+zurückblicken kann (bis 365 Tage), speichert das Backend die stündlichen Werte einiger Kontrakte selbst und hebt sie
+400 Tage auf. Beim ersten Start holt es den Monat nach, den Binance noch hat; danach fragt es etwa einmal pro
+Stunde und Kontrakt, nach einer Pause nur die fehlenden Stunden. Standard sind `BTCUSDT` und `ETHUSDT`; andere
+Kontrakte in der `.env`:
+
+```sh
+FUTURES_SYMBOLS=BTCUSDT,ETHUSDT,SOLUSDT
+```
+
+Gemeint sind die Namen der Perpetuals bei Binance Futures: Für BTCEUR zählt `BTCUSDT`, für PEPEUSDT
+`1000PEPEUSDT`. Höchstens 20 Kontrakte; `FUTURES_SYMBOLS=off` schaltet die Aufzeichnung ab. Danach den Stack neu
+starten (`up -d`). Rückblicke bis 29 Tage kommen wie bisher in feinen Schritten (5, 15 oder 60 Minuten), längere
+in Schritten von 4 Stunden (bis 150 Tage) oder 12 Stunden. Reichen die Daten nicht so weit zurück wie eingestellt,
+sagt die Legende der Heatmap, wie weit sie reichen, und ob der Kontrakt überhaupt aufgezeichnet wird.
+
 ### Brücke zu BTCTracker
 
 Läuft BTCTracker auf demselben Server, zeigt Chartwerk die dort noch gehaltenen Bitcoin-Käufe eines Kontos im
@@ -377,7 +395,10 @@ sind, müssen erhalten bleiben.
 - Die Liquidations-Heatmap ist eine Schätzung, keine echten Positionsdaten: Sie nimmt an, dass neue Positionen
   zu festen Anteilen mit 5-, 10-, 20-, 25-, 50-, 75- und 100-fachem Hebel eröffnet werden, und zwar irgendwo in
   der Spanne der Kerze, in der der Open Interest gestiegen ist (die meisten nahe ihrem mittleren Kurs). Sie
-  kennt nur Positionen aus dem gewählten Zeitraum (höchstens 29 Tage, so weit reicht der Open Interest bei Binance). Für
+  kennt nur Positionen aus dem gewählten Zeitraum: höchstens 29 Tage, so weit reicht der Open Interest bei Binance,
+  für die aufgezeichneten Kontrakte (`FUTURES_SYMBOLS`) bis 365 Tage. Deren Historie wächst erst ab der
+  Installation, dazu kommt der Monat, den Binance beim ersten Start nachliefert. Über 29 Tage rechnet die Schätzung
+  mit 4- oder 12-Stunden-Schritten, also gröber. Für
   Paare ohne eigenes Perpetual bei Binance Futures (etwa BTCEUR) nimmt sie das USDT-Perpetual der
   Basiswährung (BTCUSDT) und rechnet mit den Kursen des Charts; die Legende nennt dann das Perpetual.
   Bewegt sich der Wechselkurs im Zeitraum, verschieben sich diese Levels leicht. Hat die Basiswährung gar

@@ -1253,6 +1253,8 @@
   },
   "liquidity": {
     "fromPerpetual": "Geschätzt aus dem Perpetual {perpetual}.",
+    "shortHistory": "{days, plural, =0 {Die Daten reichen noch keinen ganzen Tag zurück.} one {Die Daten reichen # Tag zurück.} other {Die Daten reichen # Tage zurück.}}",
+    "notRecordedContract": "Die Daten reichen {days, plural, one {# Tag} other {# Tage}} zurück: {perpetual} wird nicht aufgezeichnet.",
     "cryptoOnly": "Nur für Krypto-Paare.",
     "noFutures": "Für dieses Paar gibt es keine Futures-Daten.",
     "notRecorded": "Das Orderbuch von {symbol} wird nicht aufgezeichnet (aufgezeichnet: {symbols}).",

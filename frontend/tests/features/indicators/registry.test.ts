@@ -59,6 +59,15 @@ describe("sanitizeIndicatorConfig", () => {
 
     expect(config?.plots.value).toEqual({ color: "#ff00aa", width: 3 });
   });
+
+  it("lets the liquidation heatmap look back up to a year", () => {
+    const lookback = (days: number) => sanitizeIndicatorConfig({ id: "abc", type: "liqHeatmap", inputs: { days } })?.inputs.days;
+
+    expect(lookback(365)).toBe(365);
+    expect(lookback(90)).toBe(90);
+    expect(lookback(366)).toBe(7);
+    expect(lookback(0)).toBe(7);
+  });
 });
 
 describe("computeIndicator and labels", () => {

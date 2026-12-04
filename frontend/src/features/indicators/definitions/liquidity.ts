@@ -3,6 +3,7 @@
  * perpetual futures and the recorded order book. Their data comes from the backend
  * (features/liquidity), not from the bars, so compute returns nothing; the heatmap layer draws them.
  */
+import { MAX_LOOKBACK_DAYS } from "@/features/liquidity/liquidation-model";
 import type { IndicatorDefinition } from "../types";
 import { COLORS } from "./shared";
 
@@ -15,8 +16,9 @@ export const liquidityIndicators: IndicatorDefinition[] = [
     placement: "overlay",
     render: "heatmap",
     format: "volume",
-    // The lookback: positions opened before it are not in the estimate. The provider keeps 30 days.
-    inputs: [{ key: "days", kind: "int", default: 7, min: 1, max: 29 }, contrast],
+    // The lookback: positions opened before it are not in the estimate. The provider keeps 30 days;
+    // for the contracts the backend records, the history reaches back up to a year.
+    inputs: [{ key: "days", kind: "int", default: 7, min: 1, max: MAX_LOOKBACK_DAYS }, contrast],
     plots: [],
     compute: () => ({ plots: {} }),
   },

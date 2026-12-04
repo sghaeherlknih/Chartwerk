@@ -6,7 +6,7 @@ import type { Candle } from "@/features/chart/types";
 import { createIndicatorConfig, findIndicator } from "@/features/indicators/registry";
 import type { RenderedIndicator } from "@/features/indicators/types";
 import { LIQUIDITY_REFRESH_MS, useLiquidityHeatmaps } from "@/features/liquidity/use-liquidity";
-import type { OrderBookColumn } from "@/features/liquidity/types";
+import type { OpenInterestPoint, OrderBookColumn } from "@/features/liquidity/types";
 import de from "../../../locales/de.json";
 import { errorResponse, jsonResponse, mockFetchWith, type FetchCall } from "../../support/render";
 
@@ -18,9 +18,10 @@ function wrapper({ children }: { children: ReactNode }) {
   );
 }
 
-function indicator(type: string, visible = true): RenderedIndicator {
+function indicator(type: string, visible = true, inputs: Record<string, number> = {}): RenderedIndicator {
   const definition = findIndicator(type)!;
-  return { config: { ...createIndicatorConfig(definition, type), visible }, definition, output: { plots: {} } };
+  const config = createIndicatorConfig(definition, type);
+  return { config: { ...config, inputs: { ...config.inputs, ...inputs }, visible }, definition, output: { plots: {} } };
 }
 
 const bar = (time: number, close = 100): Candle => ({ time, open: close, high: close + 0.2, low: close - 0.2, close, volume: 1 });
@@ -29,18 +30,37 @@ const context = { symbol: "BTCUSDT", interval: "1m", barSeconds: 60, candles: [b
 
 const symbolInfo = { symbol: "BTCUSDT", base: "BTC", quote: "USDT", pricePrecision: 2, assetClass: "crypto" };
 
-/** Synthetic open interest every 15 minutes, growing by 10 contracts each time (no real data). */
-const openInterest = Array.from({ length: 4 }, (_, i) => ({ time: 1_799_997_300 + i * 900, openInterest: 1000 + i * 10, value: (1000 + i * 10) * 100 }));
+const PERIOD_SECONDS: Record<string, number> = { "5m": 300, "15m": 900, "1h": 3600, "4h": 14_400, "12h": 43_200 };
+/** The newest synthetic reading, on a full twelve hours. */
+const NEWEST = 1_799_971_200;
+
+/** Synthetic open interest of a period up to NEWEST, growing by 10 contracts each time (no real data). */
+function readings(period: string, count: number): OpenInterestPoint[] {
+  const seconds = PERIOD_SECONDS[period];
+  return Array.from({ length: count }, (_, i) => ({ time: NEWEST - (count - 1 - i) * seconds, openInterest: 1000 + i * 10, value: (1000 + i * 10) * 100 }));
+}
 
 const book = (time: number): OrderBookColumn => ({ time, step: 0.05, bidsFrom: 1990, bids: [1, 2], asksFrom: 2000, asks: [3] });
 
-function answer(call: FetchCall, books: (call: FetchCall) => Response = () => jsonResponse(200, { recorded: true, symbols: ["BTCUSDT"], columns: [book(60)] })): Response {
+/**
+ * Answers like the backend: as many readings as asked for (the contract is recorded) unless
+ * `interest` says otherwise, and the bars of the same period.
+ */
+function answer(
+  call: FetchCall,
+  books: (call: FetchCall) => Response = () => jsonResponse(200, { recorded: true, symbols: ["BTCUSDT"], columns: [book(60)] }),
+  interest: { perpetual?: string; recorded?: boolean; count?: number; value?: number } = {},
+): Response {
   const url = new URL(call.url, "http://chartwerk.test");
+  const period = url.searchParams.get("period") ?? url.searchParams.get("interval") ?? "";
+  const limit = Number(url.searchParams.get("limit"));
   switch (url.pathname) {
-    case "/api/v1/market/open-interest":
-      return jsonResponse(200, { symbol: url.searchParams.get("symbol"), period: url.searchParams.get("period"), perpetual: url.searchParams.get("symbol"), points: openInterest });
+    case "/api/v1/market/open-interest": {
+      const points = readings(period, Math.min(limit, interest.count ?? limit)).map((point) => (interest.value === undefined ? point : { ...point, value: interest.value }));
+      return jsonResponse(200, { symbol: url.searchParams.get("symbol"), period, perpetual: interest.perpetual ?? url.searchParams.get("symbol"), recorded: interest.recorded ?? true, points });
+    }
     case "/api/v1/market/candles":
-      return jsonResponse(200, { symbol: symbolInfo, interval: "15m", candles: openInterest.map((point) => bar(point.time)), hasMore: true });
+      return jsonResponse(200, { symbol: symbolInfo, interval: period, candles: readings(period, limit - 1).map((point) => bar(point.time)), hasMore: true });
     case "/api/v1/market/orderbook":
       return books(call);
     default:
@@ -81,7 +101,7 @@ describe("useLiquidityHeatmaps", () => {
       "/api/v1/market/open-interest?symbol=BTCUSDT&period=15m&limit=672",
     ]);
     expect(result.current[1].heatmap).toMatchObject({ period: 900, extendLast: true });
-    expect(result.current[1].heatmap?.columns).toHaveLength(3);
+    expect(result.current[1].heatmap?.columns).toHaveLength(671);
     expect(result.current[1].error).toBeUndefined();
     expect(result.current[1].note).toBeUndefined();
     expect(result.current[0]).toBe(indicators[0]);
@@ -89,17 +109,54 @@ describe("useLiquidityHeatmaps", () => {
 
   it("estimates a pair without a perpetual of its own from the base asset's contract and says so", async () => {
     // The BTCUSDT contracts stand for BTCEUR: the same readings, without a value in EUR.
-    const readings = openInterest.map((point) => ({ ...point, value: 0 }));
-    mockFetchWith((call) =>
-      call.url.includes("/open-interest") ? jsonResponse(200, { symbol: "BTCEUR", period: "15m", perpetual: "BTCUSDT", points: readings }) : answer(call),
-    );
+    mockFetchWith((call) => answer(call, undefined, { perpetual: "BTCUSDT", value: 0 }));
 
     const { result } = renderHook(() => useLiquidityHeatmaps([indicator("liqHeatmap")], { ...context, symbol: "BTCEUR" }), { wrapper });
 
     await waitFor(() => expect(result.current[0].heatmap).toBeDefined());
-    expect(result.current[0].heatmap?.columns).toHaveLength(3);
+    expect(result.current[0].heatmap?.columns).toHaveLength(671);
     expect(result.current[0].note).toBe("Geschätzt aus dem Perpetual BTCUSDT.");
     expect(result.current[0].error).toBeUndefined();
+  });
+
+  it("reads four-hourly readings and bars for a lookback beyond the provider's month", async () => {
+    const calls = mockFetchWith((call) => answer(call));
+
+    const { result } = renderHook(() => useLiquidityHeatmaps([indicator("liqHeatmap", true, { days: 60 })], context), { wrapper });
+
+    await waitFor(() => expect(result.current[0].heatmap).toBeDefined());
+    expect(calls.map((call) => call.url).sort()).toEqual([
+      "/api/v1/market/candles?symbol=BTCUSDT&interval=4h&limit=361",
+      "/api/v1/market/open-interest?symbol=BTCUSDT&period=4h&limit=360",
+    ]);
+    expect(result.current[0].heatmap).toMatchObject({ period: 14_400 });
+    expect(result.current[0].note).toBeUndefined();
+  });
+
+  it("says how far a young recording reaches back", async () => {
+    // Recorded for 34 days: 204 of the 360 four-hourly readings of 60 days.
+    mockFetchWith((call) => answer(call, undefined, { count: 34 * 6 }));
+
+    const { result } = renderHook(() => useLiquidityHeatmaps([indicator("liqHeatmap", true, { days: 60 })], context), { wrapper });
+
+    await waitFor(() => expect(result.current[0].note).toBe("Die Daten reichen 34 Tage zurück."));
+    expect(result.current[0].heatmap?.columns).toHaveLength(203);
+  });
+
+  it("says when the contract is not recorded and only the provider's month is there", async () => {
+    mockFetchWith((call) => answer(call, undefined, { perpetual: "BTCUSDT", recorded: false, count: 30 * 6, value: 0 }));
+
+    const { result } = renderHook(() => useLiquidityHeatmaps([indicator("liqHeatmap", true, { days: 90 })], { ...context, symbol: "BTCEUR" }), { wrapper });
+
+    await waitFor(() => expect(result.current[0].note).toBe("Geschätzt aus dem Perpetual BTCUSDT. Die Daten reichen 30 Tage zurück: BTCUSDT wird nicht aufgezeichnet."));
+  });
+
+  it("does not blame the recording for a young contract within the provider's month", async () => {
+    mockFetchWith((call) => answer(call, undefined, { recorded: false, count: 96 * 3 }));
+
+    const { result } = renderHook(() => useLiquidityHeatmaps([indicator("liqHeatmap", true, { days: 7 })], context), { wrapper });
+
+    await waitFor(() => expect(result.current[0].note).toBe("Die Daten reichen 3 Tage zurück."));
   });
 
   it("says when a pair has no perpetual futures", async () => {

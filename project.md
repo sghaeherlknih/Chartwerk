@@ -19,7 +19,11 @@ alerts, bar replay, paper trading and a strategy tester. Web UI for desktop and 
   perpetual futures for the liquidation heatmap from `fapi.binance.com`
   (`/futures/data/openInterestHist`, public). For the order book heatmap the backend reads the
   order books of the pairs in `ORDERBOOK_SYMBOLS` (default `BTCUSDT,ETHUSDT`, at most 5, `off`
-  disables) once a minute (`/api/v3/depth`, request weight 250 each).
+  disables) once a minute (`/api/v3/depth`, request weight 250 each). For a lookback beyond the
+  provider's month, the backend also records the hourly open interest of the perpetuals in
+  `FUTURES_SYMBOLS` (default `BTCUSDT,ETHUSDT`, at most 20, `off` disables) from
+  `/futures/data/openInterestHist` on `fapi.binance.com`: about one request an hour per contract,
+  the provider's month on the first start. No new host.
 - Alpaca Market Data API (`data.alpaca.markets` REST, `stream.data.alpaca.markets/v2/iex`
   WebSocket), optional: US stock bars, snapshots and live trades of the free IEX feed, plus the
   read-only asset list of the Alpaca trading API (`paper-api.alpaca.markets`, or
@@ -49,7 +53,8 @@ User accounts (username, password hash), passkeys (public keys only), recovery-c
 sessions (with a coarse browser/system label, never the raw User-Agent), watchlists, chart layouts, drawings, alerts,
 paper-trading records, saved scripts and Web Push subscriptions live in PostgreSQL. Market data is fetched on demand and
 cached in memory, except the recorded order books of the configured pairs (summed per price bucket, Public,
-deleted after 7 days).
+deleted after 7 days). The recorded hourly open interest of the configured perpetuals is Public market data
+too and is deleted after 400 days.
 
 ## Hosting
 

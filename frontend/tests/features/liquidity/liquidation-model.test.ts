@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Candle } from "@/features/chart/types";
-import { estimateLiquidations, LEVERAGE_TIERS, liquidationHeatmap, liquidationPrices, liquidationWindow, niceStep, triangularShare } from "@/features/liquidity/liquidation-model";
+import { estimateLiquidations, LEVERAGE_TIERS, liquidationHeatmap, liquidationPrices, liquidationWindow, niceStep, shortfallDays, triangularShare } from "@/features/liquidity/liquidation-model";
 import type { HeatmapColumn, OpenInterestPoint } from "@/features/liquidity/types";
 
 /** Synthetic bars around 100 (no real market data). */
@@ -43,13 +43,36 @@ describe("liquidation model", () => {
     expect(LEVERAGE_TIERS.reduce((total, tier) => total + tier.share, 0)).toBeCloseTo(1, 12);
   });
 
-  it("reads finer open interest for short lookbacks, within the provider's 30 days", () => {
+  it("reads finer open interest for short lookbacks and coarser readings beyond the provider's month", () => {
     expect(liquidationWindow(1)).toEqual({ period: "5m", seconds: 300, points: 288 });
     expect(liquidationWindow(2)).toEqual({ period: "5m", seconds: 300, points: 576 });
     expect(liquidationWindow(7)).toEqual({ period: "15m", seconds: 900, points: 672 });
     expect(liquidationWindow(29)).toEqual({ period: "1h", seconds: 3600, points: 696 });
+    expect(liquidationWindow(30)).toEqual({ period: "4h", seconds: 14_400, points: 180 });
+    expect(liquidationWindow(150)).toEqual({ period: "4h", seconds: 14_400, points: 900 });
+    expect(liquidationWindow(151)).toEqual({ period: "12h", seconds: 43_200, points: 302 });
+    expect(liquidationWindow(365)).toEqual({ period: "12h", seconds: 43_200, points: 730 });
     expect(liquidationWindow(0).points).toBe(288);
-    expect(liquidationWindow(40).points).toBe(696);
+    expect(liquidationWindow(400).points).toBe(730);
+  });
+
+  it("never asks for more than 1000 readings or bars", () => {
+    for (let days = 1; days <= 365; days++) {
+      // The bars of the readings' period: one more than readings, for the bar of the newest one.
+      expect(liquidationWindow(days).points + 1, `${days} days`).toBeLessThanOrEqual(1000);
+    }
+  });
+
+  it("tells how many days the readings reach back when they end before the lookback begins", () => {
+    const window = liquidationWindow(60);
+    const readings = (count: number) => Array.from({ length: count }, (_, i) => point(i * window.seconds, 1000));
+
+    expect(shortfallDays(readings(window.points), window)).toBeNull();
+    // A recording of 34 days: 204 four-hourly readings.
+    expect(shortfallDays(readings(34 * 6), window)).toBe(34);
+    expect(shortfallDays(readings(34 * 6 + 5), window)).toBe(34);
+    expect(shortfallDays(readings(3), window)).toBe(0);
+    expect(shortfallDays([], window)).toBeNull();
   });
 
   it("puts bucket edges on round prices", () => {
@@ -126,6 +149,33 @@ describe("liquidation model", () => {
     expect(column.lowerFrom).toBe(1932);
     expect(between(column, "lower", 108.6, 108.65)).toBeCloseTo(1200 * share(10), 3);
     expect(sum(column.lower)).toBeCloseTo(1200, 3);
+  });
+
+  // Readings at 0, 900 and, after two missing ones, 3600: three bars lie between the last two.
+  const gapBars = [bar(0, 99.8, 100.2), bar(900, 99.9, 100.1), bar(1800, 98, 100.1), bar(2700, 99.5, 100.5, 100.2)];
+
+  it("ends the levels every bar between two readings reached where readings are missing", () => {
+    const model = estimateLiquidations([point(0, 1000), point(900, 1100), point(3600, 1100)], gapBars, 900)!;
+    const [first, second] = model.heatmap.columns;
+
+    expect(model.heatmap.columns.map((column) => column.time)).toEqual([900, 3600]);
+    // The 100x longs (99.3 to 99.7) are reached by the dip at 1800, the 100x shorts in part by the high at 2700.
+    expect(between(first, "lower", 99.2, 99.8)).toBeGreaterThan(0);
+    expect(between(second, "lower", 98, 200)).toBe(0);
+    expect(between(first, "upper", 100.25, 100.5)).toBeGreaterThan(0);
+    expect(between(second, "upper", 0, 100.5)).toBe(0);
+  });
+
+  it("spreads positions opened while readings were missing over the range of all bars in between", () => {
+    const model = estimateLiquidations([point(0, 1000), point(900, 1000), point(3600, 1100)], gapBars, 900)!;
+    const second = model.heatmap.columns[1];
+
+    // The 5x longs of entries as low as 98 lie from 78.89 on, in bucket 1577 of 0.05.
+    expect(second.lowerFrom).toBe(1577);
+    // 100 contracts at the typical price of the whole range, on both sides.
+    const typical = (100.5 + 98 + 100.2) / 3;
+    expect(sum(second.lower)).toBeCloseTo(100 * typical, 0);
+    expect(sum(second.upper)).toBeCloseTo(100 * typical, 0);
   });
 
   it("needs two readings and a price", () => {

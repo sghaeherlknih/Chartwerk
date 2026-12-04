@@ -39,9 +39,10 @@ export type OpenInterestPoint = { time: number; openInterest: number; value: num
 
 /**
  * `perpetual` names the contract the readings come from: the pair's own, or for pairs without one
- * the base asset's USDT contract (BTCUSDT for BTCEUR); empty when there is none.
+ * the base asset's USDT contract (BTCUSDT for BTCEUR); empty when there is none. `recorded` tells
+ * whether the backend records that contract, so its history reaches beyond the provider's month.
  */
-export type OpenInterestResponse = { symbol: string; period: string; perpetual: string; points: OpenInterestPoint[] };
+export type OpenInterestResponse = { symbol: string; period: string; perpetual: string; recorded: boolean; points: OpenInterestPoint[] };
 
 /** One recorded order book, as /api/v1/market/orderbook delivers it. */
 export type OrderBookColumn = { time: number; step: number; bidsFrom: number; bids: number[]; asksFrom: number; asks: number[] };

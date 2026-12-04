@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Candle, CandleResponse } from "@/features/chart/types";
 import type { RenderedIndicator } from "@/features/indicators/types";
 import { apiRequest } from "@/lib/api";
-import { estimateLiquidations, liquidationHeatmap, liquidationWindow, type LiquidationModel } from "./liquidation-model";
+import { estimateLiquidations, liquidationHeatmap, liquidationWindow, PROVIDER_DAYS, shortfallDays, type LiquidationModel } from "./liquidation-model";
 import { mergeOrderBookColumns, orderBookHeatmap } from "./orderbook";
 import type { OpenInterestResponse, OrderBookColumn, OrderBookResponse } from "./types";
 
@@ -28,8 +28,12 @@ const MARKET_PATH = "/api/v1/market";
 /** Why a heatmap shows nothing; the keys of the "liquidity" messages. */
 type Problem = "cryptoOnly" | "noFutures" | "notRecorded" | "nothingRecorded" | "noRecordingYet" | "unavailable";
 
-/** `perpetual`: the contract the estimate comes from, empty while unknown. */
-type LiquidationState = { key: string; model: LiquidationModel | null; perpetual: string; problem: Problem | null };
+/**
+ * `perpetual`: the contract the estimate comes from, empty while unknown. `reach`: the whole days
+ * the readings reach back when that is less than the lookback, else null; `recorded`: whether the
+ * backend records the contract (if not, its history ends with the provider's month).
+ */
+type LiquidationState = { key: string; model: LiquidationModel | null; perpetual: string; recorded: boolean; reach: number | null; problem: Problem | null };
 
 type OrderBookState = { key: string; columns: OrderBookColumn[]; symbols: string[]; problem: Problem | null };
 
@@ -50,12 +54,19 @@ function useLiquidationModel(key: string | null, symbol: string, days: number): 
         ]);
         if (!cancelled) {
           const model = estimateLiquidations(interest.points, bars.candles, span.seconds);
-          setState({ key, model, perpetual: interest.perpetual ?? "", problem: interest.points.length === 0 ? "noFutures" : null });
+          setState({
+            key,
+            model,
+            perpetual: interest.perpetual ?? "",
+            recorded: interest.recorded === true,
+            reach: shortfallDays(interest.points, span),
+            problem: interest.points.length === 0 ? "noFutures" : null,
+          });
         }
       } catch {
         // A failed refresh keeps the last estimate.
         if (!cancelled) {
-          setState((current) => (current?.key === key && current.model ? current : { key, model: null, perpetual: "", problem: "unavailable" }));
+          setState((current) => (current?.key === key && current.model ? current : { key, model: null, perpetual: "", recorded: false, reach: null, problem: "unavailable" }));
         }
       }
     };
@@ -153,14 +164,36 @@ export function useLiquidityHeatmaps(indicators: RenderedIndicator[], { symbol, 
       }
       if (type === LIQUIDATION_HEATMAP) {
         const problem = liquidationState?.problem;
-        // A pair without a perpetual of its own is estimated from the base asset's USDT contract.
-        const perpetual = liquidationState?.perpetual;
-        const note = !problem && perpetual && perpetual !== symbol ? t("fromPerpetual", { perpetual }) : undefined;
-        return { ...indicator, heatmap: liquidationMap, error: problem ? t(problem) : undefined, note };
+        return { ...indicator, heatmap: liquidationMap, error: problem ? t(problem) : undefined, note: problem ? undefined : liquidationNote(liquidationState, symbol, days, t) };
       }
       const problem = bookState?.problem;
       const error = problem === "notRecorded" ? t("notRecorded", { symbol, symbols: bookState?.symbols.join(", ") ?? "" }) : problem ? t(problem) : undefined;
       return { ...indicator, heatmap: bookMap, error };
     });
-  }, [indicators, liquidation, book, stock, liquidationState, liquidationMap, bookState, bookMap, symbol, t]);
+  }, [indicators, liquidation, book, stock, liquidationState, liquidationMap, bookState, bookMap, symbol, days, t]);
+}
+
+/**
+ * The remarks under the liquidation heatmap: which contract stands for a pair without a perpetual
+ * of its own, and how far the readings reach back when that is less than the lookback.
+ */
+function liquidationNote(
+  state: LiquidationState | null,
+  symbol: string,
+  days: number,
+  t: (key: "fromPerpetual" | "shortHistory" | "notRecordedContract", values: Record<string, string | number>) => string,
+): string | undefined {
+  if (!state) {
+    return undefined;
+  }
+  const { perpetual, recorded, reach } = state;
+  const parts: string[] = [];
+  if (perpetual && perpetual !== symbol) {
+    parts.push(t("fromPerpetual", { perpetual }));
+  }
+  if (reach !== null) {
+    // Beyond the provider's month only a recorded contract has readings.
+    parts.push(!recorded && days > PROVIDER_DAYS && perpetual ? t("notRecordedContract", { days: reach, perpetual }) : t("shortHistory", { days: reach }));
+  }
+  return parts.length > 0 ? parts.join(" ") : undefined;
 }
