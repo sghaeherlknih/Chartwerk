@@ -5,6 +5,8 @@ import type { Drawing } from "@/features/drawings/types";
 
 // Fake chart: logical index l sits at x = 10·l, price p at y = 400 − p. Bars every 60 s, so
 // x = time / 6. The plot area is 800 × 400; everything right of or below it belongs to the axes.
+// Like lightweight-charts, the time scale converts whole bar positions only: a fraction gives x = 0,
+// and an x between two bars gives the next bar.
 function setup() {
   const applyOptions = vi.fn();
   const requestUpdate = vi.fn();
@@ -28,8 +30,8 @@ function setup() {
   const chart = {
     applyOptions,
     timeScale: () => ({
-      logicalToCoordinate: (logical: number) => logical * 10,
-      coordinateToLogical: (x: number) => x / 10,
+      logicalToCoordinate: (logical: number) => (Number.isInteger(logical) ? logical * 10 : 0),
+      coordinateToLogical: (x: number) => Math.ceil(x / 10),
       width: () => 800,
     }),
     panes: () => [{ getHeight: () => 400 }],
@@ -189,6 +191,24 @@ describe("DrawingLayer", () => {
     pointer(env.container, "pointerdown", 102, 275); // near bar 10, price 125 → high 130
 
     expect(env.callbacks.onCreate.mock.calls[0][0].points).toEqual([{ time: 600, price: 130 }]);
+  });
+
+  it("places an anchor where the pointer is, also between two bars", () => {
+    env.layer.update(state({ tool: "horizontalLine" }));
+
+    pointer(env.container, "pointerdown", 103, 300); // three tenths of a bar past bar 10
+
+    const [point] = env.callbacks.onCreate.mock.calls[0][0].points;
+    expect(point.time).toBeCloseTo(618, 6);
+    expect(point.price).toBe(100);
+  });
+
+  it("draws an anchor between two bars where its time lies", () => {
+    env.layer.update(state());
+
+    // 630 s is halfway between bars 10 and 11, as for a line drawn on a shorter timeframe.
+    expect(env.layer.projector()?.toScreen({ time: 630, price: 100 })).toEqual({ x: 105, y: 300 });
+    expect(env.layer.projector()?.toScreen({ time: 600, price: 100 })).toEqual({ x: 100, y: 300 });
   });
 
   it("records a freehand stroke", () => {

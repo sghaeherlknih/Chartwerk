@@ -7,7 +7,8 @@
  * become one rectangle. The liquidation heatmap uses one colour ramp; the order book heatmap the
  * colours of its bids and asks.
  */
-import type { IChartApi, IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesApi, ISeriesPrimitive, Logical, SeriesAttachedParameter, SeriesType, Time } from "lightweight-charts";
+import type { IChartApi, IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesApi, ISeriesPrimitive, SeriesAttachedParameter, SeriesType, Time } from "lightweight-charts";
+import { barAxis } from "@/components/chart/bar-axis";
 import type { Candle } from "@/features/chart/types";
 import { withAlpha } from "@/features/indicators/band-fill";
 import type { RenderedIndicator } from "@/features/indicators/types";
@@ -207,35 +208,21 @@ export class HeatmapLayer {
   }
 
   /**
-   * Converts a logical bar position to x. lightweight-charts converts whole bar positions only (it
-   * returns 0 for fractions); bars are evenly spaced, so the rest follows from two of them.
-   */
-  private xOfLogical(): ((logical: number) => number) | null {
-    const scale = this.chart.timeScale();
-    const origin = scale.logicalToCoordinate(0 as Logical);
-    const next = scale.logicalToCoordinate(1 as Logical);
-    if (origin === null || next === null) {
-      return null;
-    }
-    const spacing = next - origin;
-    return (logical) => origin + logical * spacing;
-  }
-
-  /**
    * The columns in view with their left and right edges on whole pixels. A column ends where the
    * next one begins, so there are neither seams nor overlaps; columns narrower than a pixel that
    * fall between two pixel edges are left out.
    */
   private visibleColumns(heatmap: Heatmap, plotWidth: number): { column: HeatmapColumn; left: number; right: number }[] {
-    const xOf = this.xOfLogical();
-    if (!xOf) {
+    // Columns begin and end within bars, at positions the time scale itself does not convert.
+    const axis = barAxis(this.chart.timeScale());
+    if (!axis) {
       return [];
     }
     const candles = this.candles;
     const lastBar = candles[candles.length - 1];
     // During a replay the bars end early: no column after them.
     const end = lastBar.time + this.barSeconds;
-    const x = (time: number) => Math.round(xOf(logicalOfTime(candles, this.barSeconds, time)));
+    const x = (time: number) => Math.round(axis.toX(logicalOfTime(candles, this.barSeconds, time)));
     const result: { column: HeatmapColumn; left: number; right: number }[] = [];
     const columns = heatmap.columns;
     for (let i = 0; i < columns.length; i++) {

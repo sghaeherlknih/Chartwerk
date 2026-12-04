@@ -14,6 +14,7 @@ import type {
   SeriesType,
   Time,
 } from "lightweight-charts";
+import { barAxis } from "@/components/chart/bar-axis";
 import type { Candle } from "@/features/chart/types";
 import type { Vec } from "@/features/drawings/geometry";
 import { hitTestAll, MOUSE_TOLERANCE, TOUCH_TOLERANCE, type Hit } from "@/features/drawings/hit-test";
@@ -140,11 +141,12 @@ export class DrawingLayer {
     }
     const times = state.candles.map((candle) => candle.time);
     const timeScale = this.chart.timeScale();
+    // Anchors may lie between two bars (drawn on a shorter timeframe, or placed there).
+    const axis = barAxis(timeScale);
     return {
       toScreen: (point) => {
-        const x = timeScale.logicalToCoordinate(timeToLogical(times, point.time) as never);
         const y = series.priceToCoordinate(point.price);
-        return x === null || y === null ? null : { x, y };
+        return axis === null || y === null ? null : { x: axis.toX(timeToLogical(times, point.time)), y };
       },
       width: timeScale.width(),
       height: this.chart.panes()[0]?.getHeight() ?? this.container.clientHeight,
@@ -351,11 +353,13 @@ export class DrawingLayer {
     if (!series || !state || state.candles.length === 0) {
       return null;
     }
-    const logical = this.chart.timeScale().coordinateToLogical(screen.x);
+    const axis = barAxis(this.chart.timeScale());
     const price = series.coordinateToPrice(screen.y);
-    if (logical === null || price === null) {
+    if (axis === null || price === null) {
       return null;
     }
+    // The position under the pointer with its fraction, so the anchor sits where it was put.
+    const logical = axis.toLogical(screen.x);
     const times = state.candles.map((candle) => candle.time);
     if (allowMagnet && state.magnet) {
       const index = Math.max(0, Math.min(state.candles.length - 1, Math.round(logical)));
