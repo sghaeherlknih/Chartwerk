@@ -126,7 +126,8 @@ function SettingsForm({ config, onClose, onSave }: { config: IndicatorConfig; on
                 onChange={(event) => setPlots({ ...plots, [plot.key]: { ...plots[plot.key], color: event.target.value } })}
                 className="h-9 w-12 cursor-pointer border border-input bg-field p-1"
               />
-              {plot.style !== "histogram" ? (
+              {/* Histograms and bar markers have no line to make wider. */}
+              {plot.style !== "histogram" && definition.render !== "markers" ? (
                 <select
                   aria-label={t("widthOf", { plot: t(`plots.${plot.key}`) })}
                   value={plots[plot.key]?.width ?? 1}

@@ -81,6 +81,16 @@ describe("IndicatorSettings", () => {
 
     expect(onSave).toHaveBeenCalledWith(rsi);
   });
+
+  it("offers colours but no line width for bar markers", () => {
+    const markers = createIndicatorConfig(findIndicator("liqEvents")!, "liq-1");
+    renderWithIntl(<IndicatorSettings config={markers} onClose={() => {}} onSave={() => {}} />);
+
+    expect(screen.getByLabelText(de.indicators.inputs.minValue)).toHaveValue(10_000);
+    expect(screen.getByLabelText(`Farbe von ${de.indicators.plots.longs}`)).toBeInTheDocument();
+    expect(screen.queryByLabelText(`Linienstärke von ${de.indicators.plots.longs}`)).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("combobox")).toHaveLength(0);
+  });
 });
 
 describe("parseInput", () => {

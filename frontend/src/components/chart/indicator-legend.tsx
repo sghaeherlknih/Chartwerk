@@ -53,14 +53,15 @@ export function IndicatorLegend({ indicators, index, pricePrecision, onToggle, o
             const name = customLabel ?? t(`types.${config.type}.short`);
             const label = customLabel ?? indicatorLabel(config, name);
             return (
-              <li key={config.id} className={cn("group pointer-events-auto flex items-center gap-2", !config.visible && "opacity-50")}>
+              // On a phone the remark gets a line of its own below, instead of a narrow column.
+              <li key={config.id} className={cn("group pointer-events-auto flex flex-wrap items-center gap-x-2 gap-y-0.5", !config.visible && "opacity-50")}>
                 <span className="text-foreground">{label}</span>
                 {error ? (
-                  <span role="alert" className="max-w-72 min-w-0 leading-tight text-destructive">
+                  <span role="alert" className="max-w-72 min-w-0 leading-tight text-destructive max-sm:order-last max-sm:basis-full">
                     {error}
                   </span>
                 ) : null}
-                {note ? <span className="max-w-72 min-w-0 leading-tight text-muted-foreground">{note}</span> : null}
+                {note ? <span className="max-w-72 min-w-0 leading-tight text-muted-foreground max-sm:order-last max-sm:basis-full">{note}</span> : null}
                 {definition.plots.map((plot) => {
                   const value = output.plots[plot.key]?.[index];
                   if (value === undefined || !Number.isFinite(value)) {
