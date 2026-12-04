@@ -28,7 +28,8 @@ const MARKET_PATH = "/api/v1/market";
 /** Why a heatmap shows nothing; the keys of the "liquidity" messages. */
 type Problem = "cryptoOnly" | "noFutures" | "notRecorded" | "nothingRecorded" | "noRecordingYet" | "unavailable";
 
-type LiquidationState = { key: string; model: LiquidationModel | null; problem: Problem | null };
+/** `perpetual`: the contract the estimate comes from, empty while unknown. */
+type LiquidationState = { key: string; model: LiquidationModel | null; perpetual: string; problem: Problem | null };
 
 type OrderBookState = { key: string; columns: OrderBookColumn[]; symbols: string[]; problem: Problem | null };
 
@@ -49,12 +50,12 @@ function useLiquidationModel(key: string | null, symbol: string, days: number): 
         ]);
         if (!cancelled) {
           const model = estimateLiquidations(interest.points, bars.candles, span.seconds);
-          setState({ key, model, problem: interest.points.length === 0 ? "noFutures" : null });
+          setState({ key, model, perpetual: interest.perpetual ?? "", problem: interest.points.length === 0 ? "noFutures" : null });
         }
       } catch {
         // A failed refresh keeps the last estimate.
         if (!cancelled) {
-          setState((current) => (current?.key === key && current.model ? current : { key, model: null, problem: "unavailable" }));
+          setState((current) => (current?.key === key && current.model ? current : { key, model: null, perpetual: "", problem: "unavailable" }));
         }
       }
     };
@@ -152,7 +153,10 @@ export function useLiquidityHeatmaps(indicators: RenderedIndicator[], { symbol, 
       }
       if (type === LIQUIDATION_HEATMAP) {
         const problem = liquidationState?.problem;
-        return { ...indicator, heatmap: liquidationMap, error: problem ? t(problem) : undefined };
+        // A pair without a perpetual of its own is estimated from the base asset's USDT contract.
+        const perpetual = liquidationState?.perpetual;
+        const note = !problem && perpetual && perpetual !== symbol ? t("fromPerpetual", { perpetual }) : undefined;
+        return { ...indicator, heatmap: liquidationMap, error: problem ? t(problem) : undefined, note };
       }
       const problem = bookState?.problem;
       const error = problem === "notRecorded" ? t("notRecorded", { symbol, symbols: bookState?.symbols.join(", ") ?? "" }) : problem ? t(problem) : undefined;

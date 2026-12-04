@@ -1252,6 +1252,7 @@
     }
   },
   "liquidity": {
+    "fromPerpetual": "Geschätzt aus dem Perpetual {perpetual}.",
     "cryptoOnly": "Nur für Krypto-Paare.",
     "noFutures": "Für dieses Paar gibt es keine Futures-Daten.",
     "notRecorded": "Das Orderbuch von {symbol} wird nicht aufgezeichnet (aufgezeichnet: {symbols}).",

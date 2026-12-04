@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,6 +23,26 @@ type fakeFutures struct {
 	mu     sync.Mutex
 	asked  []string
 	body   string // when set, answered instead
+	symbol string // the one listed contract; empty: BTCUSDT
+}
+
+func (f *fakeFutures) listed() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.symbol == "" {
+		return "BTCUSDT"
+	}
+	return f.symbol
+}
+
+// askedSymbols lists the contracts asked for, in order.
+func (f *fakeFutures) askedSymbols() []string {
+	var symbols []string
+	for _, raw := range f.requests() {
+		query, _ := url.ParseQuery(raw)
+		symbols = append(symbols, query.Get("symbol"))
+	}
+	return symbols
 }
 
 const fakeFuturesNewest = int64(1_796_292_000) // 2026-12-03
@@ -39,7 +60,7 @@ func newFakeFutures(t *testing.T, points int) *fakeFutures {
 			return
 		}
 		query := r.URL.Query()
-		if r.URL.Path != "/futures/data/openInterestHist" || query.Get("symbol") != "BTCUSDT" {
+		if r.URL.Path != "/futures/data/openInterestHist" || query.Get("symbol") != fake.listed() {
 			_, _ = w.Write([]byte("[]"))
 			return
 		}
@@ -106,6 +127,96 @@ func TestPairsWithoutAPerpetualHaveNoOpenInterest(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Empty(t, points)
+}
+
+func TestAPairsOwnPerpetualIsPreferred(t *testing.T) {
+	fake := newFakeFutures(t, 3)
+	futures := NewFutures(fake.server.URL, 2*time.Second)
+	pair := SymbolInfo{Symbol: "BTCUSDT", Base: "BTC", Quote: "USDT"}
+
+	perpetual, points, err := futures.OpenInterestFor(context.Background(), pair, "15m", 3)
+
+	require.NoError(t, err)
+	assert.Equal(t, Perpetual{Symbol: "BTCUSDT", Units: 1, SameQuote: true}, perpetual)
+	direct, err := futures.OpenInterest(context.Background(), "BTCUSDT", "15m", 3)
+	require.NoError(t, err)
+	assert.Equal(t, direct, points)
+	assert.Equal(t, []string{"BTCUSDT"}, fake.askedSymbols())
+}
+
+func TestPairsInAnotherQuoteCurrencyUseTheUSDTPerpetual(t *testing.T) {
+	fake := newFakeFutures(t, 3)
+	futures := NewFutures(fake.server.URL, 2*time.Second)
+	pair := SymbolInfo{Symbol: "BTCEUR", Base: "BTC", Quote: "EUR"}
+
+	perpetual, points, err := futures.OpenInterestFor(context.Background(), pair, "15m", 3)
+
+	require.NoError(t, err)
+	assert.Equal(t, Perpetual{Symbol: "BTCUSDT", Units: 1}, perpetual)
+	direct, err := futures.OpenInterest(context.Background(), "BTCUSDT", "15m", 3)
+	require.NoError(t, err)
+	require.Len(t, points, 3)
+	for i, point := range points {
+		// The same contracts; their value in USDT says nothing in EUR.
+		assert.Equal(t, OpenInterestPoint{Time: direct[i].Time, OpenInterest: direct[i].OpenInterest}, point)
+	}
+	assert.NotZero(t, direct[0].Value, "the cached history keeps its value")
+	assert.Equal(t, []string{"BTCEUR", "BTCUSDT"}, fake.askedSymbols())
+
+	// The choice is remembered: the pair's own name is not asked again.
+	_, _, err = futures.OpenInterestFor(context.Background(), pair, "1h", 3)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"BTCEUR", "BTCUSDT", "BTCUSDT"}, fake.askedSymbols())
+}
+
+func TestContractsOfAThousandUnitsAreConverted(t *testing.T) {
+	fake := newFakeFutures(t, 2)
+	fake.symbol = "1000PEPEUSDT"
+	futures := NewFutures(fake.server.URL, 2*time.Second)
+
+	perpetual, points, err := futures.OpenInterestFor(context.Background(), SymbolInfo{Symbol: "PEPEEUR", Base: "PEPE", Quote: "EUR"}, "15m", 2)
+
+	require.NoError(t, err)
+	assert.Equal(t, Perpetual{Symbol: "1000PEPEUSDT", Units: 1000}, perpetual)
+	direct, err := futures.OpenInterest(context.Background(), "1000PEPEUSDT", "15m", 2)
+	require.NoError(t, err)
+	require.Len(t, points, 2)
+	assert.Equal(t, direct[1].OpenInterest*1000, points[1].OpenInterest)
+	assert.Zero(t, points[1].Value)
+	assert.Equal(t, []string{"PEPEEUR", "PEPEUSDT", "1000PEPEUSDT"}, fake.askedSymbols())
+
+	// Quoted in USDT like the contract, the value stays.
+	_, points, err = futures.OpenInterestFor(context.Background(), SymbolInfo{Symbol: "PEPEUSDT", Base: "PEPE", Quote: "USDT"}, "15m", 2)
+	require.NoError(t, err)
+	assert.Equal(t, direct[1].Value, points[1].Value)
+}
+
+func TestPairsWithoutAnyPerpetualAreRememberedToo(t *testing.T) {
+	fake := newFakeFutures(t, 3)
+	futures := NewFutures(fake.server.URL, 2*time.Second)
+	pair := SymbolInfo{Symbol: "XMREUR", Base: "XMR", Quote: "EUR"}
+
+	for range 2 {
+		perpetual, points, err := futures.OpenInterestFor(context.Background(), pair, "15m", 3)
+		require.NoError(t, err)
+		assert.Equal(t, Perpetual{}, perpetual)
+		assert.Empty(t, points)
+		assert.NotNil(t, points)
+	}
+
+	assert.Equal(t, []string{"XMREUR", "XMRUSDT", "1000XMRUSDT"}, fake.askedSymbols())
+}
+
+func TestAnOutageIsNotTakenForAMissingPerpetual(t *testing.T) {
+	fake := newFakeFutures(t, 3)
+	fake.server.Close()
+	futures := NewFutures(fake.server.URL, time.Second)
+
+	_, _, err := futures.OpenInterestFor(context.Background(), SymbolInfo{Symbol: "BTCEUR", Base: "BTC", Quote: "EUR"}, "15m", 3)
+
+	require.Error(t, err)
+	_, remembered := futures.perpetuals.get("BTCEUR")
+	assert.False(t, remembered)
 }
 
 func TestMalformedOpenInterestIsRejected(t *testing.T) {

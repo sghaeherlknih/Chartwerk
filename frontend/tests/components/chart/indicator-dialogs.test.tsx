@@ -130,4 +130,23 @@ describe("IndicatorLegend", () => {
     expect(screen.queryByText("SMA 20 close")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Indikatoren (1)" })).toHaveAttribute("aria-expanded", "false");
   });
+
+  it("shows a remark and, as an alert, why an indicator draws nothing", () => {
+    const definition = findIndicator("sma")!;
+    const handlers = { onToggle: vi.fn(), onSettings: vi.fn(), onRemove: vi.fn() };
+    renderWithIntl(
+      <IndicatorLegend
+        indicators={[
+          { config: createIndicatorConfig(definition, "a"), definition, output: { plots: {} }, note: "Aus anderer Quelle." },
+          { config: createIndicatorConfig(definition, "b"), definition, output: { plots: {} }, error: "Keine Daten." },
+        ]}
+        index={0}
+        pricePrecision={2}
+        {...handlers}
+      />,
+    );
+
+    expect(screen.getByText("Aus anderer Quelle.")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Keine Daten.");
+  });
 });

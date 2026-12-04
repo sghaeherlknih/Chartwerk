@@ -377,8 +377,11 @@ sind, müssen erhalten bleiben.
 - Die Liquidations-Heatmap ist eine Schätzung, keine echten Positionsdaten: Sie nimmt an, dass neue Positionen
   zu festen Anteilen mit 5-, 10-, 20-, 25-, 50-, 75- und 100-fachem Hebel eröffnet werden, und zwar irgendwo in
   der Spanne der Kerze, in der der Open Interest gestiegen ist (die meisten nahe ihrem mittleren Kurs). Sie
-  kennt nur Positionen aus dem gewählten Zeitraum (höchstens 29 Tage, so weit reicht der Open Interest bei Binance). Sie gibt es nur für
-  Paare mit einem gleichnamigen Perpetual bei Binance Futures (etwa BTCUSDT, nicht BTCEUR).
+  kennt nur Positionen aus dem gewählten Zeitraum (höchstens 29 Tage, so weit reicht der Open Interest bei Binance). Für
+  Paare ohne eigenes Perpetual bei Binance Futures (etwa BTCEUR) nimmt sie das USDT-Perpetual der
+  Basiswährung (BTCUSDT) und rechnet mit den Kursen des Charts; die Legende nennt dann das Perpetual.
+  Bewegt sich der Wechselkurs im Zeitraum, verschieben sich diese Levels leicht. Hat die Basiswährung gar
+  kein Perpetual, gibt es keine Heatmap.
 - Die Orderbuch-Heatmap gibt es nur für die aufgezeichneten Paare (`ORDERBOOK_SYMBOLS`), mit Historie ab der
   Installation und für 7 Tage. Sie reicht höchstens 10 % über und unter den Kurs; bei BTC decken die 5000
   Stufen je Seite nur etwa 3 bis 4 % ab.

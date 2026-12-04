@@ -30,10 +30,18 @@ export type Heatmap = {
   reference: number;
 };
 
-/** Open interest of a perpetual at one moment, as /api/v1/market/open-interest delivers it. */
+/**
+ * Open interest at one moment, as /api/v1/market/open-interest delivers it: in units of the pair's
+ * base asset, and its value in the pair's quote currency (0 when the perpetual is quoted in
+ * another one).
+ */
 export type OpenInterestPoint = { time: number; openInterest: number; value: number };
 
-export type OpenInterestResponse = { symbol: string; period: string; points: OpenInterestPoint[] };
+/**
+ * `perpetual` names the contract the readings come from: the pair's own, or for pairs without one
+ * the base asset's USDT contract (BTCUSDT for BTCEUR); empty when there is none.
+ */
+export type OpenInterestResponse = { symbol: string; period: string; perpetual: string; points: OpenInterestPoint[] };
 
 /** One recorded order book, as /api/v1/market/orderbook delivers it. */
 export type OrderBookColumn = { time: number; step: number; bidsFrom: number; bids: number[]; asksFrom: number; asks: number[] };

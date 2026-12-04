@@ -22,6 +22,13 @@ const (
 	openInterestCacheEntries = 256
 	// One page of 500 entries is about 85 KiB.
 	maxOpenInterestResponseBytes = 1 << 20
+
+	// perpetualQuote is the quote currency of the contracts that stand in for pairs without a
+	// contract of their own.
+	perpetualQuote = "USDT"
+	// Which contract stands for a pair changes only when the provider lists or delists one.
+	perpetualTTL          = time.Hour
+	perpetualCacheEntries = 512
 )
 
 // openInterestPeriods are the periods the provider offers.
@@ -38,10 +45,49 @@ func ValidOpenInterestPeriod(period string) bool {
 type OpenInterestPoint struct {
 	// Time in Unix seconds.
 	Time int64 `json:"time"`
-	// OpenInterest in contracts of the base asset (BTC for BTCUSDT).
+	// OpenInterest in units of the base asset (BTC for BTCUSDT).
 	OpenInterest float64 `json:"openInterest"`
-	// Value of the open interest in the quote currency.
+	// Value of the open interest in the quote currency; zero when the contract that stands for a
+	// pair is quoted in another currency.
 	Value float64 `json:"value"`
+}
+
+// Perpetual is the futures contract whose open interest stands for a spot pair. The zero value
+// means there is none.
+type Perpetual struct {
+	// Symbol of the contract: the pair itself (BTCUSDT), for pairs without a contract of their own
+	// the base asset's USDT contract (BTCUSDT for BTCEUR) or its contract of 1000 units
+	// (1000PEPEUSDT for PEPEUSDT).
+	Symbol string
+	// Units of the base asset one contract stands for.
+	Units float64
+	// SameQuote reports whether the contract is quoted in the pair's quote currency.
+	SameQuote bool
+}
+
+// perpetualsFor lists the contracts that can stand for a pair, the closest first.
+func perpetualsFor(pair SymbolInfo) []Perpetual {
+	usdt := pair.Quote == perpetualQuote
+	candidates := []Perpetual{{Symbol: pair.Symbol, Units: 1, SameQuote: true}}
+	if !usdt {
+		candidates = append(candidates, Perpetual{Symbol: pair.Base + perpetualQuote, Units: 1})
+	}
+	return append(candidates, Perpetual{Symbol: "1000" + pair.Base + perpetualQuote, Units: 1000, SameQuote: usdt})
+}
+
+// convert expresses a contract's open interest in units of the pair's base asset.
+func (p Perpetual) convert(points []OpenInterestPoint) []OpenInterestPoint {
+	if p.Units == 1 && p.SameQuote {
+		return points
+	}
+	converted := make([]OpenInterestPoint, len(points))
+	for i, point := range points {
+		converted[i] = OpenInterestPoint{Time: point.Time, OpenInterest: point.OpenInterest * p.Units}
+		if p.SameQuote {
+			converted[i].Value = point.Value
+		}
+	}
+	return converted
 }
 
 // Futures reads the open interest of perpetual futures. It has its own circuit breaker, so an
@@ -49,18 +95,50 @@ type OpenInterestPoint struct {
 type Futures struct {
 	client *binanceClient
 	cache  *ttlCache[[]OpenInterestPoint]
+	// perpetuals remembers the contract that stands for a pair (the zero value: none).
+	perpetuals *ttlCache[Perpetual]
 }
 
 // NewFutures returns a reader of the futures market data at baseURL.
 func NewFutures(baseURL string, timeout time.Duration) *Futures {
 	return &Futures{
-		client: newBinanceClient(baseURL, timeout),
-		cache:  newTTLCache[[]OpenInterestPoint](openInterestTTL, openInterestCacheEntries),
+		client:     newBinanceClient(baseURL, timeout),
+		cache:      newTTLCache[[]OpenInterestPoint](openInterestTTL, openInterestCacheEntries),
+		perpetuals: newTTLCache[Perpetual](perpetualTTL, perpetualCacheEntries),
 	}
 }
 
-// OpenInterest returns up to limit points of the perpetual named like the spot pair symbol
-// (BTCUSDT), oldest first. The result is empty when the provider lists no perpetual of that name.
+// OpenInterestFor returns the open interest that stands for a spot pair, in units of the pair's
+// base asset, and the contract it comes from: the pair's own perpetual, else the base asset's
+// USDT contract (most leveraged trading of BTC happens there, whatever the pair's quote currency).
+// Without any contract both results are empty.
+func (f *Futures) OpenInterestFor(ctx context.Context, pair SymbolInfo, period string, limit int) (Perpetual, []OpenInterestPoint, error) {
+	candidates := perpetualsFor(pair)
+	if known, ok := f.perpetuals.get(pair.Symbol); ok {
+		if known.Symbol == "" {
+			return Perpetual{}, []OpenInterestPoint{}, nil
+		}
+		candidates = []Perpetual{known}
+	}
+	for _, candidate := range candidates {
+		if !ValidSymbolFormat(candidate.Symbol) {
+			continue // a base asset too long for the name of the contract of 1000 units
+		}
+		points, err := f.OpenInterest(ctx, candidate.Symbol, period, limit)
+		if err != nil {
+			return Perpetual{}, nil, err
+		}
+		if len(points) > 0 {
+			f.perpetuals.set(pair.Symbol, candidate)
+			return candidate, candidate.convert(points), nil
+		}
+	}
+	f.perpetuals.set(pair.Symbol, Perpetual{})
+	return Perpetual{}, []OpenInterestPoint{}, nil
+}
+
+// OpenInterest returns up to limit points of the perpetual named symbol (BTCUSDT), oldest first.
+// The result is empty when the provider lists no perpetual of that name.
 func (f *Futures) OpenInterest(ctx context.Context, symbol, period string, limit int) ([]OpenInterestPoint, error) {
 	if !ValidSymbolFormat(symbol) || !ValidOpenInterestPeriod(period) || limit < 1 || limit > MaxOpenInterestPoints {
 		return nil, fmt.Errorf("open interest: invalid request %q %q %d", symbol, period, limit)

@@ -1252,6 +1252,7 @@
     }
   },
   "liquidity": {
+    "fromPerpetual": "Estimated from the {perpetual} perpetual.",
     "cryptoOnly": "Crypto pairs only.",
     "noFutures": "There is no futures data for this pair.",
     "notRecorded": "The order book of {symbol} is not recorded (recorded: {symbols}).",

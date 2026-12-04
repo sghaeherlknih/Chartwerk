@@ -86,6 +86,8 @@ export type RenderedIndicator = {
   label?: string;
   /** Why nothing is drawn, e.g. a script error. */
   error?: string;
+  /** A remark shown next to the name, e.g. where a heatmap's data comes from. */
+  note?: string;
   /** The data of a "heatmap" indicator, once loaded. */
   heatmap?: Heatmap;
 };

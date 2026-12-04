@@ -18,7 +18,11 @@ import (
 // the order book of BTCUSDT recorded.
 func liquidityServer(t *testing.T) *testserver.Client {
 	t.Helper()
-	provider := fakemarket.New(t)
+	return liquidityServerWith(t, fakemarket.New(t))
+}
+
+func liquidityServerWith(t *testing.T, provider *fakemarket.Provider) *testserver.Client {
+	t.Helper()
 	server := testserver.NewServerWith(t, func(cfg *config.Config) {
 		cfg.Market.RESTURL = provider.REST.URL
 		cfg.Market.StreamURL = provider.StreamURL()
@@ -34,9 +38,24 @@ func TestOpenInterestOfAPerpetual(t *testing.T) {
 	response := client.Do(http.MethodGet, "/api/v1/market/open-interest?symbol=btcusdt&period=15m&limit=2", nil)
 
 	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
-	assert.JSONEq(t, `{"symbol":"BTCUSDT","period":"15m","points":[
+	assert.JSONEq(t, `{"symbol":"BTCUSDT","period":"15m","perpetual":"BTCUSDT","points":[
 		{"time":1700000000,"openInterest":1000,"value":105000},
 		{"time":1700000900,"openInterest":1200,"value":127200}
+	]}`, string(response.Body))
+}
+
+func TestPairsWithoutTheirOwnPerpetualUseTheBaseAssetsContract(t *testing.T) {
+	provider := fakemarket.New(t)
+	provider.ListPerpetual("1000ETHUSDT")
+	client := liquidityServerWith(t, provider)
+
+	response := client.Do(http.MethodGet, "/api/v1/market/open-interest?symbol=ETHUSDT&period=15m&limit=2", nil)
+
+	// One contract stands for 1000 units: the open interest is given in units of the base asset.
+	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
+	assert.JSONEq(t, `{"symbol":"ETHUSDT","period":"15m","perpetual":"1000ETHUSDT","points":[
+		{"time":1700000000,"openInterest":1000000,"value":105000},
+		{"time":1700000900,"openInterest":1200000,"value":127200}
 	]}`, string(response.Body))
 }
 
@@ -46,7 +65,7 @@ func TestPairsWithoutAPerpetualAnswerAnEmptyHistory(t *testing.T) {
 	response := client.Do(http.MethodGet, "/api/v1/market/open-interest?symbol=ETHUSDT&period=1h", nil)
 
 	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
-	assert.JSONEq(t, `{"symbol":"ETHUSDT","period":"1h","points":[]}`, string(response.Body))
+	assert.JSONEq(t, `{"symbol":"ETHUSDT","period":"1h","perpetual":"","points":[]}`, string(response.Body))
 }
 
 func TestOpenInterestOnlyForPairsOfTheCatalog(t *testing.T) {

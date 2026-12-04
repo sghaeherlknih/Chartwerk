@@ -38,7 +38,7 @@ function answer(call: FetchCall, books: (call: FetchCall) => Response = () => js
   const url = new URL(call.url, "http://chartwerk.test");
   switch (url.pathname) {
     case "/api/v1/market/open-interest":
-      return jsonResponse(200, { symbol: url.searchParams.get("symbol"), period: url.searchParams.get("period"), points: openInterest });
+      return jsonResponse(200, { symbol: url.searchParams.get("symbol"), period: url.searchParams.get("period"), perpetual: url.searchParams.get("symbol"), points: openInterest });
     case "/api/v1/market/candles":
       return jsonResponse(200, { symbol: symbolInfo, interval: "15m", candles: openInterest.map((point) => bar(point.time)), hasMore: true });
     case "/api/v1/market/orderbook":
@@ -83,12 +83,28 @@ describe("useLiquidityHeatmaps", () => {
     expect(result.current[1].heatmap).toMatchObject({ period: 900, extendLast: true });
     expect(result.current[1].heatmap?.columns).toHaveLength(3);
     expect(result.current[1].error).toBeUndefined();
+    expect(result.current[1].note).toBeUndefined();
     expect(result.current[0]).toBe(indicators[0]);
+  });
+
+  it("estimates a pair without a perpetual of its own from the base asset's contract and says so", async () => {
+    // The BTCUSDT contracts stand for BTCEUR: the same readings, without a value in EUR.
+    const readings = openInterest.map((point) => ({ ...point, value: 0 }));
+    mockFetchWith((call) =>
+      call.url.includes("/open-interest") ? jsonResponse(200, { symbol: "BTCEUR", period: "15m", perpetual: "BTCUSDT", points: readings }) : answer(call),
+    );
+
+    const { result } = renderHook(() => useLiquidityHeatmaps([indicator("liqHeatmap")], { ...context, symbol: "BTCEUR" }), { wrapper });
+
+    await waitFor(() => expect(result.current[0].heatmap).toBeDefined());
+    expect(result.current[0].heatmap?.columns).toHaveLength(3);
+    expect(result.current[0].note).toBe("Geschätzt aus dem Perpetual BTCUSDT.");
+    expect(result.current[0].error).toBeUndefined();
   });
 
   it("says when a pair has no perpetual futures", async () => {
     mockFetchWith((call) =>
-      call.url.includes("/open-interest") ? jsonResponse(200, { symbol: "BTCEUR", period: "15m", points: [] }) : answer(call),
+      call.url.includes("/open-interest") ? jsonResponse(200, { symbol: "BTCEUR", period: "15m", perpetual: "", points: [] }) : answer(call),
     );
 
     const { result } = renderHook(() => useLiquidityHeatmaps([indicator("liqHeatmap")], { ...context, symbol: "BTCEUR" }), { wrapper });

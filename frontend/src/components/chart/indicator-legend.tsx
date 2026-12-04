@@ -49,7 +49,7 @@ export function IndicatorLegend({ indicators, index, pricePrecision, onToggle, o
       </button>
       {expanded ? (
         <ul id="indicator-legend" aria-label={t("legend")} className="grid gap-0.5">
-          {indicators.map(({ config, definition, output, label: customLabel, error }) => {
+          {indicators.map(({ config, definition, output, label: customLabel, error, note }) => {
             const name = customLabel ?? t(`types.${config.type}.short`);
             const label = customLabel ?? indicatorLabel(config, name);
             return (
@@ -60,6 +60,7 @@ export function IndicatorLegend({ indicators, index, pricePrecision, onToggle, o
                     {error}
                   </span>
                 ) : null}
+                {note ? <span className="max-w-72 min-w-0 leading-tight text-muted-foreground">{note}</span> : null}
                 {definition.plots.map((plot) => {
                   const value = output.plots[plot.key]?.[index];
                   if (value === undefined || !Number.isFinite(value)) {

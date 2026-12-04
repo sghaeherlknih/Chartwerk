@@ -35,7 +35,8 @@ const allTickers = `[
 // depth is a small order book around 105.
 const depth = `{"lastUpdateId":1,"bids":[["104.90","2"],["104.50","1"]],"asks":[["105.10","1"],["106.00","3"]]}`
 
-// openInterest is the history of the BTCUSDT perpetual; other symbols have none.
+// openInterest is the history of the one perpetual the provider lists (BTCUSDT unless a test
+// lists another with ListPerpetual); other symbols have none.
 const openInterest = `[
  {"symbol":"BTCUSDT","sumOpenInterest":"1000","sumOpenInterestValue":"105000","timestamp":1700000000000},
  {"symbol":"BTCUSDT","sumOpenInterest":"1200","sumOpenInterestValue":"127200","timestamp":1700000900000}
@@ -46,6 +47,8 @@ type Provider struct {
 	REST     *httptest.Server
 	Stream   *httptest.Server
 	failREST atomic.Bool
+	// perpetual is the contract with an open interest history; nil: BTCUSDT.
+	perpetual atomic.Pointer[string]
 
 	mu          sync.Mutex
 	streamConns []*websocket.Conn
@@ -68,6 +71,11 @@ func New(t *testing.T) *Provider {
 // StreamURL returns the ws:// address of the fake stream endpoint.
 func (p *Provider) StreamURL() string {
 	return "ws" + strings.TrimPrefix(p.Stream.URL, "http")
+}
+
+// ListPerpetual makes symbol the only contract with an open interest history.
+func (p *Provider) ListPerpetual(symbol string) {
+	p.perpetual.Store(&symbol)
 }
 
 // FailREST makes every REST call answer 502 from now on.
@@ -113,7 +121,11 @@ func (p *Provider) serveREST(w http.ResponseWriter, r *http.Request) {
 	case "/api/v3/depth":
 		_, _ = w.Write([]byte(depth))
 	case "/futures/data/openInterestHist":
-		if r.URL.Query().Get("symbol") == "BTCUSDT" {
+		listed := "BTCUSDT"
+		if perpetual := p.perpetual.Load(); perpetual != nil {
+			listed = *perpetual
+		}
+		if r.URL.Query().Get("symbol") == listed {
 			_, _ = w.Write([]byte(openInterest))
 		} else {
 			_, _ = w.Write([]byte("[]"))
