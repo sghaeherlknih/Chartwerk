@@ -30,16 +30,17 @@ function run(type: string): IndicatorOutput {
 const lastFinite = (values: number[]) => values.filter(Number.isFinite).at(-1)!;
 
 describe("every indicator definition", () => {
-  it("offers 28 series indicators, the volume profile and two liquidity heatmaps, with unique types", () => {
+  it("offers 28 series indicators, the volume profile, two liquidity heatmaps and the liquidation markers, with unique types", () => {
     const types = INDICATORS.map((definition) => definition.type);
-    expect(types).toHaveLength(31);
-    expect(new Set(types).size).toBe(31);
+    expect(types).toHaveLength(32);
+    expect(new Set(types).size).toBe(32);
     expect(INDICATORS.filter((definition) => definition.render === "profile").map((definition) => definition.type)).toEqual(["vrvp"]);
     expect(INDICATORS.filter((definition) => definition.render === "heatmap").map((definition) => definition.type)).toEqual(["liqHeatmap", "bookHeatmap"]);
+    expect(INDICATORS.filter((definition) => definition.render === "markers").map((definition) => definition.type)).toEqual(["liqEvents"]);
   });
 
   // Profiles are computed from the visible bars by the chart layer (volume-profile tests), heatmaps
-  // come from the backend (liquidity tests).
+  // and markers come from the backend (liquidity tests).
   for (const definition of INDICATORS.filter((candidate) => (candidate.render ?? "series") === "series")) {
     it(`${definition.type} returns one aligned series per plot with values after warm-up`, () => {
       const output = definition.compute(candles, createIndicatorConfig(definition, "test").inputs);

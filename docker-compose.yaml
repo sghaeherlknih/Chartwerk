@@ -56,8 +56,8 @@ services:
       # Optional pairs whose order books are recorded for the order book heatmap (see README);
       # empty means BTCUSDT,ETHUSDT, "off" records none.
       ORDERBOOK_SYMBOLS: ${ORDERBOOK_SYMBOLS:-}
-      # Optional perpetual contracts whose open interest is recorded for the liquidation heatmap;
-      # empty means BTCUSDT,ETHUSDT, "off" records none.
+      # Optional perpetual contracts whose open interest and liquidations are recorded for the
+      # liquidation heatmap and markers; empty means BTCUSDT,ETHUSDT, "off" records none.
       FUTURES_SYMBOLS: ${FUTURES_SYMBOLS:-}
       # Optional bridge to BTCTracker on the same server (README, "Brücke zu BTCTracker"): all
       # three set shows the purchases of the account BTCTRACKER_USER in the BTCEUR and BTCUSD

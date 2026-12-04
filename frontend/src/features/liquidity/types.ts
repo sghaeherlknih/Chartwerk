@@ -48,3 +48,17 @@ export type OpenInterestResponse = { symbol: string; period: string; perpetual: 
 export type OrderBookColumn = { time: number; step: number; bidsFrom: number; bids: number[]; asksFrom: number; asks: number[] };
 
 export type OrderBookResponse = { recorded: boolean; symbols: string[]; columns: OrderBookColumn[] };
+
+/**
+ * The recorded liquidations of one bar and side, as /api/v1/market/liquidations delivers them.
+ * `side` is the liquidated position. `quantity` is in units of the pair's base asset; `value` and
+ * `price` (the average) are in the contract's quote currency.
+ */
+export type LiquidationBar = { time: number; side: "long" | "short"; count: number; quantity: number; value: number; price: number };
+
+/**
+ * `perpetual` names the recorded contract the liquidations come from (empty when none stands for
+ * the pair); `sameQuote` tells whether its prices are in the pair's quote currency, so they fit the
+ * chart. `symbols` lists the recorded contracts.
+ */
+export type LiquidationsResponse = { recorded: boolean; perpetual: string; sameQuote: boolean; symbols: string[]; bars: LiquidationBar[] };

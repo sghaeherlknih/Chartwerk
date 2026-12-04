@@ -52,6 +52,7 @@ import { useDrawingSession, type DrawingSession } from "@/features/drawings/use-
 import { createIndicatorConfig, MAX_INDICATORS } from "@/features/indicators/registry";
 import type { IndicatorConfig, IndicatorDefinition } from "@/features/indicators/types";
 import { useRenderedIndicators } from "@/features/indicators/use-indicators";
+import { useLiquidationMarkers } from "@/features/liquidity/use-liquidation-markers";
 import { useLiquidityHeatmaps } from "@/features/liquidity/use-liquidity";
 import { ApiError } from "@/lib/api";
 import { useErrorMessage } from "@/lib/use-error-message";
@@ -356,7 +357,11 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
   const timeframe = findTimeframe(preferences.interval);
   const barSeconds = timeframe?.seconds ?? 60;
   // Whether the pair is a stock is known once its bars arrived; until then the heatmaps wait.
-  const indicators = useLiquidityHeatmaps(combined, { symbol: preferences.symbol, interval: preferences.interval, barSeconds, candles, stock: data.symbolInfo ? stock : null });
+  const liquidityContext = { symbol: preferences.symbol, interval: preferences.interval, barSeconds, candles, stock: data.symbolInfo ? stock : null };
+  const withHeatmaps = useLiquidityHeatmaps(combined, liquidityContext);
+  const indicators = useLiquidationMarkers(withHeatmaps, liquidityContext);
+  // Markers that indicators deliver, e.g. the recorded liquidations.
+  const indicatorMarkers = useMemo(() => indicators.flatMap((indicator) => (indicator.config.visible ? (indicator.markers ?? []) : [])), [indicators]);
   const tester = useStrategyTester(candles, strategyOpen, scriptList);
   const strategyScripts = useMemo(() => (scriptList ?? []).filter((script) => checkScript(script.source).signals), [scriptList]);
   const ts = useTranslations("strategy");
@@ -395,8 +400,9 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
         result.push({ time: mark.time, position: "belowBar", shape: "arrowUp", color: PURCHASE_COLOR, text: mark.count > 1 ? tpf("markerMany", { count: mark.count, btc }) : tpf("marker", { btc }) });
       }
     }
+    result.push(...indicatorMarkers);
     return result.length > 0 ? result.sort((a, b) => a.time - b.time) : undefined;
-  }, [tester.result, ts, purchases, candles, barSeconds, locale, tpf]);
+  }, [tester.result, ts, purchases, candles, barSeconds, locale, tpf, indicatorMarkers]);
   const drawing = useDrawingSession(preferences.symbol, barSeconds);
   const drawingLabels = useDrawingLabels();
   // Ctrl+Z and the undo buttons take back the newest change, to a drawing or to the indicators.

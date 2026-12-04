@@ -588,6 +588,10 @@
         "short": "Orderbuch",
         "name": "Orderbuch-Heatmap"
       },
+      "liqEvents": {
+        "short": "Liquidationen (echt)",
+        "name": "Echte Liquidationen"
+      },
       "script": {
         "short": "Skript",
         "name": "Skript"
@@ -620,7 +624,8 @@
       "valueArea": "Value Area (%)",
       "width": "Breite (% des Charts)",
       "days": "Zeitraum (Tage)",
-      "contrast": "Kontrast"
+      "contrast": "Kontrast",
+      "minValue": "Mindestwert"
     },
     "plots": {
       "value": "Wert",
@@ -644,7 +649,9 @@
       "d": "%D",
       "poc": "Point of Control",
       "bids": "Kauforders",
-      "asks": "Verkaufsorders"
+      "asks": "Verkaufsorders",
+      "longs": "Longs liquidiert",
+      "shorts": "Shorts liquidiert"
     },
     "sources": {
       "close": "Schluss",
@@ -1260,7 +1267,12 @@
     "notRecorded": "Das Orderbuch von {symbol} wird nicht aufgezeichnet (aufgezeichnet: {symbols}).",
     "nothingRecorded": "Es werden keine Orderbücher aufgezeichnet.",
     "noRecordingYet": "Für diesen Zeitraum gibt es noch keine Aufzeichnung.",
-    "unavailable": "Die Daten sind gerade nicht erreichbar."
+    "unavailable": "Die Daten sind gerade nicht erreichbar.",
+    "liquidationsFrom": "Aus dem Perpetual {perpetual}.",
+    "liquidationsFromOtherQuote": "Aus dem Perpetual {perpetual}, am Tief (Longs) oder Hoch (Shorts) der Kerze.",
+    "noLiquidationsYet": "Noch keine Liquidationen aufgezeichnet.",
+    "notRecordedLiquidations": "Für {symbol} werden keine Liquidationen aufgezeichnet (aufgezeichnet: {symbols}).",
+    "nothingRecordedLiquidations": "Es werden keine Liquidationen aufgezeichnet."
   },
   "portfolio": {
     "panel": "Meine Käufe",

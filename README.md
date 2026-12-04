@@ -12,7 +12,7 @@ Nutzerverwaltung, Weboberfläche für PC und Handy, am Handy als App installierb
 | **Charts** | Live-Kerzen per Server-Sent Events. Zeitrahmen von 1 Sekunde bis 1 Monat, dazu eigene wie 5s, 45m, 10h oder 2W (aus kleineren Kerzen gebaut). Acht Darstellungen (Kerzen, Hohlkerzen, Balken, Linie, Stufenlinie, Fläche, Baseline, Heikin Ashi). Skala automatisch, logarithmisch oder in Prozent. Den Chart in alle Richtungen ziehen: nach oben oder unten verschiebt die Preise und schaltet die automatische Skala aus (**A** schaltet sie wieder ein). Mausrad über der Preisachse streckt die Preise. Ältere Kerzen laden beim Zurückscrollen nach. |
 | **Layouts** | 1, 2 nebeneinander, 2 übereinander oder 4 Charts, jeder mit eigenem Symbol, Zeitrahmen und Indikatoren. Am Handy Umschalten per Reiter. |
 | **Indikatoren** | 29 Stück: SMA, EMA, WMA, HMA, VWMA, VWAP, Bollinger, Keltner, Donchian, Envelope, Ichimoku, Parabolic SAR, Supertrend, ADX, Aroon, RSI, MACD, Stochastik, Stoch-RSI, CCI, Williams %R, Momentum, ROC, Awesome Oscillator, ATR, MFI, OBV, CMF und Volumenprofil des sichtbaren Bereichs. Jeweils mit Einstellungen und Farben. |
-| **Liquidität** | Zwei Heatmaps hinter den Kerzen, für Krypto-Paare, im Indikator-Menü unter „Liquidität“. **Liquidations-Heatmap (geschätzt):** wo gehebelte Futures-Positionen vermutlich liquidiert würden, berechnet aus dem Open Interest des Binance-Perpetuals (bis 29 Tage zurück, für die vom Backend aufgezeichneten Perpetuals bis 365 Tage). **Orderbuch-Heatmap:** wo Kauf- und Verkaufsorders im Orderbuch liegen, vom Backend jede Minute aufgezeichnet. Beide mit Kontrast-Regler. Eine Stelle behält ihre Farbe beim Zoomen und Verschieben: Die Farbe hängt nur von ihrem Wert ab, das stärkste Hundertstel aller Zellen ist voll gefärbt. Auf Charts mit kürzeren Kerzen endet eine Liquidationsstufe genau an der Kerze, die sie erreicht hat. |
+| **Liquidität** | Zwei Heatmaps hinter den Kerzen und echte Liquidationen als Markierungen, für Krypto-Paare, im Indikator-Menü unter „Liquidität“. **Liquidations-Heatmap (geschätzt):** wo gehebelte Futures-Positionen vermutlich liquidiert würden, berechnet aus dem Open Interest des Binance-Perpetuals (bis 29 Tage zurück, für die vom Backend aufgezeichneten Perpetuals bis 365 Tage). **Orderbuch-Heatmap:** wo Kauf- und Verkaufsorders im Orderbuch liegen, vom Backend jede Minute aufgezeichnet. Beide mit Kontrast-Regler. Eine Stelle behält ihre Farbe beim Zoomen und Verschieben: Die Farbe hängt nur von ihrem Wert ab, das stärkste Hundertstel aller Zellen ist voll gefärbt. Auf Charts mit kürzeren Kerzen endet eine Liquidationsstufe genau an der Kerze, die sie erreicht hat. **Echte Liquidationen:** Zwangsliquidationen der Binance-Perpetuals, vom Backend aufgezeichnet, als Kreise je Kerze und Seite (rot: Longs liquidiert, grün: Shorts), groß nach Wert und am Durchschnittspreis; die Legende zeigt die Summen der Kerze unter dem Mauszeiger. Mit Mindestwert und eigenen Farben. |
 | **Zeichnen** | 40 Werkzeuge in 8 Gruppen. **Linien:** Trendlinie, Strahl, verlängerte Linie, Info-Linie, Trendwinkel, Pfeil, Horizontale, horizontaler Strahl, Vertikale, Fadenkreuz-Linie. **Kanäle:** Parallel-, Regressionskanal, Pitchfork. **Fibonacci und Gann:** Retracement, trendbasierte Extension, Zeitzonen, Fächer, Gann-Fächer, Gann-Box. **Muster:** XABCD, ABCD, Kopf und Schultern, Elliott-Impuls- und -Korrekturwelle. **Formen:** Rechteck, Ellipse, Kreis, Dreieck, Pinsel, Textmarker. **Text:** Textmarke, Sprechblase, Preismarke. **Messen:** Messen, Preis- und Zeitspanne, Long- und Short-Position. **Volumen:** verankerter VWAP, Volumenprofil für einen festen Bereich. Jede Gruppe merkt sich das zuletzt benutzte Werkzeug; Pfeil, Rechtsklick oder langes Tippen öffnet die ganze Liste. Die Stufen der Fibonacci-Werkzeuge lassen sich anpassen: Wert, Sichtbarkeit und Farbe jeder Stufe, eigene Stufen dazu (höchstens 24). Magnet, Sperren, Rückgängig, gespeichert pro Symbol. |
 | **Meine Käufe** | Optional, mit BTCTracker auf demselben Server: Im BTCEUR- und BTCUSD-Chart markiert ein Pfeil jeden noch gehaltenen Bitcoin-Kauf, eine gestrichelte Linie zeigt den Durchschnittskaufkurs. Die Liste „Meine Käufe" unter dem Chart zeigt je Kauf Datum, Menge, Kaufkurs, Kosten, aktuellen Wert, Gewinn oder Verlust in Euro bzw. Dollar und Prozent und ab wann er steuerfrei ist, dazu die Summen. Pfeile und Linie lassen sich ausblenden. Nur für ein Konto. |
 | **Watchlists** | Mehrere Listen mit Live-Kursen und 24h-Änderung, sortierbar. |
@@ -42,7 +42,7 @@ angewandte Skripte), pro Chart.
 
 Das Backend ist der einzige Dienst, der nach außen telefoniert: zu den öffentlichen Marktdaten-Adressen von
 Binance (`data-api.binance.vision`, `data-stream.binance.vision`, für die Liquidations-Heatmap
-`fapi.binance.com`) und, wenn Aktien eingeschaltet sind, zu
+`fapi.binance.com`, für die echten Liquidationen `fstream.binance.com`) und, wenn Aktien eingeschaltet sind, zu
 Alpaca (`data.alpaca.markets`, `stream.data.alpaca.markets`, dazu einmal am Tag `paper-api.alpaca.markets`
 oder `api.alpaca.markets` für die Liste der Aktien, nur lesend). Es hält je eine WebSocket-Verbindung und
 verteilt die Kurse an alle offenen Charts. Indikatoren, Skripte, Strategietester, Replay und die geschätzte
@@ -266,6 +266,18 @@ starten (`up -d`). Rückblicke bis 29 Tage kommen wie bisher in feinen Schritten
 in Schritten von 4 Stunden (bis 150 Tage) oder 12 Stunden. Reichen die Daten nicht so weit zurück wie eingestellt,
 sagt die Legende der Heatmap, wie weit sie reichen, und ob der Kontrakt überhaupt aufgezeichnet wird.
 
+### Echte Liquidationen
+
+Für dieselben Kontrakte (`FUTURES_SYMBOLS`) hört das Backend den Liquidations-Stream von Binance Futures mit
+(`wss://fstream.binance.com/market/stream`, eine WebSocket-Verbindung für alle Kontrakte) und speichert jede
+gemeldete Zwangsliquidation 400 Tage lang. Eine Historie gibt es bei Binance dafür nicht, die Markierungen
+beginnen also mit der Installation. Der Indikator „Echte Liquidationen“ zeigt sie je Kerze und Seite: ein
+erzwungener Verkauf heißt, ein Long wurde liquidiert (rot), ein erzwungener Kauf, ein Short (grün). Paare ohne
+eigenes Perpetual nehmen den Kontrakt wie bei der Heatmap (BTCEUR zeigt BTCUSDT); weil dessen Preise in USDT
+nicht zum Chart passen, sitzen die Markierungen dann am Tief (Longs) oder Hoch (Shorts) der Kerze. Liquidationen
+unter dem Mindestwert (Standard 10.000, in der Währung des Kontrakts, bei USDT etwa Dollar) bekommen keine
+Markierung. `FUTURES_SYMBOLS=off` schaltet auch diese Aufzeichnung ab.
+
 ### Brücke zu BTCTracker
 
 Läuft BTCTracker auf demselben Server, zeigt Chartwerk die dort noch gehaltenen Bitcoin-Käufe eines Kontos im
@@ -403,6 +415,13 @@ sind, müssen erhalten bleiben.
   Basiswährung (BTCUSDT) und rechnet mit den Kursen des Charts; die Legende nennt dann das Perpetual.
   Bewegt sich der Wechselkurs im Zeitraum, verschieben sich diese Levels leicht. Hat die Basiswährung gar
   kein Perpetual, gibt es keine Heatmap.
+- Die echten Liquidationen sind eine Stichprobe: Binance meldet je Kontrakt höchstens eine Liquidation pro
+  Sekunde, und zwar die größte. Die Summen liegen also unter den tatsächlichen. Sie gibt es nur für die
+  aufgezeichneten Kontrakte (`FUTURES_SYMBOLS`) und erst ab der Installation; während das Backend aus ist oder
+  die Verbindung neu aufbaut (Binance trennt sie alle 24 Stunden), fehlen sie. Welche Seite liquidiert wurde,
+  schließt Chartwerk aus der Richtung der Zwangsorder (Verkauf: Long); Binance dokumentiert das nicht
+  ausdrücklich. Markiert werden höchstens die letzten 1000 Kerzen; weiter zurückgescrollte Kerzen bekommen
+  keine Markierung.
 - Die Orderbuch-Heatmap gibt es nur für die aufgezeichneten Paare (`ORDERBOOK_SYMBOLS`), mit Historie ab der
   Installation und für 7 Tage. Sie reicht höchstens 10 % über und unter den Kurs; bei BTC decken die 5000
   Stufen je Seite nur etwa 3 bis 4 % ab.

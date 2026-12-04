@@ -38,17 +38,20 @@ var symbolQueryPattern = regexp.MustCompile(`^[A-Za-z0-9 .&-]*$`)
 // Symbols, candles and tickers go through markets, which routes each symbol to its provider.
 // The crypto service (market) and its hub serve crypto live data and the screener; stockHub
 // serves stock live data and is nil while stock data is off. futures, recorder and books serve the
-// liquidity heatmaps (WithLiquidity).
+// liquidity heatmaps (WithLiquidity), liquidator and liquidations the liquidation markers
+// (WithLiquidations).
 type MarketHandler struct {
-	markets  *market.Markets
-	market   *market.Service
-	hub      *market.Hub
-	stockHub *market.StockHub
-	futures  *market.Futures
-	recorder *market.OrderBookRecorder
-	books    orderBookReader
-	logger   *logging.Logger
-	streams  *streamLimiter
+	markets      *market.Markets
+	market       *market.Service
+	hub          *market.Hub
+	stockHub     *market.StockHub
+	futures      *market.Futures
+	recorder     *market.OrderBookRecorder
+	books        orderBookReader
+	liquidator   *market.LiquidationRecorder
+	liquidations liquidationReader
+	logger       *logging.Logger
+	streams      *streamLimiter
 }
 
 // NewMarketHandler returns the market data handler. stockHub may be nil.

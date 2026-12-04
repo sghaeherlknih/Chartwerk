@@ -60,8 +60,9 @@ export type IndicatorDefinition = {
    * "series" (default) draws the plots as chart series. "profile" is drawn by the volume profile
    * layer from the visible bars; its plots only define the colours and compute returns nothing.
    * "heatmap" is drawn by the heatmap layer from data the backend delivers (features/liquidity).
+   * "markers" are bar markers from data the backend delivers; their plots only define the colours.
    */
-  render?: "series" | "profile" | "heatmap";
+  render?: "series" | "profile" | "heatmap" | "markers";
   compute: (candles: readonly Candle[], inputs: InputValues) => IndicatorOutput;
 };
 
@@ -77,6 +78,20 @@ export type IndicatorConfig = {
   visible: boolean;
 };
 
+/**
+ * A marker on a bar: the entries and exits of a backtest, a purchase, recorded liquidations. A
+ * marker at a price sits on that price instead of above or below the bar.
+ */
+export type BarMarker = {
+  /** Open time of the bar, Unix seconds. */
+  time: number;
+  shape: "arrowUp" | "arrowDown" | "circle" | "square";
+  color: string;
+  text?: string;
+  /** Size relative to the usual marker (1). */
+  size?: number;
+} & ({ position: "aboveBar" | "belowBar" } | { position: "atPriceMiddle"; price: number });
+
 /** An indicator ready to draw: its configuration, definition and computed values. */
 export type RenderedIndicator = {
   config: IndicatorConfig;
@@ -90,4 +105,6 @@ export type RenderedIndicator = {
   note?: string;
   /** The data of a "heatmap" indicator, once loaded. */
   heatmap?: Heatmap;
+  /** The bar markers of a "markers" indicator, once loaded; sorted by time. */
+  markers?: BarMarker[];
 };

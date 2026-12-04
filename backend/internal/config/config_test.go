@@ -161,6 +161,7 @@ func TestLoadUsesTheFixedMarketDataProvider(t *testing.T) {
 	assert.Equal(t, "https://data-api.binance.vision", cfg.Market.RESTURL, "market data only over TLS")
 	assert.Equal(t, "wss://data-stream.binance.vision/stream", cfg.Market.StreamURL)
 	assert.Equal(t, "https://fapi.binance.com", cfg.Market.FuturesURL)
+	assert.Equal(t, "wss://fstream.binance.com/market/stream", cfg.Market.LiquidationStreamURL)
 	assert.Positive(t, cfg.Market.RequestTimeout)
 }
 

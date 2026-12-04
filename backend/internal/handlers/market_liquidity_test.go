@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -171,6 +172,113 @@ func TestPairsWhoseBookIsNotRecordedSayWhichAre(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
 	assert.JSONEq(t, `{"recorded":false,"symbols":["BTCUSDT"],"columns":[]}`, string(response.Body))
+}
+
+// liquidationServer starts the backend with the liquidations of BTCUSDT recorded from the fake
+// provider's stream, and waits until the recorder is connected.
+func liquidationServer(t *testing.T, provider *fakemarket.Provider) *testserver.Client {
+	t.Helper()
+	server := testserver.NewServerWith(t, func(cfg *config.Config) {
+		cfg.Market.RESTURL = provider.REST.URL
+		cfg.Market.StreamURL = provider.StreamURL()
+		cfg.Market.FuturesURL = provider.REST.URL
+		cfg.Market.LiquidationStreamURL = provider.StreamURL() + "/market/stream"
+		cfg.Market.FuturesSymbols = []string{"BTCUSDT"}
+	})
+	assert.Equal(t, "/market/stream?streams=btcusdt@forceOrder", provider.WaitForConnection(t))
+	return server.AdminClient()
+}
+
+// forceOrder is a liquidation as the provider's stream sends it.
+func forceOrder(symbol, side string, at time.Time, price, quantity string) string {
+	tradeTime := strconv.FormatInt(at.UnixMilli(), 10)
+	return `{"e":"forceOrder","E":` + tradeTime + `,"o":{"s":"` + symbol + `","S":"` + side + `","o":"LIMIT","f":"IOC","q":"` + quantity +
+		`","p":"` + price + `","ap":"` + price + `","X":"FILLED","l":"` + quantity + `","z":"` + quantity + `","T":` + tradeTime + `}}`
+}
+
+type liquidationAnswer struct {
+	Recorded  bool     `json:"recorded"`
+	Perpetual string   `json:"perpetual"`
+	SameQuote bool     `json:"sameQuote"`
+	Symbols   []string `json:"symbols"`
+	Bars      []struct {
+		Time     int64   `json:"time"`
+		Side     string  `json:"side"`
+		Count    int64   `json:"count"`
+		Quantity float64 `json:"quantity"`
+		Value    float64 `json:"value"`
+		Price    float64 `json:"price"`
+	} `json:"bars"`
+}
+
+func TestRecordedLiquidationsAreSummedPerBarAndSide(t *testing.T) {
+	provider := fakemarket.New(t)
+	client := liquidationServer(t, provider)
+	hour := time.Now().UTC().Truncate(time.Hour).Add(-2 * time.Hour)
+
+	provider.Push(t, "btcusdt@forceOrder", forceOrder("BTCUSDT", "SELL", hour.Add(10*time.Second), "100", "2"))
+	provider.Push(t, "btcusdt@forceOrder", forceOrder("BTCUSDT", "SELL", hour.Add(20*time.Minute), "110", "1"))
+	provider.Push(t, "btcusdt@forceOrder", forceOrder("BTCUSDT", "BUY", hour.Add(70*time.Minute), "120", "0.5"))
+
+	// The recorder writes what arrived every two seconds.
+	var answer liquidationAnswer
+	require.Eventually(t, func() bool {
+		response := client.Do(http.MethodGet, "/api/v1/market/liquidations?symbol=BTCUSDT&interval=1h", nil)
+		require.Equal(t, http.StatusOK, response.Status, string(response.Body))
+		require.NoError(t, json.Unmarshal(response.Body, &answer))
+		return len(answer.Bars) == 2 && answer.Bars[0].Count == 2
+	}, 10*time.Second, 100*time.Millisecond)
+
+	assert.True(t, answer.Recorded)
+	assert.Equal(t, "BTCUSDT", answer.Perpetual)
+	assert.True(t, answer.SameQuote)
+	assert.Equal(t, []string{"BTCUSDT"}, answer.Symbols)
+	long, short := answer.Bars[0], answer.Bars[1]
+	assert.Equal(t, hour.Unix(), long.Time)
+	assert.Equal(t, "long", long.Side, "forced sells liquidate longs")
+	assert.InDelta(t, 3, long.Quantity, 1e-9)
+	assert.InDelta(t, 310, long.Value, 1e-9)
+	assert.InDelta(t, 310.0/3, long.Price, 1e-9)
+	assert.Equal(t, hour.Add(time.Hour).Unix(), short.Time)
+	assert.Equal(t, "short", short.Side)
+	assert.EqualValues(t, 1, short.Count)
+
+	// A range that ends before the second hour holds only the first.
+	response := client.Do(http.MethodGet, "/api/v1/market/liquidations?symbol=BTCUSDT&interval=1h&to="+strconv.FormatInt(hour.Add(time.Hour).Unix(), 10), nil)
+	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
+	var earlier liquidationAnswer
+	response.Decode(t, &earlier)
+	require.Len(t, earlier.Bars, 1)
+	assert.Equal(t, "long", earlier.Bars[0].Side)
+}
+
+func TestPairsWithoutARecordedContractSayWhichAreRecorded(t *testing.T) {
+	client := liquidationServer(t, fakemarket.New(t))
+
+	response := client.Do(http.MethodGet, "/api/v1/market/liquidations?symbol=ETHUSDT&interval=15m", nil)
+
+	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
+	assert.JSONEq(t, `{"recorded":false,"perpetual":"","sameQuote":false,"symbols":["BTCUSDT"],"bars":[]}`, string(response.Body))
+}
+
+func TestLiquidationsOnlyForPairsOfTheCatalog(t *testing.T) {
+	client := liquidationServer(t, fakemarket.New(t))
+
+	response := client.Do(http.MethodGet, "/api/v1/market/liquidations?symbol=XYZUSDT&interval=1h", nil)
+
+	assert.Equal(t, http.StatusNotFound, response.Status)
+	assert.Equal(t, "market.unknown_symbol", response.ErrorCode())
+}
+
+func TestLiquidationRequestsAreValidated(t *testing.T) {
+	client := liquidityServer(t)
+
+	for _, query := range []string{"symbol=BTCUSDT&interval=7x", "symbol=BTCUSDT&interval=1h&from=abc", "symbol=BTCUSDT&interval=1h&to=99999999999", "symbol=%3Cx%3E&interval=1h"} {
+		response := client.Do(http.MethodGet, "/api/v1/market/liquidations?"+query, nil)
+
+		assert.Equal(t, http.StatusBadRequest, response.Status, query)
+		assert.Equal(t, "request.validation_failed", response.ErrorCode(), query)
+	}
 }
 
 func TestOrderBookRequestsAreValidated(t *testing.T) {

@@ -68,9 +68,10 @@ func NewServerWith(t *testing.T, configure func(cfg *config.Config)) *Server {
 	cfg.Database = database
 	cfg.Auth.SetupCode = SetupCode
 	cfg.Auth.ClientIPHeader = ClientIPHeader
-	// Tests never call the real exchange, and record order books and open interest only when
-	// they ask for it.
+	// Tests never call the real exchange, and record order books, open interest and liquidations
+	// only when they ask for it.
 	cfg.Market.FuturesURL = "http://127.0.0.1:1"
+	cfg.Market.LiquidationStreamURL = "ws://127.0.0.1:1"
 	cfg.Market.OrderBookSymbols = nil
 	cfg.Market.FuturesSymbols = nil
 	// The bridge to BTCTracker is off unless a test turns it on.

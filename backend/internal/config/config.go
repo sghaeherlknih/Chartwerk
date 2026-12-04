@@ -90,14 +90,18 @@ const (
 	defaultMarketRequestTimout = 10 * time.Second
 	// Open interest of perpetual futures for the liquidation heatmap (public, no key).
 	defaultMarketFuturesURL = "https://fapi.binance.com"
+	// Forced liquidations of the perpetuals in FUTURES_SYMBOLS for the liquidation markers (public
+	// market stream, no key).
+	defaultMarketLiquidationStreamURL = "wss://fstream.binance.com/market/stream"
 
 	// Pairs whose order books are recorded for the order book heatmap when ORDERBOOK_SYMBOLS is
 	// empty; "off" records none. Each pair costs 250 of the provider's 6000 request weight a
 	// minute, so at most maxOrderBookSymbols are allowed.
 	DefaultOrderBookSymbols = "BTCUSDT,ETHUSDT"
 	maxOrderBookSymbols     = 5
-	// Perpetual contracts whose open interest is recorded for the liquidation heatmap when
-	// FUTURES_SYMBOLS is empty; "off" records none. Each contract costs one request an hour.
+	// Perpetual contracts whose open interest and liquidations are recorded for the liquidation
+	// heatmap and markers when FUTURES_SYMBOLS is empty; "off" records none. Each contract costs
+	// one request an hour and one stream of the liquidation connection.
 	DefaultFuturesSymbols = "BTCUSDT,ETHUSDT"
 	maxFuturesSymbols     = 20
 	// symbolListOff in place of a list of symbols turns that recording off.
@@ -197,14 +201,16 @@ func (c PushConfig) Enabled() bool {
 
 // MarketConfig holds the market data provider endpoints.
 type MarketConfig struct {
-	RESTURL        string
-	StreamURL      string
-	FuturesURL     string
-	RequestTimeout time.Duration
+	RESTURL    string
+	StreamURL  string
+	FuturesURL string
+	// LiquidationStreamURL is the futures market stream endpoint the liquidations come from.
+	LiquidationStreamURL string
+	RequestTimeout       time.Duration
 	// OrderBookSymbols are the crypto pairs whose order books are recorded; empty records none.
 	OrderBookSymbols []string
-	// FuturesSymbols are the perpetual contracts whose open interest is recorded; empty records
-	// none.
+	// FuturesSymbols are the perpetual contracts whose open interest and liquidations are
+	// recorded; empty records none.
 	FuturesSymbols []string
 	Stocks         StocksConfig
 }
@@ -293,13 +299,14 @@ func Load(lookup LookupFunc) (Config, error) {
 		Push:      reader.pushConfig(),
 		Portfolio: reader.portfolioConfig(),
 		Market: MarketConfig{
-			RESTURL:          defaultMarketRESTURL,
-			StreamURL:        defaultMarketStreamURL,
-			FuturesURL:       defaultMarketFuturesURL,
-			RequestTimeout:   defaultMarketRequestTimout,
-			OrderBookSymbols: reader.symbolList(EnvOrderBookSymbols, DefaultOrderBookSymbols, maxOrderBookSymbols),
-			FuturesSymbols:   reader.symbolList(EnvFuturesSymbols, DefaultFuturesSymbols, maxFuturesSymbols),
-			Stocks:           reader.stocksConfig(),
+			RESTURL:              defaultMarketRESTURL,
+			StreamURL:            defaultMarketStreamURL,
+			FuturesURL:           defaultMarketFuturesURL,
+			LiquidationStreamURL: defaultMarketLiquidationStreamURL,
+			RequestTimeout:       defaultMarketRequestTimout,
+			OrderBookSymbols:     reader.symbolList(EnvOrderBookSymbols, DefaultOrderBookSymbols, maxOrderBookSymbols),
+			FuturesSymbols:       reader.symbolList(EnvFuturesSymbols, DefaultFuturesSymbols, maxFuturesSymbols),
+			Stocks:               reader.stocksConfig(),
 		},
 	}
 	if err := errors.Join(reader.problems...); err != nil {

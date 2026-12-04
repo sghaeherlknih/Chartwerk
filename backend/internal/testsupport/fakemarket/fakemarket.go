@@ -63,12 +63,14 @@ type Provider struct {
 	mu          sync.Mutex
 	streamConns []*websocket.Conn
 	subscribed  chan []string
+	// connected receives the path and query of each new stream connection.
+	connected chan string
 }
 
 // New starts both fake endpoints; they stop when the test ends.
 func New(t *testing.T) *Provider {
 	t.Helper()
-	provider := &Provider{subscribed: make(chan []string, 16)}
+	provider := &Provider{subscribed: make(chan []string, 16), connected: make(chan string, 16)}
 	provider.REST = httptest.NewServer(http.HandlerFunc(provider.serveREST))
 	provider.Stream = httptest.NewServer(http.HandlerFunc(provider.serveStream))
 	t.Cleanup(func() {
@@ -102,6 +104,19 @@ func (p *Provider) WaitForSubscribe(t *testing.T) []string {
 	case <-time.After(5 * time.Second):
 		t.Fatal("no SUBSCRIBE message arrived at the fake provider")
 		return nil
+	}
+}
+
+// WaitForConnection returns the path and query of the next stream connection, e.g. the streams a
+// client names in the address.
+func (p *Provider) WaitForConnection(t *testing.T) string {
+	t.Helper()
+	select {
+	case target := <-p.connected:
+		return target
+	case <-time.After(5 * time.Second):
+		t.Fatal("no client connected to the fake stream")
+		return ""
 	}
 }
 
@@ -162,6 +177,10 @@ func (p *Provider) serveStream(w http.ResponseWriter, r *http.Request) {
 	p.mu.Lock()
 	p.streamConns = append(p.streamConns, conn)
 	p.mu.Unlock()
+	select {
+	case p.connected <- r.URL.RequestURI():
+	default: // nobody waits for it
+	}
 	for {
 		_, data, err := conn.Read(r.Context())
 		if err != nil {

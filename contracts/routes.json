@@ -30,6 +30,7 @@
   {"method": "GET", "path": "/api/v1/market/screener"},
   {"method": "GET", "path": "/api/v1/market/open-interest"},
   {"method": "GET", "path": "/api/v1/market/orderbook"},
+  {"method": "GET", "path": "/api/v1/market/liquidations"},
   {"method": "GET", "path": "/api/v1/drawings"},
   {"method": "DELETE", "path": "/api/v1/drawings"},
   {"method": "PUT", "path": "/api/v1/drawings/{drawingID}"},

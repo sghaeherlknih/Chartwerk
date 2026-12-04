@@ -36,6 +36,7 @@ import { formatCrosshairTime, formatTickMark, priceFormatter } from "@/features/
 import type { Candle, ChartType, ScaleMode } from "@/features/chart/types";
 import type { RenderLabels } from "@/features/drawings/render";
 import type { Drawing, DrawingKind } from "@/features/drawings/types";
+import type { BarMarker } from "@/features/indicators/types";
 import { attachAxisWheel } from "./axis-wheel";
 import { attachPriceDrag } from "./price-drag";
 import { DrawingLayer } from "./drawing-layer";
@@ -77,13 +78,7 @@ export type PriceLevel = {
 const LEVEL_STYLE = { solid: LineStyle.Solid, dashed: LineStyle.Dashed, dotted: LineStyle.Dotted } as const;
 
 /** A marker on a bar, e.g. the entries and exits of a backtest. */
-export type ChartMarker = {
-  time: number;
-  position: "aboveBar" | "belowBar";
-  shape: "arrowUp" | "arrowDown" | "circle";
-  color: string;
-  text?: string;
-};
+export type ChartMarker = BarMarker;
 
 type PriceChartProps = {
   candles: Candle[];
@@ -407,13 +402,10 @@ export function PriceChart(props: PriceChartProps) {
       markersRef.current = { series: main, api: createSeriesMarkers(main, []) };
     }
     markersRef.current.api.setMarkers(
-      (markers ?? []).map((marker): SeriesMarker<Time> => ({
-        time: marker.time as UTCTimestamp,
-        position: marker.position,
-        shape: marker.shape,
-        color: marker.color,
-        text: marker.text,
-      })),
+      (markers ?? []).map((marker): SeriesMarker<Time> => {
+        const common = { time: marker.time as UTCTimestamp, shape: marker.shape, color: marker.color, text: marker.text, size: marker.size };
+        return marker.position === "atPriceMiddle" ? { ...common, position: marker.position, price: marker.price } : { ...common, position: marker.position };
+      }),
     );
   }, [markers, chartType]);
 

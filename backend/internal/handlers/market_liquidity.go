@@ -135,6 +135,76 @@ func (h *MarketHandler) OrderBook(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, h.logger, http.StatusOK, map[string]any{"recorded": true, "symbols": h.recorder.Symbols(), "columns": columns})
 }
 
+// liquidationReader reads recorded liquidations.
+type liquidationReader interface {
+	LiquidationBins(ctx context.Context, symbol string, bin time.Duration, from, to time.Time, limit int) ([]market.LiquidationBin, error)
+}
+
+// WithLiquidations adds the source of the liquidation markers. Without it the route answers that
+// market data is unavailable.
+func (h *MarketHandler) WithLiquidations(recorder *market.LiquidationRecorder, liquidations liquidationReader) *MarketHandler {
+	h.liquidator, h.liquidations = recorder, liquidations
+	return h
+}
+
+// Liquidations returns the recorded liquidations that stand for a crypto pair, summed per bar of
+// interval and liquidated side, between from and to (Unix seconds; default: the newest bars).
+// They come from the closest recorded perpetual (the pair's own, else the base asset's USDT
+// contract); sameQuote tells whether its prices are in the pair's quote currency. Pairs without a
+// recorded contract answer recorded=false with the list of recorded contracts.
+func (h *MarketHandler) Liquidations(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	symbol := strings.ToUpper(query.Get(fieldSymbol))
+	code := query.Get(fieldInterval)
+	issues := validateSymbolAndInterval(symbol, code)
+	now := time.Now()
+	from, fromIssues := parseUnixSeconds(query.Get(fieldFrom), fieldFrom, now)
+	to, toIssues := parseUnixSeconds(query.Get(fieldTo), fieldTo, now)
+	issues = append(append(issues, fromIssues...), toIssues...)
+	if len(issues) > 0 {
+		rejectFields(w, r, h.logger, issues)
+		return
+	}
+	if h.liquidations == nil {
+		h.writeMarketError(w, r, "load liquidations", market.ErrUnavailable)
+		return
+	}
+	// Only crypto pairs of the catalog; their base and quote asset name the contract.
+	pair, err := h.market.Symbol(r.Context(), symbol)
+	if err != nil {
+		h.writeMarketError(w, r, "load symbol", err)
+		return
+	}
+	contract, recorded := h.liquidator.ContractFor(pair)
+	if !recorded {
+		writeJSON(w, r, h.logger, http.StatusOK, map[string]any{
+			"recorded": false, "perpetual": "", "sameQuote": false, "symbols": h.liquidator.Symbols(), "bars": []market.LiquidationSummary{},
+		})
+		return
+	}
+	interval, _ := market.ParseInterval(code)
+	bin := market.LiquidationBinSize(interval)
+	if to.IsZero() {
+		to = now.Add(time.Minute)
+	}
+	for _, earliest := range []time.Time{to.Add(-market.MaxLiquidationBins * bin), now.Add(-market.LiquidationRetention)} {
+		if from.Before(earliest) {
+			from = earliest
+		}
+	}
+	// Two sides a period.
+	bins, err := h.liquidations.LiquidationBins(r.Context(), contract.Symbol, bin, from, to, 2*market.MaxLiquidationBins)
+	if err != nil {
+		logInternalError(h.logger, r, "load liquidations", err)
+		apierror.Internal(w, r)
+		return
+	}
+	writeJSON(w, r, h.logger, http.StatusOK, map[string]any{
+		"recorded": true, "perpetual": contract.Symbol, "sameQuote": contract.SameQuote, "symbols": h.liquidator.Symbols(),
+		"bars": market.SummarizeLiquidations(bins, contract, interval),
+	})
+}
+
 // parseUnixSeconds reads an optional time in Unix seconds between 2010 and a day from now.
 func parseUnixSeconds(raw, field string, now time.Time) (time.Time, []apierror.FieldIssue) {
 	if raw == "" {

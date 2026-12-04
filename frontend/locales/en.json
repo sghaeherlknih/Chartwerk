@@ -588,6 +588,10 @@
         "short": "Order book",
         "name": "Order book heatmap"
       },
+      "liqEvents": {
+        "short": "Liquidations (real)",
+        "name": "Real liquidations"
+      },
       "script": {
         "short": "Script",
         "name": "Script"
@@ -620,7 +624,8 @@
       "valueArea": "Value area (%)",
       "width": "Width (% of chart)",
       "days": "Lookback (days)",
-      "contrast": "Contrast"
+      "contrast": "Contrast",
+      "minValue": "Minimum value"
     },
     "plots": {
       "value": "Value",
@@ -644,7 +649,9 @@
       "d": "%D",
       "poc": "Point of control",
       "bids": "Bids",
-      "asks": "Asks"
+      "asks": "Asks",
+      "longs": "Longs liquidated",
+      "shorts": "Shorts liquidated"
     },
     "sources": {
       "close": "Close",
@@ -1260,7 +1267,12 @@
     "notRecorded": "The order book of {symbol} is not recorded (recorded: {symbols}).",
     "nothingRecorded": "No order books are recorded.",
     "noRecordingYet": "Nothing has been recorded for this period yet.",
-    "unavailable": "The data is unavailable right now."
+    "unavailable": "The data is unavailable right now.",
+    "liquidationsFrom": "From the {perpetual} perpetual.",
+    "liquidationsFromOtherQuote": "From the {perpetual} perpetual, at the low (longs) or high (shorts) of the bar.",
+    "noLiquidationsYet": "No liquidations recorded yet.",
+    "notRecordedLiquidations": "Liquidations of {symbol} are not recorded (recorded: {symbols}).",
+    "nothingRecordedLiquidations": "No liquidations are recorded."
   },
   "portfolio": {
     "panel": "My purchases",
