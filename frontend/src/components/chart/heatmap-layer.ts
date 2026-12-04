@@ -1,9 +1,11 @@
 /**
  * Draws the liquidity heatmaps ("render: heatmap" indicators) behind the candles: one column per
- * period, one cell per price bucket, the stronger the value the brighter the cell. Colours scale
- * to the largest value in view, so the map keeps its contrast while the chart is scrolled or
- * zoomed. The liquidation heatmap uses one colour ramp; the order book heatmap the colours of its
- * bids and asks.
+ * period, one cell per price bucket, the stronger the value the brighter the cell. The colour of
+ * a cell depends on its value alone (against the heatmap's full-strength value), so it stays the
+ * same while the chart is scrolled or zoomed. Zoomed out, buckets too low to see are drawn
+ * together with the strongest of them giving the colour; equal cells of neighbouring columns
+ * become one rectangle. The liquidation heatmap uses one colour ramp; the order book heatmap the
+ * colours of its bids and asks.
  */
 import type { IChartApi, IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesApi, ISeriesPrimitive, Logical, SeriesAttachedParameter, SeriesType, Time } from "lightweight-charts";
 import type { Candle } from "@/features/chart/types";
@@ -19,13 +21,16 @@ export const HEAT_RAMP: readonly [number, number, number][] = [
   [94, 201, 98],
   [253, 231, 37],
 ];
-/** Cells weaker than this share of the strongest are left out. */
+/** Cells weaker than this are left out. */
 const MIN_INTENSITY = 0.03;
 /** Intensities are rounded to this many steps, so neighbouring cells merge into one rectangle. */
 const LEVELS = 24;
 const MIN_ALPHA = 0.12;
 const MAX_ALPHA = 0.85;
 const DEFAULT_CONTRAST = 1.5;
+/** Cells are at least this many pixels high; lower buckets are drawn together. */
+const MIN_CELL_HEIGHT = 2;
+const MAX_GROUP = 2 ** 20;
 
 /** Colour of an intensity from 0 to 1 on the heat ramp. */
 export function heatColor(intensity: number): string {
@@ -35,6 +40,17 @@ export function heatColor(intensity: number): string {
   const fraction = position - index;
   const [r, g, b] = HEAT_RAMP[index].map((channel, i) => Math.round(channel + (HEAT_RAMP[index + 1][i] - channel) * fraction));
   return `rgba(${r}, ${g}, ${b}, ${(MIN_ALPHA + (MAX_ALPHA - MIN_ALPHA) * clamped).toFixed(3)})`;
+}
+
+/**
+ * Strength of a cell from 0 to 1: its value against the value drawn at full strength. A contrast
+ * above 1 lifts the weaker cells, one below 1 leaves only the strong ones.
+ */
+export function cellIntensity(value: number, reference: number, contrast: number): number {
+  if (!(value > 0) || !(reference > 0)) {
+    return 0;
+  }
+  return Math.min(1, value / reference) ** (1 / Math.max(0.1, contrast));
 }
 
 /**
@@ -63,7 +79,45 @@ export function logicalOfTime(candles: readonly Candle[], barSeconds: number, ti
   return low - 0.5 + fraction;
 }
 
+/**
+ * The cells of a column as runs of equal strength, three numbers per run: the first cell, the
+ * cell after the last, and level * 2 + side (side 1 is the upper one). A cell is `group` buckets;
+ * cell c covers the buckets c * group up to (c + 1) * group. Lower side first, each side from
+ * the lowest price up.
+ */
+export function columnRuns(column: HeatmapColumn, group: number, reference: number, contrast: number): Int32Array {
+  const runs: number[] = [];
+  const sides: [number, ArrayLike<number>][] = [
+    [column.lowerFrom, column.lower],
+    [column.upperFrom, column.upper],
+  ];
+  sides.forEach(([from, values], side) => {
+    let runFrom = 0;
+    let runLevel = 0;
+    let cell = 0;
+    let i = 0;
+    while (i < values.length) {
+      cell = Math.floor((from + i) / group);
+      const stop = Math.min(values.length, (cell + 1) * group - from);
+      let strongest = 0;
+      for (; i < stop; i++) {
+        if (values[i] > strongest) strongest = values[i];
+      }
+      const intensity = cellIntensity(strongest, reference, contrast);
+      const level = intensity < MIN_INTENSITY ? 0 : Math.max(1, Math.round(intensity * LEVELS));
+      if (level !== runLevel) {
+        if (runLevel > 0) runs.push(runFrom, cell, runLevel * 2 + side);
+        runFrom = cell;
+        runLevel = level;
+      }
+    }
+    if (runLevel > 0) runs.push(runFrom, cell + 1, runLevel * 2 + side);
+  });
+  return Int32Array.from(runs);
+}
+
 type Paint = (color: string, x: number, y: number, width: number, height: number) => void;
+type View = { plotWidth: number; low: number; high: number };
 
 export class HeatmapLayer {
   private series: ISeriesApi<SeriesType> | null = null;
@@ -73,6 +127,8 @@ export class HeatmapLayer {
   private barSeconds = 60;
   private readonly primitive: ISeriesPrimitive<Time>;
   private readonly onRangeChange = () => this.requestUpdate?.();
+  /** The runs of the columns drawn last, kept while zoom, scale and contrast stay the same. */
+  private readonly runs = new WeakMap<HeatmapColumn, { key: string; runs: Int32Array }>();
 
   constructor(private readonly chart: IChartApi) {
     const renderer: IPrimitivePaneRenderer = {
@@ -130,21 +186,23 @@ export class HeatmapLayer {
     if (top === null || bottom === null) {
       return;
     }
-    const view = { plotWidth, paneHeight, low: Math.min(top, bottom), high: Math.max(top, bottom) };
+    const view: View = { plotWidth, low: Math.min(top, bottom), high: Math.max(top, bottom) };
+    const fill: Paint = (color, x, y, width, height) => {
+      context.fillStyle = color;
+      context.fillRect(x, y, width, height);
+    };
     for (const indicator of this.indicators) {
       const heatmap = indicator.heatmap as Heatmap;
       const contrast = Number(indicator.config.inputs.contrast ?? DEFAULT_CONTRAST);
-      const fill: Paint = (color, x, y, width, height) => {
-        context.fillStyle = color;
-        context.fillRect(x, y, width, height);
-      };
+      let colorOf: (intensity: number, upper: boolean) => string = heatColor;
       if (indicator.config.type === "bookHeatmap") {
         const bids = indicator.config.plots.bids?.color ?? "#26a69a";
         const asks = indicator.config.plots.asks?.color ?? "#ef5350";
-        this.drawHeatmap(heatmap, view, contrast, fill, (intensity, upper) => withAlpha(upper ? asks : bids, MIN_ALPHA + (MAX_ALPHA - MIN_ALPHA) * intensity));
-      } else {
-        this.drawHeatmap(heatmap, view, contrast, fill, (intensity) => heatColor(intensity));
+        colorOf = (intensity, upper) => withAlpha(upper ? asks : bids, MIN_ALPHA + (MAX_ALPHA - MIN_ALPHA) * intensity);
       }
+      // One colour per level and side, indexed like the runs: level * 2 + side.
+      const palette = Array.from({ length: (LEVELS + 1) * 2 }, (_, code) => colorOf((code >> 1) / LEVELS, code % 2 === 1));
+      this.drawHeatmap(heatmap, view, contrast, fill, palette);
     }
   }
 
@@ -164,8 +222,9 @@ export class HeatmapLayer {
   }
 
   /**
-   * The columns in view with their left and right edges, rounded to whole pixels so neighbouring
-   * columns leave no seams; narrow columns are thinned out.
+   * The columns in view with their left and right edges on whole pixels. A column ends where the
+   * next one begins, so there are neither seams nor overlaps; columns narrower than a pixel that
+   * fall between two pixel edges are left out.
    */
   private visibleColumns(heatmap: Heatmap, plotWidth: number): { column: HeatmapColumn; left: number; right: number }[] {
     const xOf = this.xOfLogical();
@@ -176,87 +235,113 @@ export class HeatmapLayer {
     const lastBar = candles[candles.length - 1];
     // During a replay the bars end early: no column after them.
     const end = lastBar.time + this.barSeconds;
+    const x = (time: number) => Math.round(xOf(logicalOfTime(candles, this.barSeconds, time)));
     const result: { column: HeatmapColumn; left: number; right: number }[] = [];
     const columns = heatmap.columns;
-    let nextLeft = -Infinity;
     for (let i = 0; i < columns.length; i++) {
       const column = columns[i];
       if (column.time >= end) {
         break;
       }
       const isLast = i === columns.length - 1;
-      const left = Math.round(xOf(logicalOfTime(candles, this.barSeconds, column.time)));
-      const right = heatmap.extendLast && isLast ? plotWidth : Math.round(xOf(logicalOfTime(candles, this.barSeconds, Math.min(column.time + heatmap.period, end))));
-      if (right < 0 || left > plotWidth || left < nextLeft) {
-        continue;
+      const until = Math.min(isLast ? Infinity : columns[i + 1].time, column.time + heatmap.period, end);
+      const left = Math.max(0, x(column.time));
+      const right = Math.min(plotWidth, heatmap.extendLast && isLast ? plotWidth : x(until));
+      if (right > left) {
+        result.push({ column, left, right });
       }
-      const clippedRight = Math.min(plotWidth, Math.max(right, left + 1));
-      result.push({ column, left: Math.max(0, left), right: clippedRight });
-      nextLeft = clippedRight - 0.01;
     }
     return result;
   }
 
-  private drawHeatmap(heatmap: Heatmap, view: { plotWidth: number; paneHeight: number; low: number; high: number }, contrast: number, fill: Paint, colorOf: (intensity: number, upper: boolean) => string): void {
+  /** How many buckets of this height make one cell at the current zoom. */
+  private groupFor(step: number, view: View): number {
     const series = this.series as ISeriesApi<SeriesType>;
-    const columns = this.visibleColumns(heatmap, view.plotWidth);
-    let largest = 0;
-    for (const { column } of columns) {
-      forEachVisibleBucket(column, view.low, view.high, (_bucket, value) => {
-        largest = Math.max(largest, value);
-      });
+    const middle = (view.low + view.high) / 2;
+    const from = series.priceToCoordinate(middle);
+    const to = series.priceToCoordinate(middle + step);
+    const height = from !== null && to !== null ? Math.abs(to - from) : 0;
+    if (!(height > 0) || height >= MIN_CELL_HEIGHT) {
+      return 1;
     }
-    if (largest <= 0) {
+    return Math.min(MAX_GROUP, 2 ** Math.ceil(Math.log2(MIN_CELL_HEIGHT / height)));
+  }
+
+  private runsOf(column: HeatmapColumn, group: number, reference: number, contrast: number): Int32Array {
+    const key = `${group}|${reference}|${contrast}`;
+    const known = this.runs.get(column);
+    if (known?.key === key) {
+      return known.runs;
+    }
+    const runs = columnRuns(column, group, reference, contrast);
+    this.runs.set(column, { key, runs });
+    return runs;
+  }
+
+  private drawHeatmap(heatmap: Heatmap, view: View, contrast: number, fill: Paint, palette: readonly string[]): void {
+    const series = this.series as ISeriesApi<SeriesType>;
+    if (!(heatmap.reference > 0)) {
       return;
     }
-    const scaleBy = contrast / largest;
-    for (const { column, left, right } of columns) {
-      const width = right - left;
-      // Runs of neighbouring buckets of one colour become one rectangle.
-      let run: { level: number; upper: boolean; from: number; to: number } | null = null;
-      const flush = () => {
-        if (!run) return;
-        const y1 = series.priceToCoordinate((run.to + 1) * column.step);
-        const y2 = series.priceToCoordinate(run.from * column.step);
-        if (y1 !== null && y2 !== null) {
-          const [y, yEnd] = [Math.round(Math.min(y1, y2)), Math.round(Math.max(y1, y2))];
-          fill(colorOf(run.level / LEVELS, run.upper), left, y, width, Math.max(1, yEnd - y));
+    // Rectangles still growing to the right, four numbers each: first cell, cell after the last,
+    // level and side, left edge. In the order of the runs.
+    let open: number[] = [];
+    let openRight = 0;
+    let openCell = 0;
+    const close = (index: number) => {
+      const yTop = series.priceToCoordinate(open[index + 1] * openCell);
+      const yBottom = series.priceToCoordinate(open[index] * openCell);
+      if (yTop === null || yBottom === null) {
+        return;
+      }
+      const y = Math.round(Math.min(yTop, yBottom));
+      const height = Math.max(1, Math.round(Math.max(yTop, yBottom)) - y);
+      fill(palette[open[index + 2]], open[index + 3], y, openRight - open[index + 3], height);
+    };
+    let group = 1;
+    let groupStep = 0;
+    for (const { column, left, right } of this.visibleColumns(heatmap, view.plotWidth)) {
+      if (column.step !== groupStep) {
+        groupStep = column.step;
+        group = this.groupFor(column.step, view);
+      }
+      const cell = column.step * group;
+      if (left !== openRight || cell !== openCell) {
+        for (let o = 0; o < open.length; o += 4) close(o);
+        open = [];
+      }
+      const runs = this.runsOf(column, group, heatmap.reference, contrast);
+      const firstCell = Math.floor(view.low / cell);
+      const lastCell = Math.ceil(view.high / cell);
+      const next: number[] = [];
+      let o = 0;
+      for (let r = 0; r < runs.length; r += 3) {
+        const [from, to, code] = [runs[r], runs[r + 1], runs[r + 2]];
+        if (to <= firstCell || from >= lastCell) {
+          continue;
         }
-        run = null;
-      };
-      forEachVisibleBucket(column, view.low, view.high, (bucket, value, upper) => {
-        const intensity = Math.min(1, value * scaleBy);
-        if (intensity < MIN_INTENSITY) {
-          flush();
-          return;
+        const side = code & 1;
+        // Open rectangles that sort before this run have no counterpart in this column.
+        while (o < open.length && ((open[o + 2] & 1) < side || ((open[o + 2] & 1) === side && open[o] < from))) {
+          close(o);
+          o += 4;
         }
-        const level = Math.max(1, Math.round(intensity * LEVELS));
-        if (run && run.level === level && run.upper === upper && run.to === bucket - 1) {
-          run.to = bucket;
-        } else {
-          flush();
-          run = { level, upper, from: bucket, to: bucket };
+        let x = left;
+        if (o < open.length && open[o] === from && (open[o + 2] & 1) === side) {
+          if (open[o + 1] === to && open[o + 2] === code) {
+            x = open[o + 3];
+          } else {
+            close(o);
+          }
+          o += 4;
         }
-      });
-      flush();
+        next.push(from, to, code, x);
+      }
+      for (; o < open.length; o += 4) close(o);
+      open = next;
+      openRight = right;
+      openCell = cell;
     }
-  }
-}
-
-/** Calls back for every bucket of a column with a value that lies (partly) between low and high, lower side first, each from the lowest price up. */
-function forEachVisibleBucket(column: HeatmapColumn, low: number, high: number, callback: (bucket: number, value: number, upper: boolean) => void): void {
-  const first = Math.floor(low / column.step) - 1;
-  const last = Math.ceil(high / column.step) + 1;
-  const sides: [number, ArrayLike<number>, boolean][] = [
-    [column.lowerFrom, column.lower, false],
-    [column.upperFrom, column.upper, true],
-  ];
-  for (const [from, values, upper] of sides) {
-    const start = Math.max(0, first - from);
-    const stop = Math.min(values.length - 1, last - from);
-    for (let i = start; i <= stop; i++) {
-      const value = values[i];
-      if (value > 0) callback(from + i, value, upper);
-    }
+    for (let o = 0; o < open.length; o += 4) close(o);
   }
 }

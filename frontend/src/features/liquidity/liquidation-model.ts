@@ -3,9 +3,10 @@
  * heatmap" models. Nobody outside the exchange knows where traders' positions would be
  * liquidated, so this is an estimate from public data:
  *
- * - When the open interest grows between two readings, new positions were opened at about the
- *   average price of that period. Every contract has a long and a short side, so the same value
- *   is opened on both sides, spread over typical leverages (LEVERAGE_TIERS).
+ * - When the open interest grows between two readings, new positions were opened somewhere in the
+ *   range of the bar of that period, most of them near its typical price. Every contract has a
+ *   long and a short side, so the same value is opened on both sides, spread over typical
+ *   leverages (LEVERAGE_TIERS).
  * - A long position opened at `entry` with leverage L is liquidated near
  *   entry * (1 - 1/L + maintenance margin), a short one near entry * (1 + 1/L - maintenance margin).
  * - When the open interest shrinks, positions were closed: every open level shrinks by the same
@@ -16,23 +17,29 @@
  * first reading are unknown.
  */
 import type { Candle } from "@/features/chart/types";
+import { fullStrengthValue } from "./heatmap-scale";
 import type { Heatmap, HeatmapColumn, OpenInterestPoint } from "./types";
 
 /** Assumed leverages of new positions and the share of the opened value each takes. */
 export const LEVERAGE_TIERS: readonly { leverage: number; share: number }[] = [
-  { leverage: 10, share: 0.3 },
-  { leverage: 25, share: 0.3 },
-  { leverage: 50, share: 0.25 },
-  { leverage: 100, share: 0.15 },
+  { leverage: 5, share: 0.1 },
+  { leverage: 10, share: 0.25 },
+  { leverage: 20, share: 0.2 },
+  { leverage: 25, share: 0.15 },
+  { leverage: 50, share: 0.15 },
+  { leverage: 75, share: 0.05 },
+  { leverage: 100, share: 0.1 },
 ];
 
 /** Maintenance margin of small positions: the exchange liquidates this much before the margin is gone. */
 export const MAINTENANCE_MARGIN = 0.005;
 
 /** Bucket height relative to the price. */
-const BUCKET_FRACTION = 0.001;
+const BUCKET_FRACTION = 0.0005;
 /** Levels below this share of the largest one are dropped. */
 const NEGLIGIBLE = 1e-4;
+/** More buckets than this mean unusable prices; no estimate then. */
+const MAX_BUCKETS = 1_000_000;
 
 /** Readings of the open interest for a lookback in days: the period and how many readings. */
 export type LiquidationWindow = { period: string; seconds: number; points: number };
@@ -62,22 +69,26 @@ export function liquidationPrices(entry: number, leverage: number): { long: numb
   };
 }
 
-/** Value of open long and short levels per bucket. */
-type Levels = { longs: Map<number, number>; shorts: Map<number, number> };
+/** A column of levels: typed arrays, so the part the price has not reached is a view, not a copy. */
+type LevelColumn = HeatmapColumn & { lower: Float32Array; upper: Float32Array };
 
-/** The heatmap plus the open levels behind its newest column, so later bars can update it. */
 export type LiquidationModel = {
-  heatmap: Heatmap;
-  levels: Levels;
+  /** One column per reading: the levels open at that reading, before its bar traded. */
+  heatmap: Heatmap & { columns: LevelColumn[] };
   step: number;
+  /** Seconds between two readings. */
+  period: number;
   /** Time of the newest reading. */
   lastTime: number;
+  /** The bars of the readings' period from the newest reading on, as loaded with the readings. */
+  laterBars: Candle[];
 };
 
 /**
  * Estimates the liquidation levels from readings of the open interest (oldest first, one every
- * `period` seconds) and bars of the same length (their highs and lows tell which levels the price
- * reached). Column i shows the levels open at reading i. Returns null without enough data.
+ * `period` seconds) and bars of the same length (their ranges tell where positions were opened
+ * and which levels the price reached). Column i shows the levels open at reading i. Returns null
+ * without enough data.
  */
 export function estimateLiquidations(points: readonly OpenInterestPoint[], candles: readonly Candle[], period: number): LiquidationModel | null {
   const price = candles.at(-1)?.close ?? 0;
@@ -85,111 +96,318 @@ export function estimateLiquidations(points: readonly OpenInterestPoint[], candl
     return null;
   }
   const step = niceStep(price * BUCKET_FRACTION);
-  const levels: Levels = { longs: new Map(), shorts: new Map() };
+  const levels = emptyLevels(points, candles, step);
+  if (!levels) {
+    return null;
+  }
   const barAt = new Map(candles.map((candle) => [candle.time, candle]));
-  const columns: HeatmapColumn[] = [];
+  const columns: LevelColumn[] = [];
   for (let i = 1; i < points.length; i++) {
     const previous = points[i - 1];
     const current = points[i];
     // The bar between the two readings: first the levels it reached, then the positions opened in it.
     const bar = barAt.get(previous.time);
     if (bar) {
-      removeReached(levels, bar, step);
+      levels.longs.clearFrom(longsReachedFrom(bar.low, step));
+      levels.shorts.clearUpTo(shortsReachedTo(bar.high, step));
     }
     const change = current.openInterest - previous.openInterest;
     if (change > 0) {
-      const entry = bar ? (bar.high + bar.low + bar.close) / 3 : current.openInterest > 0 ? current.value / current.openInterest : 0;
-      if (entry > 0) {
-        openPositions(levels, change * entry, entry, step);
+      const typical = bar ? (bar.high + bar.low + bar.close) / 3 : readingPrice(current);
+      if (typical > 0) {
+        openPositions(levels, change * typical, bar && bar.low > 0 ? bar.low : typical, typical, bar ? bar.high : typical, step);
       }
     } else if (change < 0 && previous.openInterest > 0) {
       scale(levels, current.openInterest / previous.openInterest);
     }
-    columns.push(toColumn(current.time, levels, step));
+    const [lowerFrom, lower] = levels.longs.snapshot();
+    const [upperFrom, upper] = levels.shorts.snapshot();
+    columns.push({ time: current.time, step, lowerFrom, lower, upperFrom, upper });
   }
   const lastTime = points[points.length - 1].time;
-  const model: LiquidationModel = { heatmap: { columns, period, extendLast: true }, levels, step, lastTime };
-  return withLaterBars(model, candles);
+  return {
+    heatmap: { columns, period, extendLast: true, reference: fullStrengthValue(columns) },
+    step,
+    period,
+    lastTime,
+    laterBars: candles.filter((candle) => candle.time >= lastTime),
+  };
 }
 
 /**
- * The model with the levels removed that bars from the newest reading on have reached (the
- * forming bar of the readings' period, the chart's live bars); only the newest column changes.
+ * The heatmap for a chart with the given bars. The newest column loses the levels that bars
+ * since the newest reading have reached, so it shows what is open now. On a chart with bars
+ * shorter than the readings' period a level also ends at the bar that reached it instead of
+ * running on to the next reading: such a column is split where a bar reached a level.
  */
-export function withLaterBars(model: LiquidationModel, bars: readonly Candle[]): LiquidationModel {
-  const later = bars.filter((bar) => bar.time >= model.lastTime);
-  if (later.length === 0) {
-    return model;
+export function liquidationHeatmap(model: LiquidationModel, bars: readonly Candle[], barSeconds: number): Heatmap {
+  const columns = model.heatmap.columns;
+  const last = columns.length - 1;
+  if (barSeconds >= model.period) {
+    let open = columns[last];
+    for (const bar of model.laterBars) {
+      open = withoutReached(open, bar);
+    }
+    for (let i = firstAtOrAfter(bars, model.lastTime); i < bars.length; i++) {
+      open = withoutReached(open, bars[i]);
+    }
+    return open === columns[last] ? model.heatmap : { ...model.heatmap, columns: [...columns.slice(0, last), open] };
   }
-  const levels: Levels = { longs: new Map(model.levels.longs), shorts: new Map(model.levels.shorts) };
-  for (const bar of later) {
-    removeReached(levels, bar, model.step);
+  const refined: HeatmapColumn[] = [];
+  let next = firstAtOrAfter(bars, columns[0].time);
+  for (let i = 0; i <= last; i++) {
+    const end = i < last ? columns[i + 1].time : Infinity;
+    const from = next;
+    while (next < bars.length && bars[next].time < end) {
+      next++;
+    }
+    if (next === from) {
+      refined.push(columns[i]);
+    } else {
+      for (const part of splitByBars(columns[i], bars, from, next, end, barSeconds)) {
+        refined.push(part);
+      }
+    }
   }
-  const columns = model.heatmap.columns.slice(0, -1);
-  columns.push(toColumn(model.lastTime, levels, model.step));
-  return { ...model, heatmap: { ...model.heatmap, columns }, levels };
+  return { ...model.heatmap, columns: refined };
+}
+
+type Split = { first: Candle; last: Candle; count: number; live: boolean; parts: LevelColumn[] };
+
+/** The parts of the columns already split, kept while their bars stay the same (all but the forming one do). */
+const splits = new WeakMap<LevelColumn, Split>();
+
+/**
+ * Splits a column that lasts until `end` by its bars `from` to `to` (exclusive). A closed bar that
+ * reached a level ends it at its right edge, like a reading does; what the forming bar reaches is
+ * gone at once, so the open levels are never stale.
+ */
+function splitByBars(column: LevelColumn, bars: readonly Candle[], from: number, to: number, end: number, barSeconds: number): LevelColumn[] {
+  const live = to === bars.length;
+  const known = splits.get(column);
+  if (known && known.first === bars[from] && known.last === bars[to - 1] && known.count === to - from && known.live === live) {
+    return known.parts;
+  }
+  const parts: LevelColumn[] = [];
+  let current = column;
+  for (let i = from; i < to; i++) {
+    const bar = bars[i];
+    const rest = withoutReached(current, bar);
+    if (rest === current) {
+      continue;
+    }
+    const start = i === bars.length - 1 ? Math.max(bar.time, current.time) : bar.time + barSeconds;
+    if (start >= end) {
+      continue; // the next reading's column takes over
+    }
+    if (start > current.time) {
+      parts.push(current);
+    }
+    current = { ...rest, time: start };
+  }
+  parts.push(current);
+  splits.set(column, { first: bars[from], last: bars[to - 1], count: to - from, live, parts });
+  return parts;
+}
+
+/** The column without the levels the bar reached; the same column when it reached none. */
+function withoutReached(column: LevelColumn, bar: Candle): LevelColumn {
+  const { step } = column;
+  let { lowerFrom, lower, upperFrom, upper } = column;
+  const reachedFrom = longsReachedFrom(bar.low, step);
+  if (lower.length > 0 && reachedFrom < lowerFrom + lower.length) {
+    let keep = Math.max(0, reachedFrom - lowerFrom);
+    while (keep > 0 && !(lower[keep - 1] > 0)) keep--;
+    lower = lower.subarray(0, keep);
+  }
+  const reachedTo = shortsReachedTo(bar.high, step);
+  if (upper.length > 0 && reachedTo >= upperFrom) {
+    let drop = Math.min(upper.length, reachedTo - upperFrom + 1);
+    while (drop < upper.length && !(upper[drop] > 0)) drop++;
+    upper = upper.subarray(drop);
+    upperFrom += drop;
+  }
+  if (lower === column.lower && upper === column.upper) {
+    return column;
+  }
+  if (lower.length === 0) lowerFrom = 0;
+  if (upper.length === 0) upperFrom = 0;
+  return { time: column.time, step, lowerFrom, lower, upperFrom, upper };
+}
+
+/** Index of the first bar that opens at or after the time. */
+function firstAtOrAfter(bars: readonly Candle[], time: number): number {
+  let low = 0;
+  let high = bars.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (bars[middle].time < time) low = middle + 1;
+    else high = middle;
+  }
+  return low;
 }
 
 function bucketOf(price: number, step: number): number {
   return Math.floor(price / step + 1e-9);
 }
 
-function openPositions(levels: Levels, value: number, entry: number, step: number): void {
+/** Longs are liquidated when the price falls to them: the lowest long bucket a low reaches (its middle counts). */
+function longsReachedFrom(low: number, step: number): number {
+  return Math.ceil(low / step - 0.5 - 1e-9);
+}
+
+/** Shorts are liquidated when the price rises to them: the highest short bucket a high reaches. */
+function shortsReachedTo(high: number, step: number): number {
+  return Math.floor(high / step - 0.5 + 1e-9);
+}
+
+/** Price of the perpetual at a reading: the value of the open interest per contract. */
+function readingPrice(point: OpenInterestPoint): number {
+  return point.openInterest > 0 ? point.value / point.openInterest : 0;
+}
+
+/** The open levels of one side: the value per bucket, bucket `base + i` at index i. */
+class Side {
+  private readonly values: Float64Array;
+  /** Indexes of the lowest and highest bucket with a value; first > last while there is none. */
+  private first: number;
+  private last = -1;
+
+  constructor(
+    private readonly base: number,
+    size: number,
+  ) {
+    this.values = new Float64Array(size);
+    this.first = size;
+  }
+
+  add(bucket: number, value: number): void {
+    const index = bucket - this.base;
+    if (index < 0 || index >= this.values.length || !(value > 0)) {
+      return;
+    }
+    this.values[index] += value;
+    if (index < this.first) this.first = index;
+    if (index > this.last) this.last = index;
+  }
+
+  /** Removes this bucket and all above it. */
+  clearFrom(bucket: number): void {
+    const from = Math.max(this.first, bucket - this.base);
+    if (from <= this.last) {
+      this.values.fill(0, from, this.last + 1);
+      this.last = from - 1;
+      this.tighten();
+    }
+  }
+
+  /** Removes this bucket and all below it. */
+  clearUpTo(bucket: number): void {
+    const to = Math.min(this.last, bucket - this.base);
+    if (to >= this.first) {
+      this.values.fill(0, this.first, to + 1);
+      this.first = to + 1;
+      this.tighten();
+    }
+  }
+
+  largest(): number {
+    let largest = 0;
+    for (let i = this.first; i <= this.last; i++) {
+      if (this.values[i] > largest) largest = this.values[i];
+    }
+    return largest;
+  }
+
+  /** Multiplies every level and drops those below the threshold. */
+  scale(factor: number, threshold: number): void {
+    for (let i = this.first; i <= this.last; i++) {
+      const value = this.values[i] * factor;
+      this.values[i] = value < threshold ? 0 : value;
+    }
+    this.tighten();
+  }
+
+  /** The lowest bucket with a value and the values from there up to the highest one. */
+  snapshot(): [number, Float32Array] {
+    if (this.first > this.last) {
+      return [0, new Float32Array(0)];
+    }
+    return [this.base + this.first, new Float32Array(this.values.subarray(this.first, this.last + 1))];
+  }
+
+  private tighten(): void {
+    while (this.first <= this.last && this.values[this.last] === 0) this.last--;
+    while (this.first <= this.last && this.values[this.first] === 0) this.first++;
+    if (this.first > this.last) {
+      this.first = this.values.length;
+      this.last = -1;
+    }
+  }
+}
+
+type Levels = { longs: Side; shorts: Side };
+
+/** Room for every level the prices of the lookback can produce; null when they are unusable. */
+function emptyLevels(points: readonly OpenInterestPoint[], candles: readonly Candle[], step: number): Levels | null {
+  let lowest = Infinity;
+  let highest = 0;
+  for (const candle of candles) {
+    if (candle.low > 0 && candle.low < lowest) lowest = candle.low;
+    if (candle.high > highest) highest = candle.high;
+  }
+  for (const point of points) {
+    const price = readingPrice(point);
+    if (price > 0 && price < lowest) lowest = price;
+    if (price > highest) highest = price;
+  }
+  const widest = Math.min(...LEVERAGE_TIERS.map((tier) => tier.leverage));
+  const base = bucketOf(liquidationPrices(lowest, widest).long, step) - 1;
+  const size = bucketOf(liquidationPrices(highest, widest).short, step) - base + 2;
+  if (!Number.isFinite(base) || !(size > 0) || size > MAX_BUCKETS) {
+    return null;
+  }
+  return { longs: new Side(base, size), shorts: new Side(base, size) };
+}
+
+/**
+ * Opens positions worth `value` on both sides. Their entries lie between low and high, most of
+ * them near the typical price (a triangular distribution), so each leverage gives a band of
+ * liquidation prices as high as the bar, not one line.
+ */
+function openPositions(levels: Levels, value: number, low: number, typical: number, high: number, step: number): void {
   for (const { leverage, share } of LEVERAGE_TIERS) {
-    const { long, short } = liquidationPrices(entry, leverage);
-    add(levels.longs, bucketOf(long, step), value * share);
-    add(levels.shorts, bucketOf(short, step), value * share);
+    const factor = liquidationPrices(1, leverage);
+    spread(levels.longs, value * share, low * factor.long, typical * factor.long, high * factor.long, step);
+    spread(levels.shorts, value * share, low * factor.short, typical * factor.short, high * factor.short, step);
   }
 }
 
-function add(side: Map<number, number>, bucket: number, value: number): void {
-  side.set(bucket, (side.get(bucket) ?? 0) + value);
+function spread(side: Side, value: number, low: number, peak: number, high: number, step: number): void {
+  const first = bucketOf(low, step);
+  const last = bucketOf(high, step);
+  if (!(last > first)) {
+    side.add(bucketOf(peak, step), value);
+    return;
+  }
+  let below = 0;
+  for (let bucket = first; bucket <= last; bucket++) {
+    const upTo = bucket === last ? 1 : triangularShare((bucket + 1) * step, low, peak, high);
+    side.add(bucket, value * (upTo - below));
+    below = upTo;
+  }
 }
 
-/** Longs are liquidated when the price falls to them, shorts when it rises to them. */
-function removeReached(levels: Levels, bar: Candle, step: number): void {
-  for (const bucket of levels.longs.keys()) {
-    if (bar.low <= (bucket + 0.5) * step) levels.longs.delete(bucket);
-  }
-  for (const bucket of levels.shorts.keys()) {
-    if (bar.high >= (bucket + 0.5) * step) levels.shorts.delete(bucket);
-  }
+/** Share of a triangular distribution from low to high with its peak in between that lies below x. */
+export function triangularShare(x: number, low: number, peak: number, high: number): number {
+  if (x <= low) return 0;
+  if (x >= high) return 1;
+  if (x <= peak) return (x - low) ** 2 / ((high - low) * (peak - low));
+  return 1 - (high - x) ** 2 / ((high - low) * (high - peak));
 }
 
 function scale(levels: Levels, factor: number): void {
-  let largest = 0;
-  for (const side of [levels.longs, levels.shorts]) {
-    for (const [bucket, value] of side) {
-      side.set(bucket, value * factor);
-      largest = Math.max(largest, value * factor);
-    }
-  }
-  for (const side of [levels.longs, levels.shorts]) {
-    for (const [bucket, value] of side) {
-      if (value < largest * NEGLIGIBLE) side.delete(bucket);
-    }
-  }
-}
-
-function toColumn(time: number, levels: Levels, step: number): HeatmapColumn {
-  const [lowerFrom, lower] = toArray(levels.longs);
-  const [upperFrom, upper] = toArray(levels.shorts);
-  return { time, step, lowerFrom, lower, upperFrom, upper };
-}
-
-function toArray(side: Map<number, number>): [number, Float32Array] {
-  if (side.size === 0) {
-    return [0, new Float32Array(0)];
-  }
-  let lowest = Infinity;
-  let highest = -Infinity;
-  for (const bucket of side.keys()) {
-    lowest = Math.min(lowest, bucket);
-    highest = Math.max(highest, bucket);
-  }
-  const values = new Float32Array(highest - lowest + 1);
-  for (const [bucket, value] of side) {
-    values[bucket - lowest] = value;
-  }
-  return [lowest, values];
+  const threshold = Math.max(levels.longs.largest(), levels.shorts.largest()) * factor * NEGLIGIBLE;
+  levels.longs.scale(factor, threshold);
+  levels.shorts.scale(factor, threshold);
 }

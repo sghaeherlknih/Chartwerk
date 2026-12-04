@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Candle, CandleResponse } from "@/features/chart/types";
 import type { RenderedIndicator } from "@/features/indicators/types";
 import { apiRequest } from "@/lib/api";
-import { estimateLiquidations, liquidationWindow, withLaterBars, type LiquidationModel } from "./liquidation-model";
+import { estimateLiquidations, liquidationHeatmap, liquidationWindow, type LiquidationModel } from "./liquidation-model";
 import { mergeOrderBookColumns, orderBookHeatmap } from "./orderbook";
 import type { OpenInterestResponse, OrderBookColumn, OrderBookResponse } from "./types";
 
@@ -116,7 +116,7 @@ type ChartContext = {
   symbol: string;
   interval: string;
   barSeconds: number;
-  /** The chart's bars: their highs and lows also remove liquidation levels the price reached. */
+  /** The chart's bars: their highs and lows end the liquidation levels the price reached. */
   candles: readonly Candle[];
   /** Whether the pair is a stock; null while that is not known yet (its bars are loading). */
   stock: boolean | null;
@@ -132,7 +132,7 @@ export function useLiquidityHeatmaps(indicators: RenderedIndicator[], { symbol, 
   const liquidationState = useLiquidationModel(liquidation && crypto ? `${symbol}|${days}` : null, symbol, days);
   const bookState = useOrderBook(book && crypto ? `${symbol}|${interval}` : null, symbol, interval);
   const model = liquidationState?.model ?? null;
-  const liquidationMap = useMemo(() => (model ? withLaterBars(model, candles).heatmap : undefined), [model, candles]);
+  const liquidationMap = useMemo(() => (model ? liquidationHeatmap(model, candles, barSeconds) : undefined), [model, candles, barSeconds]);
   const bookMap = useMemo(
     () => (bookState && bookState.columns.length > 0 ? orderBookHeatmap(bookState.columns, Math.max(MIN_ORDER_BOOK_PERIOD, barSeconds)) : undefined),
     [bookState, barSeconds],

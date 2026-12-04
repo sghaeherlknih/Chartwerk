@@ -20,11 +20,14 @@ export type HeatmapColumn = {
 };
 
 export type Heatmap = {
+  /** Oldest first. A column lasts until the next one begins, at most `period` seconds. */
   columns: HeatmapColumn[];
-  /** Length of one column in seconds. */
+  /** Longest a column lasts, in seconds. */
   period: number;
   /** The last column reaches to the right edge of the chart: the levels that are open now. */
   extendLast: boolean;
+  /** The value drawn at full strength (heatmap-scale); the same for every part of the heatmap. */
+  reference: number;
 };
 
 /** Open interest of a perpetual at one moment, as /api/v1/market/open-interest delivers it. */

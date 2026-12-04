@@ -31,6 +31,8 @@ describe("order book heatmap", () => {
     expect(heatmap).toEqual({
       period: 300,
       extendLast: false,
+      // Three cells: the strongest one is the full strength.
+      reference: 209.8,
       columns: [{ time: 60, step: 0.05, lowerFrom: 2090, lower: [104.5, 0, 209.8], upperFrom: 2102, upper: [105.1] }],
     });
   });
