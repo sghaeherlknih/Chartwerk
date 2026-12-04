@@ -11,10 +11,11 @@ import (
 // Open interest of Binance's USD-M perpetual futures (public market data, no key). The
 // liquidation heatmap estimates from it where leveraged positions would be liquidated: how much
 // the open interest grew, at which prices, and which of those levels the price has reached since.
-// The estimate itself runs in the browser; the backend only reads and caches the history.
+// The estimate itself runs in the browser; the backend reads and caches the history, and records
+// it for the configured contracts (openinterest.go), because the provider keeps only a month.
 const (
-	// MaxOpenInterestPoints bounds one request: 30 days of hourly points fit (the provider keeps
-	// about 30 days).
+	// MaxOpenInterestPoints bounds one request: a month of hourly readings fits, and a year of
+	// twelve-hourly ones.
 	MaxOpenInterestPoints = 1000
 
 	openInterestPageSize     = 500
@@ -32,13 +33,15 @@ const (
 )
 
 // openInterestPeriods are the periods the provider offers.
-var openInterestPeriods = map[string]bool{
-	"5m": true, "15m": true, "30m": true, "1h": true, "2h": true, "4h": true, "6h": true, "12h": true, "1d": true,
+var openInterestPeriods = map[string]time.Duration{
+	"5m": 5 * time.Minute, "15m": 15 * time.Minute, "30m": 30 * time.Minute,
+	"1h": time.Hour, "2h": 2 * time.Hour, "4h": 4 * time.Hour, "6h": 6 * time.Hour, "12h": 12 * time.Hour,
+	"1d": 24 * time.Hour,
 }
 
 // ValidOpenInterestPeriod reports whether period is one the provider offers.
 func ValidOpenInterestPeriod(period string) bool {
-	return openInterestPeriods[period]
+	return openInterestPeriods[period] > 0
 }
 
 // OpenInterestPoint is the open interest at one moment.
@@ -97,6 +100,8 @@ type Futures struct {
 	cache  *ttlCache[[]OpenInterestPoint]
 	// perpetuals remembers the contract that stands for a pair (the zero value: none).
 	perpetuals *ttlCache[Perpetual]
+	// recorder holds the recorded history of the configured contracts; nil without recording.
+	recorder *OpenInterestRecorder
 }
 
 // NewFutures returns a reader of the futures market data at baseURL.
@@ -137,16 +142,43 @@ func (f *Futures) OpenInterestFor(ctx context.Context, pair SymbolInfo, period s
 	return Perpetual{}, []OpenInterestPoint{}, nil
 }
 
-// OpenInterest returns up to limit points of the perpetual named symbol (BTCUSDT), oldest first.
-// The result is empty when the provider lists no perpetual of that name.
+// RecordsOpenInterest reports whether the open interest of the contract named symbol is recorded,
+// so its history reaches back further than the provider's month.
+func (f *Futures) RecordsOpenInterest(symbol string) bool {
+	return f.recorder.Records(symbol)
+}
+
+// OpenInterest returns up to limit points of the perpetual named symbol (BTCUSDT), oldest first:
+// for hourly and longer periods of a recorded contract the recorded history, else the provider's
+// month. The result is empty when the provider lists no perpetual of that name.
 func (f *Futures) OpenInterest(ctx context.Context, symbol, period string, limit int) ([]OpenInterestPoint, error) {
 	if !ValidSymbolFormat(symbol) || !ValidOpenInterestPeriod(period) || limit < 1 || limit > MaxOpenInterestPoints {
 		return nil, fmt.Errorf("open interest: invalid request %q %q %d", symbol, period, limit)
+	}
+	if every := openInterestPeriods[period]; every >= time.Hour && f.recorder.Records(symbol) {
+		recorded, err := f.recorder.store.OpenInterestReadings(ctx, symbol, every, limit)
+		if err != nil {
+			return nil, err
+		}
+		if len(recorded) > 0 {
+			return recorded, nil
+		}
+		// Nothing is recorded yet (the first minute after the contract was configured).
 	}
 	key := symbol + "|" + period + "|" + strconv.Itoa(limit)
 	if cached, ok := f.cache.get(key); ok {
 		return cached, nil
 	}
+	points, err := f.fetchOpenInterest(ctx, symbol, period, limit)
+	if err != nil {
+		return nil, err
+	}
+	f.cache.set(key, points)
+	return points, nil
+}
+
+// fetchOpenInterest reads up to limit points from the provider, page by page, oldest first.
+func (f *Futures) fetchOpenInterest(ctx context.Context, symbol, period string, limit int) ([]OpenInterestPoint, error) {
 	points := []OpenInterestPoint{}
 	var endTime int64
 	for len(points) < limit {
@@ -161,7 +193,6 @@ func (f *Futures) OpenInterest(ctx context.Context, symbol, period string, limit
 		}
 		endTime = page[0].Time*1000 - 1
 	}
-	f.cache.set(key, points)
 	return points, nil
 }
 

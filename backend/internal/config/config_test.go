@@ -186,6 +186,45 @@ func TestOrderBookRecordingFollowsTheConfiguredPairs(t *testing.T) {
 	}
 }
 
+func TestOpenInterestOfBitcoinAndEtherIsRecordedByDefault(t *testing.T) {
+	cfg, err := config.Load(lookupIn(validEnvironment()))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"BTCUSDT", "ETHUSDT"}, cfg.Market.FuturesSymbols)
+}
+
+func TestOpenInterestRecordingFollowsTheConfiguredContracts(t *testing.T) {
+	for raw, want := range map[string][]string{
+		"solusdt 1000pepeusdt": {"SOLUSDT", "1000PEPEUSDT"},
+		"off":                  nil,
+	} {
+		environment := validEnvironment()
+		environment[config.EnvFuturesSymbols] = raw
+
+		cfg, err := config.Load(lookupIn(environment))
+
+		require.NoError(t, err, raw)
+		assert.Equal(t, want, cfg.Market.FuturesSymbols, raw)
+		assert.Equal(t, []string{"BTCUSDT", "ETHUSDT"}, cfg.Market.OrderBookSymbols, "the order books keep their own list")
+	}
+}
+
+func TestOpenInterestRecordingRejectsOddNamesAndTooManyOfThem(t *testing.T) {
+	var contracts []string
+	for i := range 21 {
+		contracts = append(contracts, fmt.Sprintf("A%02dUSDT", i))
+	}
+	for _, raw := range []string{"BTC-PERP", strings.Join(contracts, ",")} {
+		environment := validEnvironment()
+		environment[config.EnvFuturesSymbols] = raw
+
+		_, err := config.Load(lookupIn(environment))
+
+		require.Error(t, err, raw)
+		assert.Contains(t, err.Error(), config.EnvFuturesSymbols, raw)
+	}
+}
+
 func TestOrderBookRecordingRejectsOddPairsAndTooManyOfThem(t *testing.T) {
 	for _, raw := range []string{"BTC/USDT", "AAUSDT,BBUSDT,CCUSDT,DDUSDT,EEUSDT,FFUSDT"} {
 		environment := validEnvironment()

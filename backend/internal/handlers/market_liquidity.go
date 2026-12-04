@@ -37,7 +37,8 @@ func (h *MarketHandler) WithLiquidity(futures *market.Futures, recorder *market.
 
 // OpenInterest returns the open interest history that stands for a crypto pair and the perpetual
 // it comes from (the pair's own, else the base asset's USDT contract); the list and the name are
-// empty when the provider lists no such perpetual.
+// empty when the provider lists no such perpetual. `recorded` tells whether the backend records
+// that perpetual, so its history grows beyond the provider's month.
 func (h *MarketHandler) OpenInterest(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	symbol := strings.ToUpper(query.Get(fieldSymbol))
@@ -68,7 +69,10 @@ func (h *MarketHandler) OpenInterest(w http.ResponseWriter, r *http.Request) {
 		h.writeMarketError(w, r, "load open interest", err)
 		return
 	}
-	writeJSON(w, r, h.logger, http.StatusOK, map[string]any{"symbol": symbol, "period": period, "perpetual": perpetual.Symbol, "points": points})
+	writeJSON(w, r, h.logger, http.StatusOK, map[string]any{
+		"symbol": symbol, "period": period, "perpetual": perpetual.Symbol,
+		"recorded": h.futures.RecordsOpenInterest(perpetual.Symbol), "points": points,
+	})
 }
 
 // orderBookColumn is one recorded book in the heatmap: see market.OrderBookSnapshot.

@@ -74,6 +74,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	hub := market.NewHub(cfg.Market.StreamURL, logger)
 	markets, stocks, stockHub := newMarkets(cfg.Market, marketService, logger)
 	futures := market.NewFutures(cfg.Market.FuturesURL, cfg.Market.RequestTimeout)
+	openInterest := futures.NewOpenInterestRecorder(st.Queries(), cfg.Market.FuturesSymbols, logger)
 	orderBooks := marketService.NewOrderBookRecorder(st.Queries(), cfg.Market.OrderBookSymbols, logger)
 	broker := alerts.NewBroker()
 	alertEngine := alerts.NewEngine(st, hub, broker, logger, alerts.DefaultReloadInterval)
@@ -117,6 +118,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	background.Go(func() { service.RunSessionCleanup(backgroundCtx, sessionCleanupInterval) })
 	background.Go(func() { hub.Run(backgroundCtx) })
 	background.Go(func() { orderBooks.Run(backgroundCtx) })
+	background.Go(func() { openInterest.Run(backgroundCtx) })
 	if stockHub != nil {
 		background.Go(func() { stockHub.Run(backgroundCtx) })
 	}

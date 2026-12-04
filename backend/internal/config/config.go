@@ -42,6 +42,7 @@ const (
 	EnvAlpacaExtraKeys = "ALPACA_EXTRA_KEYS"
 
 	EnvOrderBookSymbols = "ORDERBOOK_SYMBOLS"
+	EnvFuturesSymbols   = "FUTURES_SYMBOLS"
 
 	EnvBTCTrackerURL   = "BTCTRACKER_URL"
 	EnvBTCTrackerToken = "BTCTRACKER_TOKEN"
@@ -94,8 +95,13 @@ const (
 	// empty; "off" records none. Each pair costs 250 of the provider's 6000 request weight a
 	// minute, so at most maxOrderBookSymbols are allowed.
 	DefaultOrderBookSymbols = "BTCUSDT,ETHUSDT"
-	orderBookSymbolsOff     = "off"
 	maxOrderBookSymbols     = 5
+	// Perpetual contracts whose open interest is recorded for the liquidation heatmap when
+	// FUTURES_SYMBOLS is empty; "off" records none. Each contract costs one request an hour.
+	DefaultFuturesSymbols = "BTCUSDT,ETHUSDT"
+	maxFuturesSymbols     = 20
+	// symbolListOff in place of a list of symbols turns that recording off.
+	symbolListOff = "off"
 
 	// US stock data (Alpaca Market Data API, free IEX feed). Used only when its keys are set;
 	// the hosts are fixed for the same reason as above.
@@ -197,7 +203,10 @@ type MarketConfig struct {
 	RequestTimeout time.Duration
 	// OrderBookSymbols are the crypto pairs whose order books are recorded; empty records none.
 	OrderBookSymbols []string
-	Stocks           StocksConfig
+	// FuturesSymbols are the perpetual contracts whose open interest is recorded; empty records
+	// none.
+	FuturesSymbols []string
+	Stocks         StocksConfig
 }
 
 // StocksConfig holds the US stock data provider settings. Stocks are off while Keys is empty.
@@ -288,7 +297,8 @@ func Load(lookup LookupFunc) (Config, error) {
 			StreamURL:        defaultMarketStreamURL,
 			FuturesURL:       defaultMarketFuturesURL,
 			RequestTimeout:   defaultMarketRequestTimout,
-			OrderBookSymbols: reader.orderBookSymbols(),
+			OrderBookSymbols: reader.symbolList(EnvOrderBookSymbols, DefaultOrderBookSymbols, maxOrderBookSymbols),
+			FuturesSymbols:   reader.symbolList(EnvFuturesSymbols, DefaultFuturesSymbols, maxFuturesSymbols),
 			Stocks:           reader.stocksConfig(),
 		},
 	}
@@ -491,29 +501,29 @@ func (r *envReader) clientIPHeader() string {
 	return header
 }
 
-// orderBookSymbols reads ORDERBOOK_SYMBOLS: crypto pairs separated by commas or spaces, empty for
-// the default pairs, or "off".
-func (r *envReader) orderBookSymbols() []string {
-	raw := strings.TrimSpace(r.lookup(EnvOrderBookSymbols))
-	if strings.EqualFold(raw, orderBookSymbolsOff) {
+// symbolList reads a list of crypto symbols such as BTCUSDT, separated by commas or spaces: at
+// most `most` of them, empty for the fallback list, or "off" for none.
+func (r *envReader) symbolList(name, fallback string, most int) []string {
+	raw := strings.TrimSpace(r.lookup(name))
+	if strings.EqualFold(raw, symbolListOff) {
 		return nil
 	}
 	if raw == "" {
-		raw = DefaultOrderBookSymbols
+		raw = fallback
 	}
 	var symbols []string
 	for _, entry := range strings.FieldsFunc(raw, func(c rune) bool { return c == ',' || c == ' ' || c == '\n' }) {
 		symbol := strings.ToUpper(entry)
 		if !cryptoPairPattern.MatchString(symbol) {
-			r.fail(EnvOrderBookSymbols, fmt.Sprintf("entry %d must be a crypto pair such as BTCUSDT", len(symbols)+1))
+			r.fail(name, fmt.Sprintf("entry %d must be a symbol such as BTCUSDT", len(symbols)+1))
 			return nil
 		}
 		if !slices.Contains(symbols, symbol) {
 			symbols = append(symbols, symbol)
 		}
 	}
-	if len(symbols) > maxOrderBookSymbols {
-		r.fail(EnvOrderBookSymbols, fmt.Sprintf("may list at most %d pairs", maxOrderBookSymbols))
+	if len(symbols) > most {
+		r.fail(name, fmt.Sprintf("may list at most %d symbols", most))
 		return nil
 	}
 	return symbols

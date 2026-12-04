@@ -42,6 +42,16 @@ const openInterest = `[
  {"symbol":"BTCUSDT","sumOpenInterest":"1200","sumOpenInterestValue":"127200","timestamp":1700000900000}
 ]`
 
+// openInterestHourly is the same perpetual's hourly history: five readings from 20:00 to midnight
+// (UTC), so the first and the last are also four-hourly ones.
+const openInterestHourly = `[
+ {"symbol":"BTCUSDT","sumOpenInterest":"900","sumOpenInterestValue":"90000","timestamp":1699992000000},
+ {"symbol":"BTCUSDT","sumOpenInterest":"950","sumOpenInterestValue":"96900","timestamp":1699995600000},
+ {"symbol":"BTCUSDT","sumOpenInterest":"940","sumOpenInterestValue":"97760","timestamp":1699999200000},
+ {"symbol":"BTCUSDT","sumOpenInterest":"1100","sumOpenInterestValue":"115500","timestamp":1700002800000},
+ {"symbol":"BTCUSDT","sumOpenInterest":"1150","sumOpenInterestValue":"121900","timestamp":1700006400000}
+]`
+
 // Provider is a fake REST API plus a fake combined-stream WebSocket endpoint.
 type Provider struct {
 	REST     *httptest.Server
@@ -125,10 +135,13 @@ func (p *Provider) serveREST(w http.ResponseWriter, r *http.Request) {
 		if perpetual := p.perpetual.Load(); perpetual != nil {
 			listed = *perpetual
 		}
-		if r.URL.Query().Get("symbol") == listed {
-			_, _ = w.Write([]byte(openInterest))
-		} else {
+		switch {
+		case r.URL.Query().Get("symbol") != listed:
 			_, _ = w.Write([]byte("[]"))
+		case r.URL.Query().Get("period") == "1h":
+			_, _ = w.Write([]byte(openInterestHourly))
+		default:
+			_, _ = w.Write([]byte(openInterest))
 		}
 	case "/api/v3/ticker/24hr":
 		if r.URL.Query().Has("symbols") {

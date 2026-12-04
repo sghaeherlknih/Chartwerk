@@ -38,7 +38,7 @@ func TestOpenInterestOfAPerpetual(t *testing.T) {
 	response := client.Do(http.MethodGet, "/api/v1/market/open-interest?symbol=btcusdt&period=15m&limit=2", nil)
 
 	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
-	assert.JSONEq(t, `{"symbol":"BTCUSDT","period":"15m","perpetual":"BTCUSDT","points":[
+	assert.JSONEq(t, `{"symbol":"BTCUSDT","period":"15m","perpetual":"BTCUSDT","recorded":false,"points":[
 		{"time":1700000000,"openInterest":1000,"value":105000},
 		{"time":1700000900,"openInterest":1200,"value":127200}
 	]}`, string(response.Body))
@@ -53,7 +53,7 @@ func TestPairsWithoutTheirOwnPerpetualUseTheBaseAssetsContract(t *testing.T) {
 
 	// One contract stands for 1000 units: the open interest is given in units of the base asset.
 	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
-	assert.JSONEq(t, `{"symbol":"ETHUSDT","period":"15m","perpetual":"1000ETHUSDT","points":[
+	assert.JSONEq(t, `{"symbol":"ETHUSDT","period":"15m","perpetual":"1000ETHUSDT","recorded":false,"points":[
 		{"time":1700000000,"openInterest":1000000,"value":105000},
 		{"time":1700000900,"openInterest":1200000,"value":127200}
 	]}`, string(response.Body))
@@ -65,7 +65,43 @@ func TestPairsWithoutAPerpetualAnswerAnEmptyHistory(t *testing.T) {
 	response := client.Do(http.MethodGet, "/api/v1/market/open-interest?symbol=ETHUSDT&period=1h", nil)
 
 	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
-	assert.JSONEq(t, `{"symbol":"ETHUSDT","period":"1h","perpetual":"","points":[]}`, string(response.Body))
+	assert.JSONEq(t, `{"symbol":"ETHUSDT","period":"1h","perpetual":"","recorded":false,"points":[]}`, string(response.Body))
+}
+
+func TestRecordedContractsAnswerFromTheirRecording(t *testing.T) {
+	provider := fakemarket.New(t)
+	server := testserver.NewServerWith(t, func(cfg *config.Config) {
+		cfg.Market.RESTURL = provider.REST.URL
+		cfg.Market.StreamURL = provider.StreamURL()
+		cfg.Market.FuturesURL = provider.REST.URL
+		cfg.Market.FuturesSymbols = []string{"BTCUSDT"}
+	})
+	client := server.AdminClient()
+
+	// The recorder stores the provider's hourly history right after the start. Four-hourly
+	// readings are every fourth of them: 20:00 and midnight, which the provider's own answer for
+	// that period does not contain.
+	var answer struct {
+		Recorded bool `json:"recorded"`
+		Points   []struct {
+			Time         int64   `json:"time"`
+			OpenInterest float64 `json:"openInterest"`
+			Value        float64 `json:"value"`
+		} `json:"points"`
+	}
+	require.Eventually(t, func() bool {
+		response := client.Do(http.MethodGet, "/api/v1/market/open-interest?symbol=BTCUSDT&period=4h&limit=10", nil)
+		require.Equal(t, http.StatusOK, response.Status, string(response.Body))
+		require.NoError(t, json.Unmarshal(response.Body, &answer))
+		return len(answer.Points) > 0 && answer.Points[0].Time == 1699992000
+	}, 10*time.Second, 50*time.Millisecond)
+
+	assert.True(t, answer.Recorded)
+	require.Len(t, answer.Points, 2)
+	assert.InDelta(t, 900, answer.Points[0].OpenInterest, 1e-9)
+	assert.Equal(t, int64(1700006400), answer.Points[1].Time)
+	assert.InDelta(t, 1150, answer.Points[1].OpenInterest, 1e-9)
+	assert.InDelta(t, 121900, answer.Points[1].Value, 1e-9)
 }
 
 func TestOpenInterestOnlyForPairsOfTheCatalog(t *testing.T) {
