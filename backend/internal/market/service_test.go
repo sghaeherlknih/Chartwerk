@@ -52,7 +52,7 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 		provider.klineCalls.Add(1)
 		provider.lastQuery.Store(r.URL.RawQuery)
 		w.WriteHeader(int(provider.klineStatus.Load()))
-		_, _ = w.Write([]byte(`[[1700000000000,"100.5","110","95","105.25","12.5",1700000059999,"0",1,"0","0","0"],
+		_, _ = w.Write([]byte(`[[1700000000000,"100.5","110","95","105.25","12.5",1700000059999,"0",1,"7.25","0","0"],
 			[1700000060000,"105.25","106","104","105","3",1700000119999,"0",1,"0","0","0"]]`))
 	})
 	mux.HandleFunc("/api/v3/ticker/24hr", func(w http.ResponseWriter, r *http.Request) {
@@ -152,7 +152,7 @@ func TestCandlesAreParsedAndCached(t *testing.T) {
 
 	require.Len(t, page.Candles, 2)
 	assert.True(t, page.HasMore, "a full page means older bars may exist")
-	assert.Equal(t, Candle{Time: 1700000000, Open: 100.5, High: 110, Low: 95, Close: 105.25, Volume: 12.5}, page.Candles[0])
+	assert.Equal(t, Candle{Time: 1700000000, Open: 100.5, High: 110, Low: 95, Close: 105.25, Volume: 12.5, BuyVolume: ptr(7.25)}, page.Candles[0])
 	assert.EqualValues(t, 1, provider.klineCalls.Load(), "identical requests within the cache time hit the provider once")
 	assert.Contains(t, provider.lastQuery.Load(), "symbol=BTCUSDT")
 	assert.Contains(t, provider.lastQuery.Load(), "interval=1m")
@@ -258,8 +258,10 @@ func TestMalformedAndOversizedResponsesAreRejected(t *testing.T) {
 	cases := map[string]string{
 		"not json":          `<html>maintenance</html>`,
 		"too few fields":    `[[1700000000000,"1","2"]]`,
-		"price is not text": `[[1700000000000,1,"2","3","4","5"]]`,
-		"price is nan":      `[[1700000000000,"NaN","2","3","4","5"]]`,
+		"price is not text": `[[1700000000000,1,"2","3","4","5",1700000059999,"0",1,"0","0","0"]]`,
+		"price is nan":      `[[1700000000000,"NaN","2","3","4","5",1700000059999,"0",1,"0","0","0"]]`,
+		"no taker volume":   `[[1700000000000,"1","2","3","4","5",1700000059999,"0",1]]`,
+		"taker volume nan":  `[[1700000000000,"1","2","3","4","5",1700000059999,"0",1,"NaN","0","0"]]`,
 		"oversized":         `[` + strings.Repeat(`[1,"1","1","1","1","1"],`, 120000) + `[1,"1","1","1","1","1"]]`,
 	}
 	for name, body := range cases {

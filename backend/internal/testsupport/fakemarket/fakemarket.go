@@ -20,7 +20,7 @@ const exchangeInfo = `{"symbols":[
  {"symbol":"ETHUSDT","status":"TRADING","baseAsset":"ETH","quoteAsset":"USDT","filters":[{"filterType":"PRICE_FILTER","tickSize":"0.01000000"}]}
 ]}`
 
-const klines = `[[1700000000000,"100","110","90","105","12",1700000059999,"0",1,"0","0","0"]]`
+const klines = `[[1700000000000,"100","110","90","105","12",1700000059999,"0",1,"7","0","0"]]`
 
 const tickers = `[{"symbol":"BTCUSDT","lastPrice":"105","openPrice":"100","highPrice":"110","lowPrice":"95",
  "volume":"1000","quoteVolume":"100000","priceChangePercent":"5.0"}]`
@@ -52,12 +52,32 @@ const openInterestHourly = `[
  {"symbol":"BTCUSDT","sumOpenInterest":"1150","sumOpenInterestValue":"121900","timestamp":1700006400000}
 ]`
 
+// funding is the settled funding of the listed perpetual: three eight-hourly settlements.
+const funding = `[
+ {"symbol":"BTCUSDT","fundingTime":1699977600000,"fundingRate":"0.00010000","markPrice":"100"},
+ {"symbol":"BTCUSDT","fundingTime":1700006400000,"fundingRate":"-0.00002500","markPrice":"101"},
+ {"symbol":"BTCUSDT","fundingTime":1700035200000,"fundingRate":"0.00005000","markPrice":"102"}
+]`
+
+// fundingEstimate is the listed perpetual's rate for its next settlement.
+const fundingEstimate = `{"symbol":"BTCUSDT","markPrice":"105","indexPrice":"104.9","lastFundingRate":"0.00007500",
+ "interestRate":"0.00010000","nextFundingTime":1700064000000,"time":1700040000000}`
+
+// premiumKlines are three fifteen-minute bars of the listed perpetual's premium index, from
+// 00:00 to 00:30 (UTC) of 2023-11-15, so they make up one 45-minute bar.
+const premiumKlines = `[
+ [1700006400000,"0.0010","0.0020","0.0005","0.0015","0",1700007299999,"0",60,"0","0","0"],
+ [1700007300000,"0.0015","0.0030","0.0010","0.0012","0",1700008199999,"0",60,"0","0","0"],
+ [1700008200000,"0.0012","0.0014","-0.0004","-0.0002","0",1700009099999,"0",60,"0","0","0"]
+]`
+
 // Provider is a fake REST API plus a fake combined-stream WebSocket endpoint.
 type Provider struct {
 	REST     *httptest.Server
 	Stream   *httptest.Server
 	failREST atomic.Bool
-	// perpetual is the contract with an open interest history; nil: BTCUSDT.
+	// perpetual is the one contract the provider lists (open interest, funding, premium); nil:
+	// BTCUSDT.
 	perpetual atomic.Pointer[string]
 
 	mu          sync.Mutex
@@ -85,7 +105,7 @@ func (p *Provider) StreamURL() string {
 	return "ws" + strings.TrimPrefix(p.Stream.URL, "http")
 }
 
-// ListPerpetual makes symbol the only contract with an open interest history.
+// ListPerpetual makes symbol the only contract the provider lists.
 func (p *Provider) ListPerpetual(symbol string) {
 	p.perpetual.Store(&symbol)
 }
@@ -146,18 +166,25 @@ func (p *Provider) serveREST(w http.ResponseWriter, r *http.Request) {
 	case "/api/v3/depth":
 		_, _ = w.Write([]byte(depth))
 	case "/futures/data/openInterestHist":
-		listed := "BTCUSDT"
-		if perpetual := p.perpetual.Load(); perpetual != nil {
-			listed = *perpetual
-		}
 		switch {
-		case r.URL.Query().Get("symbol") != listed:
+		case r.URL.Query().Get("symbol") != p.listedPerpetual():
 			_, _ = w.Write([]byte("[]"))
 		case r.URL.Query().Get("period") == "1h":
 			_, _ = w.Write([]byte(openInterestHourly))
 		default:
 			_, _ = w.Write([]byte(openInterest))
 		}
+	case "/fapi/v1/fundingRate":
+		p.servePerpetual(w, r, funding)
+	case "/fapi/v1/premiumIndexKlines":
+		p.servePerpetual(w, r, premiumKlines)
+	case "/fapi/v1/premiumIndex":
+		if r.URL.Query().Get("symbol") != p.listedPerpetual() {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"code":-1121,"msg":"Invalid symbol."}`))
+			return
+		}
+		_, _ = w.Write([]byte(fundingEstimate))
 	case "/api/v3/ticker/24hr":
 		if r.URL.Query().Has("symbols") {
 			_, _ = w.Write([]byte(tickers))
@@ -167,6 +194,24 @@ func (p *Provider) serveREST(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
+}
+
+// listedPerpetual is the one contract the provider lists.
+func (p *Provider) listedPerpetual() string {
+	if perpetual := p.perpetual.Load(); perpetual != nil {
+		return *perpetual
+	}
+	return "BTCUSDT"
+}
+
+// servePerpetual answers body for the listed contract and, like the provider, an empty list for
+// any other.
+func (p *Provider) servePerpetual(w http.ResponseWriter, r *http.Request, body string) {
+	if r.URL.Query().Get("symbol") != p.listedPerpetual() {
+		_, _ = w.Write([]byte("[]"))
+		return
+	}
+	_, _ = w.Write([]byte(body))
 }
 
 func (p *Provider) serveStream(w http.ResponseWriter, r *http.Request) {

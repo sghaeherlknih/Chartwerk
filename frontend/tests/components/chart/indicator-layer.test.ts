@@ -141,6 +141,26 @@ describe("IndicatorLayer", () => {
     expect(fake.series[0].setData).toHaveBeenCalledTimes(2);
   });
 
+  it("redraws everything when data from the backend arrived, even on a live tick", () => {
+    const candles = bars(30);
+    const funding = rendered("funding", candles);
+    layer.sync([{ ...funding, output: { plots: { value: candles.map(() => 0.01) }, revision: "1" } }], candles, false);
+
+    layer.sync([{ ...funding, output: { plots: { value: candles.map(() => 0.02) }, revision: "2" } }], candles, true);
+
+    const series = fake.series[0];
+    expect(series.setData).toHaveBeenCalledTimes(2);
+    expect(series.update).not.toHaveBeenCalled();
+    expect((series.setData.mock.calls[1][0] as { value: number }[])[0].value).toBe(0.02);
+  });
+
+  it("gives funding and premium a price scale with steps of 0.0001 %", () => {
+    const candles = bars(5);
+    layer.sync([rendered("funding", candles)], candles, false);
+
+    expect(fake.series[0].options.priceFormat).toEqual({ type: "price", precision: 4, minMove: 0.0001 });
+  });
+
   it("rebuilds when the style changes and skips hidden indicators", () => {
     const candles = bars(30);
     layer.sync([rendered("sma", candles)], candles, false);

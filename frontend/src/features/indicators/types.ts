@@ -6,7 +6,7 @@ import type { Candle } from "@/features/chart/types";
 import type { Heatmap } from "@/features/liquidity/types";
 import type { Source } from "./math";
 
-export type IndicatorCategory = "movingAverages" | "bands" | "trend" | "oscillators" | "volatility" | "volume" | "liquidity";
+export type IndicatorCategory = "movingAverages" | "bands" | "trend" | "oscillators" | "volatility" | "volume" | "liquidity" | "derivatives";
 
 export type InputDefinition =
   | { key: string; kind: "int"; default: number; min: number; max: number }
@@ -30,8 +30,8 @@ export type BandDefinition = {
   colorBelow?: string;
 };
 
-/** How values are formatted in the legend. "price" uses the symbol's precision. */
-export type ValueFormat = "price" | "number" | "volume";
+/** How values are formatted in the legend. "price" uses the symbol's precision, "percent" four decimals and a percent sign. */
+export type ValueFormat = "price" | "number" | "volume" | "percent";
 
 export type InputValues = Record<string, number | string>;
 
@@ -41,6 +41,11 @@ export type IndicatorOutput = {
   colors?: Record<string, (string | undefined)[]>;
   /** Number of values beyond the last bar (plots drawn into the future, e.g. the Ichimoku cloud). */
   futureBars?: number;
+  /**
+   * Changes when the values change while the bars stay the same, e.g. when data from the backend
+   * arrived; the chart then redraws every value instead of only the last one.
+   */
+  revision?: string;
 };
 
 export type IndicatorDefinition = {

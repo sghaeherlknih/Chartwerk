@@ -118,7 +118,7 @@ func TestAggregatedCandlesKeepThePartialFirstBarAtTheStartOfData(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, page.HasMore)
 	require.Len(t, page.Candles, 4)
-	assert.Equal(t, Candle{Time: unix(2026, 12, 1, 12, 0, 0), Open: 100, High: 100.5, Low: 99.5, Close: 100.25, Volume: 1}, page.Candles[0])
+	assert.Equal(t, Candle{Time: unix(2026, 12, 1, 12, 0, 0), Open: 100, High: 100.5, Low: 99.5, Close: 100.25, Volume: 1, BuyVolume: ptr(0)}, page.Candles[0])
 }
 
 func TestAggregatedCandlesPageBackwardsFromTheEndTime(t *testing.T) {

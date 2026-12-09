@@ -32,7 +32,7 @@ import {
 import { useLocale } from "next-intl";
 import { useEffect, useRef } from "react";
 import { heikinAshi } from "@/features/chart/candles";
-import { formatCrosshairTime, formatTickMark, priceFormatter } from "@/features/chart/format";
+import { axisPriceFormatter, axisTickmarksFormatter, formatCrosshairTime, formatTickMark, priceFormatter } from "@/features/chart/format";
 import type { Candle, ChartType, ScaleMode } from "@/features/chart/types";
 import type { RenderLabels } from "@/features/drawings/render";
 import type { Drawing, DrawingKind } from "@/features/drawings/types";
@@ -262,7 +262,8 @@ export function PriceChart(props: PriceChartProps) {
     chartRef.current?.applyOptions({
       localization: {
         locale,
-        priceFormatter: priceFormatter(locale, pricePrecision),
+        priceFormatter: axisPriceFormatter(locale, pricePrecision),
+        tickmarksPriceFormatter: axisTickmarksFormatter(locale, pricePrecision),
         timeFormatter: (time: Time) => formatCrosshairTime(Number(time), showSeconds, locale),
       },
       timeScale: {

@@ -52,6 +52,7 @@ import { useDrawingSession, type DrawingSession } from "@/features/drawings/use-
 import { createIndicatorConfig, MAX_INDICATORS } from "@/features/indicators/registry";
 import type { IndicatorConfig, IndicatorDefinition } from "@/features/indicators/types";
 import { useRenderedIndicators } from "@/features/indicators/use-indicators";
+import { useDerivatives } from "@/features/derivatives/use-derivatives";
 import { useLiquidationMarkers } from "@/features/liquidity/use-liquidation-markers";
 import { useLiquidityHeatmaps } from "@/features/liquidity/use-liquidity";
 import { ApiError } from "@/lib/api";
@@ -359,7 +360,8 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
   // Whether the pair is a stock is known once its bars arrived; until then the heatmaps wait.
   const liquidityContext = { symbol: preferences.symbol, interval: preferences.interval, barSeconds, candles, stock: data.symbolInfo ? stock : null };
   const withHeatmaps = useLiquidityHeatmaps(combined, liquidityContext);
-  const indicators = useLiquidationMarkers(withHeatmaps, liquidityContext);
+  const withMarkers = useLiquidationMarkers(withHeatmaps, liquidityContext);
+  const indicators = useDerivatives(withMarkers, { ...liquidityContext, base: data.symbolInfo?.base ?? "" });
   // Markers that indicators deliver, e.g. the recorded liquidations.
   const indicatorMarkers = useMemo(() => indicators.flatMap((indicator) => (indicator.config.visible ? (indicator.markers ?? []) : [])), [indicators]);
   const tester = useStrategyTester(candles, strategyOpen, scriptList);

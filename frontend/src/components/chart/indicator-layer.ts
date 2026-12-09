@@ -31,6 +31,8 @@ type Entry = {
 /** Height share of the price pane compared with one indicator pane. */
 const PRICE_PANE_STRETCH = 3;
 const LEVEL_COLOR = "#94a3b8";
+/** Funding and premium are small shares: 0.0100 % is a usual funding rate. */
+const PERCENT_DECIMALS = 4;
 
 export class IndicatorLayer {
   private entries: Entry[] = [];
@@ -149,7 +151,7 @@ export class IndicatorLayer {
     const { output, config } = indicator;
     const futureBars = output.futureBars ?? 0;
     const times = barTimes(candles, futureBars);
-    const dataKey = JSON.stringify(config.inputs);
+    const dataKey = JSON.stringify([config.inputs, output.revision ?? ""]);
     const patch = liveTick && entry.dataKey === dataKey && futureBars === 0 && entry.futureBars === 0 && times.length > 0;
     entry.series.forEach((series, plotKey) => {
       const values = output.plots[plotKey] ?? [];
@@ -205,6 +207,7 @@ function priceFormatFor(format: ValueFormat, precision: number) {
   if (format === "volume") {
     return { type: "volume" as const };
   }
-  const decimals = format === "price" ? precision : 2;
+  // The chart's own axis formatter writes the labels; the step lets the scale place fine ticks.
+  const decimals = format === "price" ? precision : format === "percent" ? PERCENT_DECIMALS : 2;
   return { type: "price" as const, precision: decimals, minMove: 1 / 10 ** decimals };
 }

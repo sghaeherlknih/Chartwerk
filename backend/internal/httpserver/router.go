@@ -112,6 +112,8 @@ func NewRouter(cfg RouterConfig) *chi.Mux {
 			marketRoutes.Get("/open-interest", cfg.Market.OpenInterest)
 			marketRoutes.Get("/orderbook", cfg.Market.OrderBook)
 			marketRoutes.Get("/liquidations", cfg.Market.Liquidations)
+			marketRoutes.Get("/funding", cfg.Market.Funding)
+			marketRoutes.Get("/premium", cfg.Market.Premium)
 		})
 		api.Get("/drawings", cfg.Drawings.List)
 		api.Delete("/drawings", cfg.Drawings.Clear)

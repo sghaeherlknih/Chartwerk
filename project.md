@@ -26,7 +26,10 @@ alerts, bar replay, paper trading and a strategy tester. Web UI for desktop and 
   the provider's month on the first start. No new host. For the liquidation markers the backend
   keeps one WebSocket connection to `fstream.binance.com` (`/market/stream`, public, no key) with the
   `<contract>@forceOrder` streams of the contracts in `FUTURES_SYMBOLS` and stores the forced
-  liquidations it reports (at most the largest per contract and second).
+  liquidations it reports (at most the largest per contract and second). For the derivatives
+  indicators it reads, on demand and cached for a minute, the funding history
+  (`/fapi/v1/fundingRate`), the current funding estimate (`/fapi/v1/premiumIndex`) and the premium index
+  bars (`/fapi/v1/premiumIndexKlines`) of the perpetual behind a pair from `fapi.binance.com`. No new host.
 - Alpaca Market Data API (`data.alpaca.markets` REST, `stream.data.alpaca.markets/v2/iex`
   WebSocket), optional: US stock bars, snapshots and live trades of the free IEX feed, plus the
   read-only asset list of the Alpaca trading API (`paper-api.alpaca.markets`, or

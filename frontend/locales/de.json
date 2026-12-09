@@ -461,7 +461,8 @@
       "oscillators": "Oszillatoren",
       "volatility": "Volatilität",
       "volume": "Volumen",
-      "liquidity": "Liquidität"
+      "liquidity": "Liquidität",
+      "derivatives": "Derivate"
     },
     "types": {
       "sma": {
@@ -595,6 +596,26 @@
       "script": {
         "short": "Skript",
         "name": "Skript"
+      },
+      "volumeDelta": {
+        "short": "Delta",
+        "name": "Volumen-Delta (Taker)"
+      },
+      "cvd": {
+        "short": "CVD",
+        "name": "Kumuliertes Volumen-Delta (CVD)"
+      },
+      "funding": {
+        "short": "Funding",
+        "name": "Funding-Rate (je 8 Stunden)"
+      },
+      "premium": {
+        "short": "Premium",
+        "name": "Premium (Perpetual zum Index)"
+      },
+      "openInterest": {
+        "short": "Open Interest",
+        "name": "Open Interest"
       }
     },
     "inputs": {
@@ -1305,5 +1326,13 @@
     "marker": "Kauf {btc} BTC",
     "markerMany": "{count} Käufe · {btc} BTC",
     "averageLine": "Ø Kauf"
+  },
+  "derivatives": {
+    "cryptoOnly": "Nur für Krypto-Paare.",
+    "noPerpetual": "Für {symbol} gibt es kein Perpetual.",
+    "fromPerpetual": "Aus dem Perpetual {perpetual}.",
+    "inBase": "In {base}.",
+    "noSecondBars": "Nicht für Sekunden-Kerzen.",
+    "unavailable": "Die Daten sind gerade nicht erreichbar."
   }
 }

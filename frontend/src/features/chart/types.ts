@@ -10,6 +10,8 @@ export type Candle = {
   low: number;
   close: number;
   volume: number;
+  /** The part of `volume` bought by takers (market buys); missing for stocks and from older backends. */
+  buyVolume?: number;
 };
 
 export type AssetClass = "crypto" | "stock";

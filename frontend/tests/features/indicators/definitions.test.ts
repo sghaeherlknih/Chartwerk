@@ -16,6 +16,8 @@ function syntheticCandles(count: number, start = 1_700_000_000, step = 3600): Ca
       low: Math.min(open, close) - 0.6 - (i % 4) * 0.1,
       close,
       volume: 10 + (i % 5) * 3,
+      // Takers bought between 30 and 70 % of it.
+      buyVolume: (10 + (i % 5) * 3) * (0.3 + 0.4 * ((i % 7) / 6)),
     };
   });
 }
@@ -30,18 +32,20 @@ function run(type: string): IndicatorOutput {
 const lastFinite = (values: number[]) => values.filter(Number.isFinite).at(-1)!;
 
 describe("every indicator definition", () => {
-  it("offers 28 series indicators, the volume profile, two liquidity heatmaps and the liquidation markers, with unique types", () => {
+  it("offers 30 series indicators, three derivatives panes, the volume profile, two liquidity heatmaps and the liquidation markers, with unique types", () => {
     const types = INDICATORS.map((definition) => definition.type);
-    expect(types).toHaveLength(32);
-    expect(new Set(types).size).toBe(32);
+    expect(types).toHaveLength(37);
+    expect(new Set(types).size).toBe(37);
+    expect(INDICATORS.filter((definition) => definition.category === "derivatives").map((definition) => definition.type)).toEqual(["funding", "premium", "openInterest"]);
     expect(INDICATORS.filter((definition) => definition.render === "profile").map((definition) => definition.type)).toEqual(["vrvp"]);
     expect(INDICATORS.filter((definition) => definition.render === "heatmap").map((definition) => definition.type)).toEqual(["liqHeatmap", "bookHeatmap"]);
     expect(INDICATORS.filter((definition) => definition.render === "markers").map((definition) => definition.type)).toEqual(["liqEvents"]);
   });
 
   // Profiles are computed from the visible bars by the chart layer (volume-profile tests), heatmaps
-  // and markers come from the backend (liquidity tests).
-  for (const definition of INDICATORS.filter((candidate) => (candidate.render ?? "series") === "series")) {
+  // and markers come from the backend (liquidity tests), so does the derivatives data (derivatives
+  // tests).
+  for (const definition of INDICATORS.filter((candidate) => (candidate.render ?? "series") === "series" && candidate.category !== "derivatives")) {
     it(`${definition.type} returns one aligned series per plot with values after warm-up`, () => {
       const output = definition.compute(candles, createIndicatorConfig(definition, "test").inputs);
       const expectedLength = candles.length + (output.futureBars ?? 0);
@@ -64,6 +68,33 @@ describe("every indicator definition", () => {
 });
 
 describe("specific indicators", () => {
+  it("splits the volume of each bar into what takers bought and sold", () => {
+    const bars: Candle[] = [
+      { ...candles[0], volume: 10, buyVolume: 7 },
+      { ...candles[1], volume: 4, buyVolume: 1 },
+      { ...candles[2], volume: 6, buyVolume: 3 },
+    ];
+    const delta = findIndicator("volumeDelta")!.compute(bars, {});
+    const cvd = findIndicator("cvd")!.compute(bars, {});
+
+    expect(delta.plots.value).toEqual([4, -2, 0]);
+    expect(delta.colors?.value).toEqual(["#26a69a", "#ef5350", "#26a69a"]);
+    expect(cvd.plots.value).toEqual([4, 2, 2]);
+  });
+
+  it("has no volume delta for bars without the split of their volume (stocks)", () => {
+    const bars: Candle[] = candles.slice(0, 3).map((candle) => ({ ...candle, buyVolume: undefined }));
+
+    expect(findIndicator("volumeDelta")!.compute(bars, {}).plots.value.every(Number.isNaN)).toBe(true);
+    expect(findIndicator("cvd")!.compute(bars, {}).plots.value.every(Number.isNaN)).toBe(true);
+  });
+
+  it("leaves the derivatives panes to the data from the backend", () => {
+    for (const type of ["funding", "premium", "openInterest"]) {
+      expect(run(type).plots, type).toEqual({});
+    }
+  });
+
   it("keeps Bollinger bands ordered around the middle", () => {
     const { plots } = run("bollinger");
     plots.middle.forEach((middle, i) => {

@@ -1,0 +1,122 @@
+/**
+ * Puts the data of a perpetual on the chart's bars: one value per bar, NaN where there is none.
+ * Funding is given in percent per eight hours (contracts settle every 1, 4 or 8 hours, so rates are
+ * only comparable that way), the premium in percent of the index price, the open interest in units
+ * of the base asset.
+ */
+import type { Candle } from "@/features/chart/types";
+import type { OpenInterestPoint } from "@/features/liquidity/types";
+import type { FundingEstimate, FundingPoint, PremiumBar } from "./types";
+
+const HOUR = 3600;
+const FUNDING_HOURS = 8;
+/** The periods the backend offers for the open interest, in seconds. */
+const OPEN_INTEREST_PERIODS: readonly [string, number][] = [
+  ["5m", 300],
+  ["15m", 900],
+  ["30m", 1800],
+  ["1h", 3600],
+  ["2h", 7200],
+  ["4h", 14400],
+  ["6h", 21600],
+  ["12h", 43200],
+  ["1d", 86400],
+];
+/** At most this many readings fit one request. */
+export const MAX_OPEN_INTEREST_POINTS = 1000;
+
+/** A stretch of time one funding rate applies to, the rate in percent per eight hours. */
+type FundingPeriod = { start: number; end: number; percent: number };
+
+/**
+ * The stretches the settlements and the estimate cover: each settled rate was earned since the
+ * settlement before it, the estimate since the last settlement.
+ */
+export function fundingPeriods(points: readonly FundingPoint[], estimate: FundingEstimate | null): FundingPeriod[] {
+  const periods: FundingPeriod[] = [];
+  const add = (start: number, end: number, rate: number) => {
+    const hours = Math.max(1, Math.round((end - start) / HOUR));
+    periods.push({ start, end, percent: ((rate * FUNDING_HOURS) / hours) * 100 });
+  };
+  points.forEach((point, i) => {
+    // The first settlement is assumed to be as far from its predecessor as from its successor.
+    const spacing = i > 0 ? point.time - points[i - 1].time : points.length > 1 ? points[1].time - point.time : FUNDING_HOURS * HOUR;
+    add(point.time - spacing, point.time, point.rate);
+  });
+  const last = points.at(-1);
+  if (estimate && last && estimate.time > last.time) {
+    add(last.time, estimate.time, estimate.rate);
+  }
+  return periods;
+}
+
+/** The funding of each bar: the mean of the stretches it overlaps, in percent per eight hours. */
+export function fundingPerBar(points: readonly FundingPoint[], estimate: FundingEstimate | null, candles: readonly Candle[], barSeconds: number): number[] {
+  const periods = fundingPeriods(points, estimate);
+  let first = 0;
+  return candles.map((candle) => {
+    const end = candle.time + barSeconds;
+    while (first < periods.length && periods[first].end <= candle.time) {
+      first++;
+    }
+    let sum = 0;
+    let count = 0;
+    for (let k = first; k < periods.length && periods[k].start < end; k++) {
+      sum += periods[k].percent;
+      count++;
+    }
+    return count > 0 ? sum / count : NaN;
+  });
+}
+
+/** The premium of each bar at its close, in percent of the index price. */
+export function premiumPerBar(bars: readonly PremiumBar[], candles: readonly Candle[]): number[] {
+  const byTime = new Map(bars.map((bar) => [bar.time, bar.close * 100]));
+  return candles.map((candle) => byTime.get(candle.time) ?? NaN);
+}
+
+/** The period of the open interest readings for bars of barSeconds: the longest one not above it. */
+export function openInterestPeriod(barSeconds: number): { period: string; seconds: number } {
+  let chosen = OPEN_INTEREST_PERIODS[0];
+  for (const candidate of OPEN_INTEREST_PERIODS) {
+    if (candidate[1] <= barSeconds) {
+      chosen = candidate;
+    }
+  }
+  return { period: chosen[0], seconds: chosen[1] };
+}
+
+/** How many readings of periodSeconds cover the bars, at most one request's worth. */
+export function openInterestLimit(candles: readonly Candle[], barSeconds: number, periodSeconds: number): number {
+  if (candles.length === 0) {
+    return 1;
+  }
+  const span = candles[candles.length - 1].time + barSeconds - candles[0].time;
+  return Math.max(1, Math.min(MAX_OPEN_INTEREST_POINTS, Math.ceil(span / periodSeconds) + 1));
+}
+
+/**
+ * The open interest at the close of each bar: the last reading before the bar ends. A reading older
+ * than one period (or bar) before the bar's start is too old to stand for it.
+ */
+export function openInterestPerBar(points: readonly OpenInterestPoint[], candles: readonly Candle[], barSeconds: number, periodSeconds: number): number[] {
+  const stale = Math.max(barSeconds, periodSeconds);
+  let next = 0;
+  return candles.map((candle) => {
+    const end = candle.time + barSeconds;
+    while (next < points.length && points[next].time < end) {
+      next++;
+    }
+    const reading = next > 0 ? points[next - 1] : undefined;
+    return reading && reading.time >= candle.time - stale ? reading.openInterest : NaN;
+  });
+}
+
+/** Older entries followed by fresh ones; a fresh entry replaces the older one of the same time. */
+export function mergeByTime<T extends { time: number }>(older: readonly T[], fresh: readonly T[]): T[] {
+  if (fresh.length === 0) {
+    return [...older];
+  }
+  const cut = fresh[0].time;
+  return [...older.filter((entry) => entry.time < cut), ...fresh];
+}

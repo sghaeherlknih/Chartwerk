@@ -432,14 +432,14 @@ func parseKlineEvent(data json.RawMessage) (Event, error) {
 	if err := decodeKeys(kline, map[string]any{"t": &openTime, "i": &interval, "x": &closed}); err != nil {
 		return Event{}, err
 	}
-	values, err := floatKeys(kline, "o", "h", "l", "c", "v")
+	values, err := floatKeys(kline, "o", "h", "l", "c", "v", "V")
 	if err != nil {
 		return Event{}, err
 	}
 	return Event{Kind: EventCandle, Candle: CandleUpdate{
 		Symbol:   symbol,
 		Interval: interval,
-		Candle:   Candle{Time: openTime / 1000, Open: values[0], High: values[1], Low: values[2], Close: values[3], Volume: values[4]},
+		Candle:   Candle{Time: openTime / 1000, Open: values[0], High: values[1], Low: values[2], Close: values[3], Volume: values[4], BuyVolume: &values[5]},
 		Closed:   closed,
 	}}, nil
 }

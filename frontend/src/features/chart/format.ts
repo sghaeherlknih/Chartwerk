@@ -38,6 +38,67 @@ export function priceFormatter(locale: string, precision: number): (price: numbe
   return (price: number) => format.format(price);
 }
 
+/** Axis labels never show more decimals than this. */
+const MAX_AXIS_DECIMALS = 8;
+
+/**
+ * Decimals for an axis label: the symbol's precision, more for values below 1 so that at least two
+ * significant digits show (a funding rate of 0.0003 % is not "0.00").
+ */
+function axisDecimals(value: number, precision: number): number {
+  const magnitude = Math.abs(value);
+  if (!Number.isFinite(magnitude) || magnitude === 0 || magnitude >= 1) {
+    return precision;
+  }
+  return Math.min(MAX_AXIS_DECIMALS, Math.max(precision, Math.ceil(-Math.log10(magnitude)) + 1));
+}
+
+/**
+ * Formats single axis labels (last value, crosshair) of every pane. The chart applies one formatter
+ * to all panes, so small indicator values get more decimals than the symbol's prices.
+ */
+export function axisPriceFormatter(locale: string, precision: number): (price: number) => string {
+  const formats = formattersByDecimals(locale);
+  return (price: number) => formats(axisDecimals(price, precision))(price);
+}
+
+/** Formats the tick marks of one price scale with the same decimals: enough to tell neighbours apart. */
+export function axisTickmarksFormatter(locale: string, precision: number): (prices: readonly number[]) => string[] {
+  const formats = formattersByDecimals(locale);
+  return (prices: readonly number[]) => {
+    let step = Infinity;
+    for (let i = 1; i < prices.length; i++) {
+      const gap = Math.abs(prices[i] - prices[i - 1]);
+      if (gap > 0) step = Math.min(step, gap);
+    }
+    return prices.map(formats(Number.isFinite(step) ? stepDecimals(step, precision) : precision));
+  };
+}
+
+/** The fewest decimals, at least the symbol's precision, that show a tick spacing exactly. */
+function stepDecimals(step: number, precision: number): number {
+  for (let decimals = precision; decimals < MAX_AXIS_DECIMALS; decimals++) {
+    const scaled = step * 10 ** decimals;
+    if (Math.abs(scaled - Math.round(scaled)) < 1e-6 * scaled) {
+      return decimals;
+    }
+  }
+  return MAX_AXIS_DECIMALS;
+}
+
+/** Price formatters of the locale, made once per number of decimals (axes format on every frame). */
+function formattersByDecimals(locale: string): (decimals: number) => (price: number) => string {
+  const made = new Map<number, (price: number) => string>();
+  return (decimals) => {
+    let format = made.get(decimals);
+    if (!format) {
+      format = priceFormatter(locale, decimals);
+      made.set(decimals, format);
+    }
+    return format;
+  };
+}
+
 /** Formats a signed percentage such as "+2,35 %". */
 export function formatPercent(value: number, locale: string): string {
   return new Intl.NumberFormat(locale, {

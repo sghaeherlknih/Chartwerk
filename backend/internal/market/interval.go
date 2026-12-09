@@ -136,11 +136,22 @@ func aggregateCandles(base []Candle, i Interval) []Candle {
 			merged.Low = min(merged.Low, bar.Low)
 			merged.Close = bar.Close
 			merged.Volume += bar.Volume
+			merged.BuyVolume = addBuyVolumes(merged.BuyVolume, bar.BuyVolume)
 			continue
 		}
-		result = append(result, Candle{Time: start, Open: bar.Open, High: bar.High, Low: bar.Low, Close: bar.Close, Volume: bar.Volume})
+		result = append(result, Candle{Time: start, Open: bar.Open, High: bar.High, Low: bar.Low, Close: bar.Close, Volume: bar.Volume, BuyVolume: bar.BuyVolume})
 	}
 	return result
+}
+
+// addBuyVolumes returns the sum of two taker buy volumes in a new value (the inputs may belong to
+// cached bars); nil when either is unknown.
+func addBuyVolumes(a, b *float64) *float64 {
+	if a == nil || b == nil {
+		return nil
+	}
+	sum := *a + *b
+	return &sum
 }
 
 // Aggregator turns live updates of base bars into updates of the aggregated bar they belong to.

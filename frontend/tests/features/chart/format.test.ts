@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCrosshairTime, formatDuration, formatPercent, formatTickMark, formatVolume, priceFormatter, TICK_MARK } from "@/features/chart/format";
+import { axisPriceFormatter, axisTickmarksFormatter, formatCrosshairTime, formatDuration, formatPercent, formatTickMark, formatVolume, priceFormatter, TICK_MARK } from "@/features/chart/format";
 
 // 2026-12-01 14:05:09 UTC = 15:05:09 in Berlin (CET).
 const TIME = Date.UTC(2026, 11, 1, 14, 5, 9) / 1000;
@@ -28,6 +28,22 @@ describe("number formats", () => {
   it("formats prices with the symbol's precision", () => {
     expect(priceFormatter("de", 2)(60524.014)).toBe("60.524,01");
     expect(priceFormatter("en", 5)(0.000123)).toBe("0.00012");
+  });
+
+  it("gives small axis values enough decimals for two significant digits", () => {
+    const label = axisPriceFormatter("de", 2);
+
+    expect(label(60524.014)).toBe("60.524,01");
+    expect(label(0.0003)).toBe("0,00030");
+    expect(label(-0.0801)).toBe("-0,080");
+    expect(label(0)).toBe("0,00");
+    expect(axisPriceFormatter("en", 5)(0.000123)).toBe("0.00012");
+  });
+
+  it("formats the tick marks of one scale with the decimals their spacing needs", () => {
+    expect(axisTickmarksFormatter("de", 2)([0.01, 0.005, 0, -0.005])).toEqual(["0,010", "0,005", "0,000", "-0,005"]);
+    expect(axisTickmarksFormatter("de", 2)([52000, 51600])).toEqual(["52.000,00", "51.600,00"]);
+    expect(axisTickmarksFormatter("en", 2)([1])).toEqual(["1.00"]);
   });
 
   it("formats signed percentages", () => {

@@ -239,26 +239,27 @@ func retryAfter(header string) time.Duration {
 	return time.Duration(seconds) * time.Second
 }
 
-// parseKlineRow reads [openTime, open, high, low, close, volume, ...] from the provider.
+// parseKlineRow reads [openTime, open, high, low, close, volume, closeTime, quoteVolume, trades,
+// takerBuyVolume, ...] from the provider.
 func parseKlineRow(row []json.RawMessage) (Candle, error) {
-	if len(row) < 6 {
+	if len(row) < 10 {
 		return Candle{}, fmt.Errorf("%w: kline has %d fields", ErrInvalidResponse, len(row))
 	}
 	var openTimeMillis int64
 	if err := json.Unmarshal(row[0], &openTimeMillis); err != nil {
 		return Candle{}, fmt.Errorf("%w: kline open time: %v", ErrInvalidResponse, err)
 	}
-	texts := make([]string, 5)
-	for i := range texts {
-		if err := json.Unmarshal(row[i+1], &texts[i]); err != nil {
-			return Candle{}, fmt.Errorf("%w: kline field %d: %v", ErrInvalidResponse, i+1, err)
+	texts := make([]string, 6)
+	for i, field := range []int{1, 2, 3, 4, 5, 9} {
+		if err := json.Unmarshal(row[field], &texts[i]); err != nil {
+			return Candle{}, fmt.Errorf("%w: kline field %d: %v", ErrInvalidResponse, field, err)
 		}
 	}
 	values, err := parseFloats(texts...)
 	if err != nil {
 		return Candle{}, err
 	}
-	return Candle{Time: openTimeMillis / 1000, Open: values[0], High: values[1], Low: values[2], Close: values[3], Volume: values[4]}, nil
+	return Candle{Time: openTimeMillis / 1000, Open: values[0], High: values[1], Low: values[2], Close: values[3], Volume: values[4], BuyVolume: &values[5]}, nil
 }
 
 // parseFloats converts decimal strings and rejects NaN or infinite values.

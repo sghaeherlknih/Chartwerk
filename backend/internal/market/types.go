@@ -28,6 +28,10 @@ type Candle struct {
 	Low    float64 `json:"low"`
 	Close  float64 `json:"close"`
 	Volume float64 `json:"volume"`
+	// BuyVolume is the part of Volume bought by takers (market buys); the rest was sold by them.
+	// The volume delta and CVD come from it. Crypto pairs only: nil for stocks, whose provider
+	// does not split the volume. Never changed in place, so copies of a bar may share it.
+	BuyVolume *float64 `json:"buyVolume,omitempty"`
 }
 
 // Ticker holds the rolling 24-hour statistics of a symbol.

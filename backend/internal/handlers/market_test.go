@@ -56,7 +56,7 @@ func TestCandlesReturnSymbolInfoAndBars(t *testing.T) {
 	assert.JSONEq(t, `{
 		"symbol":{"symbol":"BTCUSDT","base":"BTC","quote":"USDT","pricePrecision":2,"assetClass":"crypto"},
 		"interval":"1m",
-		"candles":[{"time":1700000000,"open":100,"high":110,"low":90,"close":105,"volume":12}],
+		"candles":[{"time":1700000000,"open":100,"high":110,"low":90,"close":105,"volume":12,"buyVolume":7}],
 		"hasMore":true
 	}`, string(response.Body))
 }
@@ -71,7 +71,7 @@ func TestCandlesBuildCustomIntervalsFromNativeBars(t *testing.T) {
 	assert.JSONEq(t, `{
 		"symbol":{"symbol":"BTCUSDT","base":"BTC","quote":"USDT","pricePrecision":2,"assetClass":"crypto"},
 		"interval":"45m",
-		"candles":[{"time":1699998300,"open":100,"high":110,"low":90,"close":105,"volume":12}],
+		"candles":[{"time":1699998300,"open":100,"high":110,"low":90,"close":105,"volume":12,"buyVolume":7}],
 		"hasMore":false
 	}`, string(response.Body))
 }
@@ -193,7 +193,7 @@ func TestLiveStreamSendsStatusThenCandleUpdates(t *testing.T) {
 			continue
 		}
 		assert.JSONEq(t, `{"symbol":"BTCUSDT","interval":"1m","closed":false,
-			"candle":{"time":1700000060,"open":105,"high":108,"low":104,"close":107.5,"volume":2}}`, data)
+			"candle":{"time":1700000060,"open":105,"high":108,"low":104,"close":107.5,"volume":2,"buyVolume":1}}`, data)
 		return
 	}
 }
@@ -210,7 +210,8 @@ func TestLiveStreamAggregatesCustomIntervalsFromTheBaseStream(t *testing.T) {
 	reader := bufio.NewReader(response.Body)
 	assert.ElementsMatch(t, []string{"btcusdt@kline_1m", "btcusdt@miniTicker"}, provider.WaitForSubscribe(t))
 	// The forming four-minute bar opened at 1699999920; the provider's REST bar at 1700000000
-	// (open 100, high 110, low 90, volume 12) was loaded as its first base bar.
+	// (open 100, high 110, low 90, volume 12, of it 7 bought by takers) was loaded as its first
+	// base bar.
 	provider.Push(t, "btcusdt@kline_1m",
 		`{"e":"kline","E":1700000061000,"s":"BTCUSDT","k":{"t":1700000060000,"T":1700000119999,"s":"BTCUSDT","i":"1m",`+
 			`"f":1,"L":2,"o":"105","c":"107.5","h":"108","l":"104","v":"2","n":2,"x":false,"q":"1","V":"1","Q":"1","B":"0"}}`)
@@ -221,7 +222,7 @@ func TestLiveStreamAggregatesCustomIntervalsFromTheBaseStream(t *testing.T) {
 			continue
 		}
 		assert.JSONEq(t, `{"symbol":"BTCUSDT","interval":"4m","closed":false,
-			"candle":{"time":1699999920,"open":100,"high":110,"low":90,"close":107.5,"volume":14}}`, data)
+			"candle":{"time":1699999920,"open":100,"high":110,"low":90,"close":107.5,"volume":14,"buyVolume":8}}`, data)
 		return
 	}
 }

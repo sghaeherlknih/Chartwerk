@@ -44,6 +44,28 @@ export function chaikinMoneyFlow(candles: readonly Candle[], length: number): nu
   return flowSum.map((f, i) => (volumeSum[i] === 0 ? 0 : f / volumeSum[i]));
 }
 
+/**
+ * Volume delta per bar: what takers bought minus what they sold. Bars without the split (stocks)
+ * have none.
+ */
+export function volumeDelta(candles: readonly Candle[]): number[] {
+  return candles.map((candle) => (candle.buyVolume === undefined ? NaN : 2 * candle.buyVolume - candle.volume));
+}
+
+/** Cumulative volume delta from the first bar with a split on. */
+export function cumulativeVolumeDelta(candles: readonly Candle[]): number[] {
+  let total = 0;
+  let started = false;
+  return volumeDelta(candles).map((delta) => {
+    if (Number.isNaN(delta)) {
+      return started ? total : NaN;
+    }
+    started = true;
+    total += delta;
+    return total;
+  });
+}
+
 export const volumeIndicators: IndicatorDefinition[] = [
   {
     // Visible range volume profile: recomputed for the bars on screen whenever the view moves.
@@ -92,6 +114,28 @@ export const volumeIndicators: IndicatorDefinition[] = [
     inputs: [],
     plots: [{ key: "value", style: "line", color: COLORS.sky, width: 2 }],
     compute: (candles) => ({ plots: { value: onBalanceVolume(candles) } }),
+  },
+  {
+    type: "volumeDelta",
+    category: "volume",
+    placement: "pane",
+    format: "volume",
+    inputs: [],
+    plots: [{ key: "value", style: "histogram", color: COLORS.up }],
+    levels: [0],
+    compute: (candles) => {
+      const value = volumeDelta(candles);
+      return { plots: { value }, colors: { value: value.map((v) => (Number.isNaN(v) ? undefined : v >= 0 ? COLORS.up : COLORS.down)) } };
+    },
+  },
+  {
+    type: "cvd",
+    category: "volume",
+    placement: "pane",
+    format: "volume",
+    inputs: [],
+    plots: [{ key: "value", style: "line", color: COLORS.amber, width: 2 }],
+    compute: (candles) => ({ plots: { value: cumulativeVolumeDelta(candles) } }),
   },
   {
     type: "cmf",

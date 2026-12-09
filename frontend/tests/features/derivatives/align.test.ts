@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import type { Candle } from "@/features/chart/types";
+import { fundingPerBar, fundingPeriods, mergeByTime, openInterestLimit, openInterestPerBar, openInterestPeriod, premiumPerBar } from "@/features/derivatives/align";
+
+const HOUR = 3600;
+/** A full eight hours (UTC), where settlements happen. */
+const T0 = 1_800_014_400;
+
+const bar = (time: number): Candle => ({ time, open: 100, high: 101, low: 99, close: 100, volume: 1 });
+const bars = (start: number, seconds: number, count: number): Candle[] => Array.from({ length: count }, (_, i) => bar(start + i * seconds));
+
+describe("fundingPeriods", () => {
+  it("gives each settled rate the time since the settlement before it, in percent per eight hours", () => {
+    const periods = fundingPeriods(
+      [
+        { time: T0, rate: 0.0001 },
+        { time: T0 + 8 * HOUR, rate: 0.0002 },
+      ],
+      null,
+    );
+
+    expect(periods).toEqual([
+      { start: T0 - 8 * HOUR, end: T0, percent: expect.closeTo(0.01, 12) },
+      { start: T0, end: T0 + 8 * HOUR, percent: expect.closeTo(0.02, 12) },
+    ]);
+  });
+
+  it("scales rates of shorter funding intervals up to eight hours", () => {
+    const periods = fundingPeriods(
+      [
+        { time: T0, rate: 0.0001 },
+        { time: T0 + 4 * HOUR, rate: 0.0001 },
+        { time: T0 + 5 * HOUR, rate: 0.00005 },
+      ],
+      null,
+    );
+
+    // 0.01 % every four hours is 0.02 % in eight, 0.005 % every hour is 0.04 %.
+    expect(periods.map((period) => period.percent)).toEqual([0.02, 0.02, 0.04].map((value) => expect.closeTo(value, 12)));
+  });
+
+  it("adds the estimate for the stretch since the last settlement", () => {
+    const periods = fundingPeriods([{ time: T0, rate: 0.0001 }], { time: T0 + 8 * HOUR, rate: -0.00003 });
+
+    expect(periods.at(-1)).toEqual({ start: T0, end: T0 + 8 * HOUR, percent: expect.closeTo(-0.003, 12) });
+  });
+});
+
+describe("fundingPerBar", () => {
+  const points = [
+    { time: T0, rate: 0.0001 },
+    { time: T0 + 8 * HOUR, rate: 0.0003 },
+  ];
+
+  it("gives bars inside one stretch its rate and leaves bars outside every stretch empty", () => {
+    const values = fundingPerBar(points, null, bars(T0 - 9 * HOUR, HOUR, 18), HOUR);
+
+    expect(values[0]).toBeNaN();
+    expect(values.slice(1, 9).every((value) => Math.abs(value - 0.01) < 1e-12)).toBe(true);
+    expect(values.slice(9, 17).every((value) => Math.abs(value - 0.03) < 1e-12)).toBe(true);
+    expect(values[17]).toBeNaN();
+  });
+
+  it("shows the estimate on the bars after the last settlement", () => {
+    const values = fundingPerBar(points, { time: T0 + 16 * HOUR, rate: 0.0002 }, bars(T0 + 8 * HOUR, HOUR, 2), HOUR);
+
+    expect(values).toEqual([expect.closeTo(0.02, 12), expect.closeTo(0.02, 12)]);
+  });
+
+  it("averages the stretches a long bar spans", () => {
+    const values = fundingPerBar(points, null, [bar(T0 - 8 * HOUR)], 16 * HOUR);
+
+    expect(values[0]).toBeCloseTo(0.02, 12);
+  });
+});
+
+describe("premiumPerBar", () => {
+  it("takes the close of the premium bar of the same time in percent", () => {
+    const premium = [{ time: 60, open: 0, high: 0.002, low: -0.001, close: 0.0015 }];
+
+    const values = premiumPerBar(premium, [bar(0), bar(60)]);
+
+    expect(values[0]).toBeNaN();
+    expect(values[1]).toBeCloseTo(0.15, 12);
+  });
+});
+
+describe("open interest on the bars", () => {
+  it("reads the longest period that is not longer than a bar", () => {
+    expect(openInterestPeriod(60)).toEqual({ period: "5m", seconds: 300 });
+    expect(openInterestPeriod(900)).toEqual({ period: "15m", seconds: 900 });
+    expect(openInterestPeriod(2700)).toEqual({ period: "30m", seconds: 1800 });
+    expect(openInterestPeriod(7 * 86_400)).toEqual({ period: "1d", seconds: 86_400 });
+  });
+
+  it("asks for as many readings as the bars span, at most 1000", () => {
+    expect(openInterestLimit(bars(0, 60, 100), 60, 300)).toBe(21);
+    expect(openInterestLimit(bars(0, HOUR, 2000), HOUR, HOUR)).toBe(1000);
+    expect(openInterestLimit([], 60, 300)).toBe(1);
+  });
+
+  it("takes the last reading before each bar ends and none that is too old", () => {
+    const points = [
+      { time: 0, openInterest: 10, value: 1000 },
+      { time: 300, openInterest: 12, value: 1200 },
+    ];
+
+    const values = openInterestPerBar(points, bars(0, 60, 12), 60, 300);
+
+    // Readings every five minutes: bars 0-4 see the first, 5-9 the second; from bar 11 on the
+    // second is older than one period before the bar.
+    expect(values.slice(0, 5)).toEqual([10, 10, 10, 10, 10]);
+    expect(values.slice(5, 11)).toEqual([12, 12, 12, 12, 12, 12]);
+    expect(values[11]).toBeNaN();
+  });
+});
+
+describe("mergeByTime", () => {
+  it("replaces entries from the first fresh one on", () => {
+    const older = [{ time: 1, v: "a" }, { time: 2, v: "b" }, { time: 3, v: "c" }];
+
+    expect(mergeByTime(older, [{ time: 3, v: "C" }, { time: 4, v: "d" }])).toEqual([{ time: 1, v: "a" }, { time: 2, v: "b" }, { time: 3, v: "C" }, { time: 4, v: "d" }]);
+    expect(mergeByTime(older, [])).toEqual(older);
+  });
+});

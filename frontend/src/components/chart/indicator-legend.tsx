@@ -29,10 +29,12 @@ export function IndicatorLegend({ indicators, index, pricePrecision, onToggle, o
   if (indicators.length === 0) {
     return null;
   }
+  const percent = new Intl.NumberFormat(locale, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
   const formatters: Record<ValueFormat, (value: number) => string> = {
     price: priceFormatter(locale, pricePrecision),
     number: priceFormatter(locale, 2),
     volume: (value) => formatVolume(value, locale),
+    percent: (value) => `${percent.format(value)} %`,
   };
 
   return (

@@ -106,6 +106,30 @@ func TestAggregateCandlesMergesBaseBarsIntoOHLCV(t *testing.T) {
 	assert.Equal(t, []Candle{bar(0, 10, 15, 9, 14, 3), bar(120, 14, 14, 8, 9, 3)}, aggregateCandles(base, interval))
 }
 
+func TestAggregateCandlesSumsTheTakerBuyVolume(t *testing.T) {
+	interval := mustInterval(t, "2m")
+	first, second := bar(0, 10, 12, 9, 11, 4), bar(60, 11, 15, 10, 14, 6)
+	first.BuyVolume, second.BuyVolume = ptr(1.5), ptr(4)
+
+	merged := aggregateCandles([]Candle{first, second}, interval)
+
+	require.Len(t, merged, 1)
+	require.NotNil(t, merged[0].BuyVolume)
+	assert.InDelta(t, 5.5, *merged[0].BuyVolume, 1e-9, "the volume delta of the bar is that of its base bars together")
+	assert.InDelta(t, 1.5, *first.BuyVolume, 1e-9, "the base bars stay as they were (they may be cached)")
+}
+
+func TestAggregatedBarsOfStocksHaveNoTakerBuyVolume(t *testing.T) {
+	merged := aggregateCandles([]Candle{bar(0, 10, 12, 9, 11, 4), bar(60, 11, 15, 10, 14, 6)}, mustInterval(t, "2m"))
+
+	require.Len(t, merged, 1)
+	assert.Nil(t, merged[0].BuyVolume, "the stock provider does not split the volume")
+}
+
+func ptr(value float64) *float64 {
+	return &value
+}
+
 func update(time int64, close, volume float64, closed bool) CandleUpdate {
 	return CandleUpdate{Symbol: "BTCUSDT", Interval: "1m", Candle: bar(time, close, close, close, close, volume), Closed: closed}
 }

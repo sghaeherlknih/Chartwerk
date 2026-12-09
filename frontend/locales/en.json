@@ -461,7 +461,8 @@
       "oscillators": "Oscillators",
       "volatility": "Volatility",
       "volume": "Volume",
-      "liquidity": "Liquidity"
+      "liquidity": "Liquidity",
+      "derivatives": "Derivatives"
     },
     "types": {
       "sma": {
@@ -595,6 +596,26 @@
       "script": {
         "short": "Script",
         "name": "Script"
+      },
+      "volumeDelta": {
+        "short": "Delta",
+        "name": "Volume delta (takers)"
+      },
+      "cvd": {
+        "short": "CVD",
+        "name": "Cumulative volume delta (CVD)"
+      },
+      "funding": {
+        "short": "Funding",
+        "name": "Funding rate (per 8 hours)"
+      },
+      "premium": {
+        "short": "Premium",
+        "name": "Premium (perpetual over index)"
+      },
+      "openInterest": {
+        "short": "Open interest",
+        "name": "Open interest"
       }
     },
     "inputs": {
@@ -1305,5 +1326,13 @@
     "marker": "Buy {btc} BTC",
     "markerMany": "{count} buys · {btc} BTC",
     "averageLine": "Avg. buy"
+  },
+  "derivatives": {
+    "cryptoOnly": "Crypto pairs only.",
+    "noPerpetual": "There is no perpetual for {symbol}.",
+    "fromPerpetual": "From the perpetual {perpetual}.",
+    "inBase": "In {base}.",
+    "noSecondBars": "Not for second bars.",
+    "unavailable": "The data cannot be reached right now."
   }
 }

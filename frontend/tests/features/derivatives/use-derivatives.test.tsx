@@ -1,0 +1,175 @@
+import { act, renderHook } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Candle } from "@/features/chart/types";
+import { useDerivatives } from "@/features/derivatives/use-derivatives";
+import { createIndicatorConfig, findIndicator } from "@/features/indicators/registry";
+import type { RenderedIndicator } from "@/features/indicators/types";
+import { LIQUIDITY_REFRESH_MS } from "@/features/liquidity/use-liquidity";
+import de from "../../../locales/de.json";
+import { errorResponse, jsonResponse, mockFetchWith, type FetchCall } from "../../support/render";
+
+function wrapper({ children }: { children: ReactNode }) {
+  return (
+    <NextIntlClientProvider locale="de" messages={de} timeZone="Europe/Berlin">
+      {children}
+    </NextIntlClientProvider>
+  );
+}
+
+function indicator(type: string, visible = true): RenderedIndicator {
+  const definition = findIndicator(type)!;
+  const config = createIndicatorConfig(definition, type);
+  return { config: { ...config, visible }, definition, output: definition.compute([], config.inputs) };
+}
+
+const HOUR = 3600;
+/** A full eight hours (UTC); synthetic data only. */
+const T0 = 1_800_014_400;
+const bar = (time: number): Candle => ({ time, open: 100, high: 101, low: 99, close: 100, volume: 2, buyVolume: 1 });
+const candles = Array.from({ length: 4 }, (_, i) => bar(T0 + i * HOUR));
+const context = { symbol: "BTCUSDT", interval: "1h", barSeconds: HOUR, candles, stock: false, base: "BTC" };
+
+/** Answers like the backend for the listed perpetual (perpetual: "" means there is none). */
+function answer(call: FetchCall, perpetual = "BTCUSDT"): Response {
+  const url = new URL(call.url, "http://chartwerk.test");
+  const symbol = url.searchParams.get("symbol");
+  switch (url.pathname) {
+    case "/api/v1/market/funding":
+      return jsonResponse(200, {
+        symbol,
+        perpetual,
+        points: perpetual ? [{ time: T0, rate: 0.0001 }] : [],
+        estimate: perpetual ? { time: T0 + 8 * HOUR, rate: -0.0002 } : null,
+      });
+    case "/api/v1/market/premium":
+      return jsonResponse(200, {
+        symbol,
+        interval: url.searchParams.get("interval"),
+        perpetual,
+        bars: perpetual ? candles.map((candle, i) => ({ time: candle.time, open: 0, high: 0, low: 0, close: 0.001 * (i + 1) })) : [],
+      });
+    case "/api/v1/market/open-interest":
+      return jsonResponse(200, {
+        symbol,
+        period: url.searchParams.get("period"),
+        perpetual,
+        recorded: true,
+        points: perpetual ? candles.map((candle, i) => ({ time: candle.time, openInterest: 1000 + i, value: 0 })) : [],
+      });
+    default:
+      throw new Error(`Unexpected request to ${call.url}`);
+  }
+}
+
+/** waitFor polls with setInterval, which the refresh test fakes; this waits with real timeouts. */
+async function eventually(check: () => void): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      check();
+      return;
+    } catch (error) {
+      if (attempt >= 40) throw error;
+    }
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 25)));
+  }
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("useDerivatives", () => {
+  it("reads nothing while no derivatives indicator is visible", async () => {
+    const calls = mockFetchWith((call) => answer(call));
+    const indicators = [indicator("sma"), indicator("funding", false)];
+
+    const { result } = renderHook(() => useDerivatives(indicators, context), { wrapper });
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+
+    expect(calls).toHaveLength(0);
+    expect(result.current).toBe(indicators);
+  });
+
+  it("puts funding, premium and open interest on the bars, each from the first bar on", async () => {
+    const calls = mockFetchWith((call) => answer(call));
+    const indicators = [indicator("funding"), indicator("premium"), indicator("openInterest")];
+
+    const { result } = renderHook(() => useDerivatives(indicators, context), { wrapper });
+
+    await eventually(() => expect(result.current.every((rendered) => rendered.output.revision === "1")).toBe(true));
+    const [funding, premium, interest] = result.current;
+    // The bars lie after the settlement, so they show the estimate: -0.02 % per eight hours.
+    expect(funding.output.plots.value.map((value) => Number(value.toFixed(6)))).toEqual([-0.02, -0.02, -0.02, -0.02]);
+    expect(funding.output.colors?.value).toEqual(["#ef5350", "#ef5350", "#ef5350", "#ef5350"]);
+    expect(premium.output.plots.value.map((value) => Number(value.toFixed(6)))).toEqual([0.1, 0.2, 0.3, 0.4]);
+    expect(interest.output.plots.value).toEqual([1000, 1001, 1002, 1003]);
+    expect(interest.note).toBe("In BTC.");
+    const queries = calls.map((call) => new URL(call.url, "http://chartwerk.test"));
+    expect(queries.find((url) => url.pathname.endsWith("/funding"))?.searchParams.get("from")).toBe(String(T0));
+    expect(queries.find((url) => url.pathname.endsWith("/premium"))?.searchParams.get("interval")).toBe("1h");
+    expect(queries.find((url) => url.pathname.endsWith("/open-interest"))?.searchParams.get("period")).toBe("1h");
+  });
+
+  it("names the perpetual a pair's data comes from", async () => {
+    mockFetchWith((call) => answer(call, "BTCUSDT"));
+
+    const { result } = renderHook(() => useDerivatives([indicator("funding")], { ...context, symbol: "BTCEUR", base: "BTC" }), { wrapper });
+
+    await eventually(() => expect(result.current[0].note).toBe("Aus dem Perpetual BTCUSDT."));
+  });
+
+  it("says when a pair has no perpetual", async () => {
+    mockFetchWith((call) => answer(call, ""));
+
+    const { result } = renderHook(() => useDerivatives([indicator("premium")], { ...context, symbol: "ETHBTC" }), { wrapper });
+
+    await eventually(() => expect(result.current[0].error).toBe("Für ETHBTC gibt es kein Perpetual."));
+  });
+
+  it("says when the data cannot be read", async () => {
+    mockFetchWith(() => errorResponse(503, "market.unavailable"));
+
+    const { result } = renderHook(() => useDerivatives([indicator("openInterest")], context), { wrapper });
+
+    await eventually(() => expect(result.current[0].error).toBe("Die Daten sind gerade nicht erreichbar."));
+  });
+
+  it("offers neither derivatives nor the volume split for stocks, without asking the backend", async () => {
+    const calls = mockFetchWith((call) => answer(call));
+    const indicators = [indicator("funding"), indicator("cvd")];
+
+    const { result } = renderHook(() => useDerivatives(indicators, { ...context, symbol: "AAPL", stock: true }), { wrapper });
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+
+    expect(calls).toHaveLength(0);
+    expect(result.current.map((rendered) => rendered.error)).toEqual(["Nur für Krypto-Paare.", "Nur für Krypto-Paare."]);
+    expect(result.current[1].output.plots).toEqual({});
+  });
+
+  it("has no premium for second bars", async () => {
+    const calls = mockFetchWith((call) => answer(call));
+
+    const { result } = renderHook(() => useDerivatives([indicator("premium")], { ...context, interval: "5s", barSeconds: 5 }), { wrapper });
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+
+    expect(calls).toHaveLength(0);
+    expect(result.current[0].error).toBe("Nicht für Sekunden-Kerzen.");
+  });
+
+  it("reads again every minute from the newest value on and redraws", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const calls = mockFetchWith((call) => answer(call));
+
+    const { result } = renderHook(() => useDerivatives([indicator("premium")], context), { wrapper });
+    await eventually(() => expect(result.current[0].output.revision).toBe("1"));
+    await act(async () => {
+      vi.advanceTimersByTime(LIQUIDITY_REFRESH_MS);
+    });
+
+    await eventually(() => expect(result.current[0].output.revision).toBe("2"));
+    expect(new URL(calls[1].url, "http://chartwerk.test").searchParams.get("from")).toBe(String(candles.at(-1)!.time));
+  });
+});

@@ -3,6 +3,7 @@
  */
 import type { Candle } from "@/features/chart/types";
 import { bandIndicators } from "./definitions/bands";
+import { derivativesIndicators } from "./definitions/derivatives";
 import { liquidityIndicators } from "./definitions/liquidity";
 import { movingAverageIndicators } from "./definitions/moving-averages";
 import { oscillatorIndicators } from "./definitions/oscillators";
@@ -18,9 +19,10 @@ export const INDICATORS: readonly IndicatorDefinition[] = [
   ...oscillatorIndicators,
   ...volumeIndicators,
   ...liquidityIndicators,
+  ...derivativesIndicators,
 ];
 
-export const CATEGORIES: readonly IndicatorCategory[] = ["movingAverages", "bands", "trend", "oscillators", "volatility", "volume", "liquidity"];
+export const CATEGORIES: readonly IndicatorCategory[] = ["movingAverages", "bands", "trend", "oscillators", "volatility", "volume", "liquidity", "derivatives"];
 
 /** Upper bound of indicators per chart; protects rendering and stored settings from runaway growth. */
 export const MAX_INDICATORS = 50;

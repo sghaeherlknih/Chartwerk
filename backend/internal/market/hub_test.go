@@ -159,7 +159,7 @@ func TestHubSubscribesUpstreamAndDeliversCandles(t *testing.T) {
 
 	assert.Equal(t, CandleUpdate{
 		Symbol: "BTCUSDT", Interval: "1m",
-		Candle: Candle{Time: 1700000000, Open: 100, High: 110, Low: 90, Close: 105, Volume: 7.5},
+		Candle: Candle{Time: 1700000000, Open: 100, High: 110, Low: 90, Close: 105, Volume: 7.5, BuyVolume: ptr(3.25)},
 	}, event.Candle)
 	assert.Equal(t, StatusLive, hub.Status())
 }

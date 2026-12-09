@@ -102,6 +102,10 @@ type Futures struct {
 	perpetuals *ttlCache[Perpetual]
 	// recorder holds the recorded history of the configured contracts; nil without recording.
 	recorder *OpenInterestRecorder
+	// The data of the derivatives indicators (derivatives.go).
+	funding   *ttlCache[[]FundingPoint]
+	estimates *ttlCache[FundingEstimate]
+	premiums  *ttlCache[[]PremiumBar]
 }
 
 // NewFutures returns a reader of the futures market data at baseURL.
@@ -110,6 +114,9 @@ func NewFutures(baseURL string, timeout time.Duration) *Futures {
 		client:     newBinanceClient(baseURL, timeout),
 		cache:      newTTLCache[[]OpenInterestPoint](openInterestTTL, openInterestCacheEntries),
 		perpetuals: newTTLCache[Perpetual](perpetualTTL, perpetualCacheEntries),
+		funding:    newTTLCache[[]FundingPoint](derivativesTTL, derivativesCacheEntries),
+		estimates:  newTTLCache[FundingEstimate](derivativesTTL, derivativesCacheEntries),
+		premiums:   newTTLCache[[]PremiumBar](derivativesTTL, derivativesCacheEntries),
 	}
 }
 
