@@ -2,11 +2,11 @@
 
 /**
  * Loads the data of the derivatives indicators (funding, premium, open interest of the perpetual
- * behind a crypto pair) and puts it on the chart's bars. Data is read only while such an indicator
+ * behind a crypto pair, and what all recorded venues held) and puts it on the chart's bars. Data is read only while such an indicator
  * is visible: first for the loaded bars, then every minute from the newest value on. Stocks have no
  * perpetual and no split of their volume, so the volume delta and CVD say so too.
  */
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Candle } from "@/features/chart/types";
 import { COLORS } from "@/features/indicators/definitions/shared";
@@ -14,13 +14,15 @@ import type { IndicatorOutput, RenderedIndicator } from "@/features/indicators/t
 import type { OpenInterestPoint, OpenInterestResponse } from "@/features/liquidity/types";
 import { LIQUIDITY_REFRESH_MS } from "@/features/liquidity/use-liquidity";
 import { apiRequest } from "@/lib/api";
-import { fundingPerBar, mergeByTime, openInterestLimit, openInterestPerBar, openInterestPeriod, premiumPerBar } from "./align";
-import type { FundingEstimate, FundingPoint, FundingResponse, PremiumBar, PremiumResponse } from "./types";
+import { fundingPerBar, mergeByTime, openInterestLimit, openInterestPerBar, openInterestPeriod, premiumPerBar, VENUES, venuesPerBar } from "./align";
+import type { FundingEstimate, FundingPoint, FundingResponse, PremiumBar, PremiumResponse, VenuesBar, VenuesResponse } from "./types";
 
 export const FUNDING = "funding";
 export const PREMIUM = "premium";
 export const OPEN_INTEREST = "openInterest";
-const DERIVATIVES = new Set([FUNDING, PREMIUM, OPEN_INTEREST]);
+export const OPEN_INTEREST_ALL = "openInterestAll";
+export const FUNDING_ALL = "fundingAll";
+const DERIVATIVES = new Set([FUNDING, PREMIUM, OPEN_INTEREST, OPEN_INTEREST_ALL, FUNDING_ALL]);
 /** Computed from the bars, but only crypto bars carry the split of their volume. */
 const VOLUME_SPLIT = new Set(["volumeDelta", "cvd"]);
 const MARKET_PATH = "/api/v1/market";
@@ -28,12 +30,13 @@ const MARKET_PATH = "/api/v1/market";
 const MIN_PREMIUM_BAR = 60;
 
 /** Why an indicator shows nothing; the keys of the "derivatives" messages. */
-type Problem = "noPerpetual" | "unavailable";
+type Problem = "noPerpetual" | "notRecorded" | "nothingRecorded" | "noRecordingYet" | "unavailable";
 
 /** What was read for key (null when nothing could be read); `revision` counts the reads, so the chart redraws after each one. */
 type Loaded<T> = { key: string; data: T | null; perpetual: string; revision: number; problem: Problem | null };
 
-type Read<T> = (previous: T | null) => Promise<{ data: T; perpetual: string }>;
+/** `perpetual` names where the data comes from; empty means the pair has no perpetual unless `problem` says otherwise. */
+type Read<T> = (previous: T | null) => Promise<{ data: T; perpetual: string; problem?: Problem }>;
 
 /**
  * Reads for key at once and then every minute; `read` gets what was read before (null at first).
@@ -55,13 +58,13 @@ function usePolled<T>(key: string | null, read: Read<T>): Loaded<T> | null {
     let revision = 0;
     const load = async () => {
       try {
-        const { data, perpetual } = await readRef.current(previous);
+        const { data, perpetual, problem } = await readRef.current(previous);
         if (cancelled) {
           return;
         }
         previous = data;
         revision++;
-        setState({ key, data, perpetual, revision, problem: perpetual === "" ? "noPerpetual" : null });
+        setState({ key, data, perpetual, revision, problem: problem ?? (perpetual === "" ? "noPerpetual" : null) });
       } catch {
         if (!cancelled && previous === null) {
           setState({ key, data: null, perpetual: "", revision, problem: "unavailable" });
@@ -80,6 +83,8 @@ function usePolled<T>(key: string | null, read: Read<T>): Loaded<T> | null {
 
 type Funding = { points: FundingPoint[]; estimate: FundingEstimate | null };
 
+type Venues = { bars: VenuesBar[]; assets: string[] };
+
 type ChartContext = {
   symbol: string;
   interval: string;
@@ -94,6 +99,7 @@ type ChartContext = {
 /** The indicators with their derivatives data attached, or the reason they show nothing. */
 export function useDerivatives(indicators: RenderedIndicator[], { symbol, interval, barSeconds, candles, stock, base }: ChartContext): RenderedIndicator[] {
   const t = useTranslations("derivatives");
+  const format = useFormatter();
   const shown = (type: string) => indicators.some((indicator) => indicator.config.type === type && indicator.config.visible);
   const crypto = stock === false && candles.length > 0;
   // A new first bar (older history was loaded) needs the data from there on.
@@ -117,6 +123,20 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
     return { data: answer.points, perpetual: answer.perpetual };
   });
 
+  const allVenues = shown(OPEN_INTEREST_ALL) || shown(FUNDING_ALL);
+  const venues = usePolled<Venues>(allVenues && crypto ? `${symbol}|${interval}|${first}` : null, async (previous) => {
+    const from = previous?.bars.at(-1)?.time ?? first;
+    const answer = await apiRequest<VenuesResponse>("GET", `${MARKET_PATH}/derivatives?${new URLSearchParams({ symbol, interval, from: String(from) })}`);
+    const bars = mergeByTime(previous?.bars ?? [], answer.bars);
+    let problem: Problem | undefined;
+    if (!answer.recorded) {
+      problem = answer.assets.length > 0 ? "notRecorded" : "nothingRecorded";
+    } else if (bars.length === 0) {
+      problem = "noRecordingYet";
+    }
+    return { data: { bars, assets: answer.assets }, perpetual: answer.asset, problem };
+  });
+
   const fundingValues = useMemo(
     () => (funding?.data ? fundingPerBar(funding.data.points, funding.data.estimate, candles, barSeconds) : null),
     [funding, candles, barSeconds],
@@ -127,13 +147,54 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
     [interest, candles, barSeconds, periodSeconds],
   );
 
+  const venueRows = useMemo(() => (venues?.data ? venuesPerBar(venues.data.bars, candles) : null), [venues, candles]);
+
   return useMemo(() => {
+    const explain = (problem: Problem): string => {
+      switch (problem) {
+        case "noPerpetual":
+          return t("noPerpetual", { symbol });
+        case "notRecorded":
+          return t("notRecorded", { asset: base, assets: venues?.data?.assets.join(", ") ?? "" });
+        default:
+          return t(problem);
+      }
+    };
+    /** The open interest of all venues and of each one, or their funding weighted by open interest. */
+    const attachVenues = (indicator: RenderedIndicator): RenderedIndicator => {
+      if (!venues) {
+        return indicator;
+      }
+      if (venues.problem || !venueRows) {
+        return { ...indicator, error: explain(venues.problem ?? "unavailable") };
+      }
+      const revision = String(venues.revision);
+      const venueCount = (row: VenuesBar | null) => Object.keys(row?.venues ?? {}).length;
+      const count = venueCount(venueRows.findLast((row) => row !== null) ?? null);
+      if (indicator.config.type === FUNDING_ALL) {
+        const value = venueRows.map((row) => (row?.funding == null ? NaN : row.funding * 100));
+        const positive = indicator.config.plots.value?.color ?? COLORS.up;
+        const colors = { value: value.map((v) => (Number.isNaN(v) ? undefined : v >= 0 ? positive : COLORS.down)) };
+        return { ...indicator, output: { plots: { value }, colors, revision }, note: t("weighted", { count }) };
+      }
+      const plots: Record<string, number[]> = { total: venueRows.map((row) => row?.openInterest ?? NaN) };
+      for (const venue of VENUES) {
+        plots[venue] = venueRows.map((row) => row?.venues[venue] ?? NaN);
+      }
+      // Venues without a history join with the installation, which looks like a jump of the sum.
+      const notes = [t("allVenues", { base, count })];
+      const complete = venueRows.find((row) => row !== null && venueCount(row) >= count);
+      if (complete && complete !== venueRows.find((row) => row !== null)) {
+        notes.push(t("completeSince", { since: format.dateTime(new Date(complete.time * 1000), { dateStyle: "medium", timeStyle: "short" }) }));
+      }
+      return { ...indicator, output: { plots, revision }, note: notes.join(" ") };
+    };
     const attach = (indicator: RenderedIndicator, state: Loaded<unknown> | null, values: number[] | null, colors?: (value: number) => string | undefined): RenderedIndicator => {
       if (!state) {
         return indicator;
       }
       if (state.problem) {
-        return { ...indicator, error: state.problem === "noPerpetual" ? t("noPerpetual", { symbol }) : t("unavailable") };
+        return { ...indicator, error: explain(state.problem) };
       }
       const output: IndicatorOutput = { plots: { value: values ?? [] }, revision: String(state.revision) };
       if (colors && values) {
@@ -169,9 +230,12 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
           return premiumOffered ? attach(indicator, premium, premiumValues) : { ...indicator, error: t("noSecondBars") };
         case OPEN_INTEREST:
           return attach(indicator, interest, interestValues);
+        case OPEN_INTEREST_ALL:
+        case FUNDING_ALL:
+          return attachVenues(indicator);
         default:
           return indicator;
       }
     });
-  }, [indicators, stock, funding, fundingValues, premium, premiumValues, premiumOffered, interest, interestValues, symbol, base, t]);
+  }, [indicators, stock, funding, fundingValues, premium, premiumValues, premiumOffered, interest, interestValues, venues, venueRows, symbol, base, t, format]);
 }

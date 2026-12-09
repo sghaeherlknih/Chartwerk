@@ -27,8 +27,9 @@ const (
 	defaultRateLimitWait = time.Minute
 )
 
-// binanceClient reads public market data from the Binance REST API. All paths are fixed; only
-// validated symbols and intervals are passed, as query parameters.
+// binanceClient reads public market data from the Binance REST API, and from the other venues'
+// JSON APIs (venues.go), which answer alike. All paths are fixed; only validated symbols and
+// intervals are passed, as query parameters or a fixed request body.
 type binanceClient struct {
 	baseURL string
 	http    *http.Client
@@ -187,6 +188,12 @@ func (c *binanceClient) get(ctx context.Context, path string, query url.Values, 
 		return fmt.Errorf("build provider request: %w", err)
 	}
 	request.Header.Set("Accept", "application/json")
+	return c.do(ctx, request, dst, maxBytes)
+}
+
+// do sends a request and decodes the JSON answer of at most maxBytes into dst; failures feed the
+// circuit breaker.
+func (c *binanceClient) do(ctx context.Context, request *http.Request, dst any, maxBytes int64) error {
 	response, err := c.http.Do(request)
 	if err != nil {
 		c.breaker.failed(ctx)

@@ -48,6 +48,17 @@ alerts, bar replay, paper trading and a strategy tester. Web UI for desktop and 
   the backend posts end-to-end encrypted notifications to the subscription endpoints browsers
   registered, restricted to an allowlist of these hosts. Off unless `PUSH_VAPID_PRIVATE_KEY` and
   `PUSH_SUBJECT` are set.
+- Public market-data REST APIs of further derivatives venues (no API key, read-only), for the
+  derivatives indicators that sum all venues: Bybit (`api.bybit.com`: `/v5/market/tickers`,
+  `/v5/market/open-interest`), OKX (`www.okx.com`: `/api/v5/public/open-interest`,
+  `/api/v5/public/funding-rate`, `/api/v5/rubik/stat/contracts/open-interest-history`), Hyperliquid
+  (`api.hyperliquid.xyz`: `POST /info` with the fixed body `metaAndAssetCtxs`) and Deribit
+  (`www.deribit.com`: `/api/v2/public/get_book_summary_by_instrument`), plus Binance's
+  `/fapi/v1/openInterest` and `/fapi/v1/fundingInfo` on `fapi.binance.com`. The backend reads the
+  perpetuals of the base assets in `DERIVATIVES_ASSETS` (default `BTC,ETH`, at most 5, `off` disables
+  and then calls none of these four hosts) every five minutes, about a dozen requests per asset, and
+  the venues' open interest history of about a month on the first start. The hosts are fixed in the
+  backend configuration.
 
 ## Stack
 
@@ -61,7 +72,9 @@ paper-trading records, saved scripts and Web Push subscriptions live in PostgreS
 cached in memory, except the recorded order books of the configured pairs (summed per price bucket, Public,
 deleted after 7 days). The recorded hourly open interest of the configured perpetuals is Public market data
 too and is deleted after 400 days. So are the recorded liquidations of these perpetuals (contract, time,
-side, price, quantity; table `liquidations`).
+side, price, quantity; table `liquidations`). The recorded open interest and funding of the configured
+base assets on all venues (table `derivatives_readings`) are Public market data as well: five-minute rows
+for 30 days, hourly rows for 400 days.
 
 ## Hosting
 

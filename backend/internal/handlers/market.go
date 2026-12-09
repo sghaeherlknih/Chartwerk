@@ -50,6 +50,8 @@ type MarketHandler struct {
 	books        orderBookReader
 	liquidator   *market.LiquidationRecorder
 	liquidations liquidationReader
+	derivatives  *market.DerivativesRecorder
+	venueData    derivativesReader
 	logger       *logging.Logger
 	streams      *streamLimiter
 }

@@ -616,6 +616,14 @@
       "openInterest": {
         "short": "Open Interest",
         "name": "Open Interest"
+      },
+      "openInterestAll": {
+        "short": "OI alle Börsen",
+        "name": "Open Interest (alle Börsen)"
+      },
+      "fundingAll": {
+        "short": "Funding alle Börsen",
+        "name": "Funding-Rate (alle Börsen, nach Open Interest gewichtet)"
       }
     },
     "inputs": {
@@ -672,7 +680,13 @@
       "bids": "Kauforders",
       "asks": "Verkaufsorders",
       "longs": "Longs liquidiert",
-      "shorts": "Shorts liquidiert"
+      "shorts": "Shorts liquidiert",
+      "total": "Summe",
+      "binance": "Binance",
+      "bybit": "Bybit",
+      "okx": "OKX",
+      "hyperliquid": "Hyperliquid",
+      "deribit": "Deribit"
     },
     "sources": {
       "close": "Schluss",
@@ -1333,6 +1347,12 @@
     "fromPerpetual": "Aus dem Perpetual {perpetual}.",
     "inBase": "In {base}.",
     "noSecondBars": "Nicht für Sekunden-Kerzen.",
-    "unavailable": "Die Daten sind gerade nicht erreichbar."
+    "unavailable": "Die Daten sind gerade nicht erreichbar.",
+    "notRecorded": "Für {asset} werden die Börsen nicht aufgezeichnet (aufgezeichnet: {assets}).",
+    "nothingRecorded": "Die Börsen werden nicht aufgezeichnet.",
+    "noRecordingYet": "Für diesen Zeitraum gibt es noch keine Aufzeichnung.",
+    "allVenues": "In {base}, eine Seite, {count, plural, one {# Börse} other {# Börsen}}.",
+    "weighted": "Je 8 Stunden, nach Open Interest gewichtet, {count, plural, one {# Börse} other {# Börsen}}.",
+    "completeSince": "Alle Börsen seit {since}; davor fehlen die ohne Historie."
   }
 }

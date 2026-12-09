@@ -41,8 +41,9 @@ const (
 	EnvAlpacaSecretKey = "ALPACA_SECRET_KEY"
 	EnvAlpacaExtraKeys = "ALPACA_EXTRA_KEYS"
 
-	EnvOrderBookSymbols = "ORDERBOOK_SYMBOLS"
-	EnvFuturesSymbols   = "FUTURES_SYMBOLS"
+	EnvOrderBookSymbols  = "ORDERBOOK_SYMBOLS"
+	EnvFuturesSymbols    = "FUTURES_SYMBOLS"
+	EnvDerivativesAssets = "DERIVATIVES_ASSETS"
 
 	EnvBTCTrackerURL   = "BTCTRACKER_URL"
 	EnvBTCTrackerToken = "BTCTRACKER_TOKEN"
@@ -93,6 +94,12 @@ const (
 	// Forced liquidations of the perpetuals in FUTURES_SYMBOLS for the liquidation markers (public
 	// market stream, no key).
 	defaultMarketLiquidationStreamURL = "wss://fstream.binance.com/market/stream"
+	// Open interest and funding of the perpetuals of DERIVATIVES_ASSETS on further venues, for the
+	// derivatives indicators that sum all venues (public market data, no key).
+	defaultMarketBybitURL       = "https://api.bybit.com"
+	defaultMarketOKXURL         = "https://www.okx.com"
+	defaultMarketHyperliquidURL = "https://api.hyperliquid.xyz"
+	defaultMarketDeribitURL     = "https://www.deribit.com"
 
 	// Pairs whose order books are recorded for the order book heatmap when ORDERBOOK_SYMBOLS is
 	// empty; "off" records none. Each pair costs 250 of the provider's 6000 request weight a
@@ -104,6 +111,10 @@ const (
 	// one request an hour and one stream of the liquidation connection.
 	DefaultFuturesSymbols = "BTCUSDT,ETHUSDT"
 	maxFuturesSymbols     = 20
+	// Base assets whose perpetuals are recorded on all venues when DERIVATIVES_ASSETS is empty;
+	// "off" records none. Each asset costs about a dozen requests every five minutes.
+	DefaultDerivativesAssets = "BTC,ETH"
+	maxDerivativesAssets     = 5
 	// symbolListOff in place of a list of symbols turns that recording off.
 	symbolListOff = "off"
 
@@ -212,7 +223,12 @@ type MarketConfig struct {
 	// FuturesSymbols are the perpetual contracts whose open interest and liquidations are
 	// recorded; empty records none.
 	FuturesSymbols []string
-	Stocks         StocksConfig
+	// The further venues of the derivatives indicators; Binance's is FuturesURL.
+	BybitURL, OKXURL, HyperliquidURL, DeribitURL string
+	// DerivativesAssets are the base assets whose perpetuals are recorded on all venues; empty
+	// records none.
+	DerivativesAssets []string
+	Stocks            StocksConfig
 }
 
 // StocksConfig holds the US stock data provider settings. Stocks are off while Keys is empty.
@@ -304,8 +320,13 @@ func Load(lookup LookupFunc) (Config, error) {
 			FuturesURL:           defaultMarketFuturesURL,
 			LiquidationStreamURL: defaultMarketLiquidationStreamURL,
 			RequestTimeout:       defaultMarketRequestTimout,
-			OrderBookSymbols:     reader.symbolList(EnvOrderBookSymbols, DefaultOrderBookSymbols, maxOrderBookSymbols),
-			FuturesSymbols:       reader.symbolList(EnvFuturesSymbols, DefaultFuturesSymbols, maxFuturesSymbols),
+			OrderBookSymbols:     reader.symbolList(EnvOrderBookSymbols, DefaultOrderBookSymbols, maxOrderBookSymbols, "BTCUSDT"),
+			FuturesSymbols:       reader.symbolList(EnvFuturesSymbols, DefaultFuturesSymbols, maxFuturesSymbols, "BTCUSDT"),
+			BybitURL:             defaultMarketBybitURL,
+			OKXURL:               defaultMarketOKXURL,
+			HyperliquidURL:       defaultMarketHyperliquidURL,
+			DeribitURL:           defaultMarketDeribitURL,
+			DerivativesAssets:    reader.symbolList(EnvDerivativesAssets, DefaultDerivativesAssets, maxDerivativesAssets, "BTC"),
 			Stocks:               reader.stocksConfig(),
 		},
 	}
@@ -508,9 +529,10 @@ func (r *envReader) clientIPHeader() string {
 	return header
 }
 
-// symbolList reads a list of crypto symbols such as BTCUSDT, separated by commas or spaces: at
-// most `most` of them, empty for the fallback list, or "off" for none.
-func (r *envReader) symbolList(name, fallback string, most int) []string {
+// symbolList reads a list of crypto symbols such as BTCUSDT (or base assets such as BTC, as
+// example names them), separated by commas or spaces: at most `most` of them, empty for the
+// fallback list, or "off" for none.
+func (r *envReader) symbolList(name, fallback string, most int, example string) []string {
 	raw := strings.TrimSpace(r.lookup(name))
 	if strings.EqualFold(raw, symbolListOff) {
 		return nil
@@ -522,7 +544,7 @@ func (r *envReader) symbolList(name, fallback string, most int) []string {
 	for _, entry := range strings.FieldsFunc(raw, func(c rune) bool { return c == ',' || c == ' ' || c == '\n' }) {
 		symbol := strings.ToUpper(entry)
 		if !cryptoPairPattern.MatchString(symbol) {
-			r.fail(name, fmt.Sprintf("entry %d must be a symbol such as BTCUSDT", len(symbols)+1))
+			r.fail(name, fmt.Sprintf("entry %d must be a symbol such as %s", len(symbols)+1, example))
 			return nil
 		}
 		if !slices.Contains(symbols, symbol) {

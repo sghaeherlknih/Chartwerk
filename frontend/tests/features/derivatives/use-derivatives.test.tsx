@@ -50,6 +50,21 @@ function answer(call: FetchCall, perpetual = "BTCUSDT"): Response {
         perpetual,
         bars: perpetual ? candles.map((candle, i) => ({ time: candle.time, open: 0, high: 0, low: 0, close: 0.001 * (i + 1) })) : [],
       });
+    case "/api/v1/market/derivatives":
+      // Synthetic: Binance 100 and Bybit 30 BTC on every bar, one more venue on the last.
+      return jsonResponse(200, {
+        recorded: perpetual !== "",
+        asset: "BTC",
+        assets: ["ETH"],
+        bars: perpetual
+          ? candles.map((candle, i) => ({
+              time: candle.time,
+              openInterest: i === candles.length - 1 ? 145 : 130,
+              venues: i === candles.length - 1 ? { binance: 100, bybit: 30, okx: 15 } : { binance: 100, bybit: 30 },
+              funding: i === 0 ? null : -0.00005 * i,
+            }))
+          : [],
+      });
     case "/api/v1/market/open-interest":
       return jsonResponse(200, {
         symbol,
@@ -111,6 +126,37 @@ describe("useDerivatives", () => {
     expect(queries.find((url) => url.pathname.endsWith("/funding"))?.searchParams.get("from")).toBe(String(T0));
     expect(queries.find((url) => url.pathname.endsWith("/premium"))?.searchParams.get("interval")).toBe("1h");
     expect(queries.find((url) => url.pathname.endsWith("/open-interest"))?.searchParams.get("period")).toBe("1h");
+  });
+
+  it("shows the open interest of all venues and of each one, and their weighted funding", async () => {
+    const calls = mockFetchWith((call) => answer(call));
+    const indicators = [indicator("openInterestAll"), indicator("fundingAll")];
+
+    const { result } = renderHook(() => useDerivatives(indicators, context), { wrapper });
+
+    await eventually(() => expect(result.current.every((rendered) => rendered.output.revision === "1")).toBe(true));
+    const [interest, funding] = result.current;
+    expect(interest.output.plots.total).toEqual([130, 130, 130, 145]);
+    expect(interest.output.plots.binance).toEqual([100, 100, 100, 100]);
+    expect(interest.output.plots.okx).toEqual([NaN, NaN, NaN, 15]);
+    expect(interest.output.plots.deribit.every(Number.isNaN)).toBe(true);
+    // The third venue joined on the last bar (15.01.2027, 16:00 in Berlin).
+    expect(interest.note).toBe("In BTC, eine Seite, 3 Börsen. Alle Börsen seit 15.01.2027, 16:00; davor fehlen die ohne Historie.");
+    // Funding in percent per eight hours; the first bar comes from a history without funding.
+    expect(funding.output.plots.value.map((value) => Number(value.toFixed(6)))).toEqual([NaN, -0.005, -0.01, -0.015]);
+    expect(funding.output.colors?.value).toEqual([undefined, "#ef5350", "#ef5350", "#ef5350"]);
+    expect(funding.note).toBe("Je 8 Stunden, nach Open Interest gewichtet, 3 Börsen.");
+    expect(calls, "both indicators share one request").toHaveLength(1);
+    const query = new URL(calls[0].url, "http://chartwerk.test").searchParams;
+    expect([query.get("interval"), query.get("from")]).toEqual(["1h", String(T0)]);
+  });
+
+  it("says which assets are recorded when the pair's is not", async () => {
+    mockFetchWith((call) => answer(call, ""));
+
+    const { result } = renderHook(() => useDerivatives([indicator("openInterestAll")], context), { wrapper });
+
+    await eventually(() => expect(result.current[0].error).toBe("Für BTC werden die Börsen nicht aufgezeichnet (aufgezeichnet: ETH)."));
   });
 
   it("names the perpetual a pair's data comes from", async () => {

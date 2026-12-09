@@ -59,6 +59,9 @@ services:
       # Optional perpetual contracts whose open interest and liquidations are recorded for the
       # liquidation heatmap and markers; empty means BTCUSDT,ETHUSDT, "off" records none.
       FUTURES_SYMBOLS: ${FUTURES_SYMBOLS:-}
+      # Optional base assets whose perpetuals are recorded on Binance, Bybit, OKX, Hyperliquid and
+      # Deribit for the derivatives indicators of all venues; empty means BTC,ETH, "off" none.
+      DERIVATIVES_ASSETS: ${DERIVATIVES_ASSETS:-}
       # Optional bridge to BTCTracker on the same server (README, "Brücke zu BTCTracker"): all
       # three set shows the purchases of the account BTCTRACKER_USER in the BTCEUR and BTCUSD
       # charts. Needs docker-compose.btctracker.yaml for the shared network.

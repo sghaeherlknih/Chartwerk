@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -11,8 +12,9 @@ import (
 )
 
 // The data of the derivatives indicators: the funding rates and the premium index of the
-// perpetual that stands for a crypto pair (the pair's own, else the base asset's USDT contract).
-// Pairs without such a contract, and stocks, answer an empty perpetual name and no data.
+// perpetual that stands for a crypto pair (the pair's own, else the base asset's USDT contract),
+// and what the perpetuals of the pair's base asset held on all venues. Pairs without such a
+// contract answer an empty perpetual name and no data.
 
 // derivativesRequest is a checked request for the data of the perpetual behind a pair.
 type derivativesRequest struct {
@@ -48,9 +50,6 @@ func (h *MarketHandler) derivativesTarget(w http.ResponseWriter, r *http.Request
 		return derivativesRequest{}, false
 	}
 	target := derivativesRequest{symbol: symbol, from: from, to: to}
-	if pair.AssetClass == market.AssetClassStock {
-		return target, true
-	}
 	target.perpetual, err = h.futures.PerpetualFor(r.Context(), pair)
 	if err != nil {
 		h.writeMarketError(w, r, "find perpetual", err)
@@ -114,5 +113,79 @@ func (h *MarketHandler) Premium(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer["bars"] = bars
+	writeJSON(w, r, h.logger, http.StatusOK, answer)
+}
+
+// derivativesReader reads the recorded readings of the venues.
+type derivativesReader interface {
+	DerivativesReadings(ctx context.Context, asset string, bin time.Duration, from, to time.Time, limit int) ([]market.VenueReading, error)
+}
+
+// maxDerivativesRows bounds the readings of one request: every contract once a bar, and the
+// readings before the first bar that still stand for it.
+const maxDerivativesRows = 16 * (market.MaxDerivativesBars + int(market.DerivativesStale/market.DerivativesInterval))
+
+// WithDerivatives adds the recording of all venues. Without it the route answers that market data
+// is unavailable.
+func (h *MarketHandler) WithDerivatives(recorder *market.DerivativesRecorder, readings derivativesReader) *MarketHandler {
+	h.derivatives, h.venueData = recorder, readings
+	return h
+}
+
+// Derivatives returns what the perpetuals of a crypto pair's base asset held on all venues, per
+// bar of interval between from and to (Unix seconds; default: the newest bars): the open interest
+// per venue and in all, and the funding weighted by open interest. Assets that are not recorded
+// answer recorded=false with the list of recorded ones.
+func (h *MarketHandler) Derivatives(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	symbol := strings.ToUpper(query.Get(fieldSymbol))
+	code := query.Get(fieldInterval)
+	issues := validateSymbolAndInterval(symbol, code)
+	now := time.Now()
+	from, fromIssues := parseUnixSeconds(query.Get(fieldFrom), fieldFrom, now)
+	to, toIssues := parseUnixSeconds(query.Get(fieldTo), fieldTo, now)
+	issues = append(append(issues, fromIssues...), toIssues...)
+	if len(issues) > 0 {
+		rejectFields(w, r, h.logger, issues)
+		return
+	}
+	if h.venueData == nil {
+		h.writeMarketError(w, r, "load derivatives of all venues", market.ErrUnavailable)
+		return
+	}
+	// Only crypto pairs of the catalog; their base asset names the recording.
+	pair, err := h.market.Symbol(r.Context(), symbol)
+	if err != nil {
+		h.writeMarketError(w, r, "load symbol", err)
+		return
+	}
+	answer := map[string]any{"recorded": false, "asset": pair.Base, "assets": h.derivatives.Assets(), "bars": []market.DerivativesBar{}}
+	if !h.derivatives.Records(pair.Base) {
+		writeJSON(w, r, h.logger, http.StatusOK, answer)
+		return
+	}
+	interval, _ := market.ParseInterval(code)
+	// The periods of the liquidation markers, but never shorter than the recording's interval.
+	bin := max(market.LiquidationBinSize(interval), market.DerivativesInterval)
+	if to.IsZero() {
+		to = now.Add(time.Minute)
+	}
+	for _, earliest := range []time.Time{to.Add(-market.MaxDerivativesBars * bin), now.Add(-market.DerivativesRetention)} {
+		if from.Before(earliest) {
+			from = earliest
+		}
+	}
+	readings, err := h.venueData.DerivativesReadings(r.Context(), pair.Base, bin, from.Add(-market.DerivativesStale), to, maxDerivativesRows)
+	if err != nil {
+		logInternalError(h.logger, r, "load derivatives of all venues", err)
+		apierror.Internal(w, r)
+		return
+	}
+	bars := market.SummarizeDerivatives(readings, interval)
+	first := interval.BucketStart(from.Unix())
+	for len(bars) > 0 && bars[0].Time < first {
+		bars = bars[1:]
+	}
+	answer["recorded"], answer["bars"] = true, bars
 	writeJSON(w, r, h.logger, http.StatusOK, answer)
 }

@@ -616,6 +616,14 @@
       "openInterest": {
         "short": "Open interest",
         "name": "Open interest"
+      },
+      "openInterestAll": {
+        "short": "OI all venues",
+        "name": "Open interest (all venues)"
+      },
+      "fundingAll": {
+        "short": "Funding all venues",
+        "name": "Funding rate (all venues, weighted by open interest)"
       }
     },
     "inputs": {
@@ -672,7 +680,13 @@
       "bids": "Bids",
       "asks": "Asks",
       "longs": "Longs liquidated",
-      "shorts": "Shorts liquidated"
+      "shorts": "Shorts liquidated",
+      "total": "Total",
+      "binance": "Binance",
+      "bybit": "Bybit",
+      "okx": "OKX",
+      "hyperliquid": "Hyperliquid",
+      "deribit": "Deribit"
     },
     "sources": {
       "close": "Close",
@@ -1333,6 +1347,12 @@
     "fromPerpetual": "From the perpetual {perpetual}.",
     "inBase": "In {base}.",
     "noSecondBars": "Not for second bars.",
-    "unavailable": "The data cannot be reached right now."
+    "unavailable": "The data cannot be reached right now.",
+    "notRecorded": "The venues are not recorded for {asset} (recorded: {assets}).",
+    "nothingRecorded": "The venues are not recorded.",
+    "noRecordingYet": "There is no recording for this period yet.",
+    "allVenues": "In {base}, one side, {count, plural, one {# venue} other {# venues}}.",
+    "weighted": "Per 8 hours, weighted by open interest, {count, plural, one {# venue} other {# venues}}.",
+    "completeSince": "All venues since {since}; those without a history are missing before."
   }
 }

@@ -6,7 +6,7 @@
  */
 import type { Candle } from "@/features/chart/types";
 import type { OpenInterestPoint } from "@/features/liquidity/types";
-import type { FundingEstimate, FundingPoint, PremiumBar } from "./types";
+import type { FundingEstimate, FundingPoint, PremiumBar, VenuesBar } from "./types";
 
 const HOUR = 3600;
 const FUNDING_HOURS = 8;
@@ -109,6 +109,23 @@ export function openInterestPerBar(points: readonly OpenInterestPoint[], candles
     }
     const reading = next > 0 ? points[next - 1] : undefined;
     return reading && reading.time >= candle.time - stale ? reading.openInterest : NaN;
+  });
+}
+
+/** The venues the backend records, in the order the indicators show them. */
+export const VENUES = ["binance", "bybit", "okx", "hyperliquid", "deribit"] as const;
+/** A recorded bar stands for later chart bars this long: readings come every five minutes, older ones hourly. */
+const VENUES_STALE = 3900;
+
+/** The recorded bar of each chart bar: the last one up to the bar's time that is not too old, else null. */
+export function venuesPerBar(bars: readonly VenuesBar[], candles: readonly Candle[]): (VenuesBar | null)[] {
+  let next = 0;
+  return candles.map((candle) => {
+    while (next < bars.length && bars[next].time <= candle.time) {
+      next++;
+    }
+    const bar = next > 0 ? bars[next - 1] : undefined;
+    return bar && bar.time >= candle.time - VENUES_STALE ? bar : null;
   });
 }
 

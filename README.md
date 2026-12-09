@@ -12,7 +12,7 @@ Nutzerverwaltung, Weboberfläche für PC und Handy, am Handy als App installierb
 | **Charts** | Live-Kerzen per Server-Sent Events. Zeitrahmen von 1 Sekunde bis 1 Monat, dazu eigene wie 5s, 45m, 10h oder 2W (aus kleineren Kerzen gebaut). Acht Darstellungen (Kerzen, Hohlkerzen, Balken, Linie, Stufenlinie, Fläche, Baseline, Heikin Ashi). Skala automatisch, logarithmisch oder in Prozent. Den Chart in alle Richtungen ziehen: nach oben oder unten verschiebt die Preise und schaltet die automatische Skala aus (**A** schaltet sie wieder ein). Mausrad über der Preisachse streckt die Preise. Ältere Kerzen laden beim Zurückscrollen nach. |
 | **Layouts** | 1, 2 nebeneinander, 2 übereinander oder 4 Charts, jeder mit eigenem Symbol, Zeitrahmen und Indikatoren. Am Handy Umschalten per Reiter. |
 | **Indikatoren** | 31 Stück: SMA, EMA, WMA, HMA, VWMA, VWAP, Bollinger, Keltner, Donchian, Envelope, Ichimoku, Parabolic SAR, Supertrend, ADX, Aroon, RSI, MACD, Stochastik, Stoch-RSI, CCI, Williams %R, Momentum, ROC, Awesome Oscillator, ATR, MFI, OBV, CMF, Volumen-Delta, CVD und Volumenprofil des sichtbaren Bereichs. Jeweils mit Einstellungen und Farben. Volumen-Delta und CVD (kumuliertes Volumen-Delta) zeigen, wie viel Taker gekauft minus verkauft haben, nur für Krypto-Paare. |
-| **Derivate** | Daten des Binance-Perpetuals zum Krypto-Paar, je in einem eigenen Fenster, im Indikator-Menü unter „Derivate“. **Funding-Rate:** in % je 8 Stunden (Kontrakte mit 1- oder 4-Stunden-Abrechnung umgerechnet), grün positiv (Longs zahlen), rot negativ; nach der letzten Abrechnung die laufende Schätzung. Historie ab 2019. **Premium:** wie weit das Perpetual über (positiv) oder unter dem Indexpreis handelt, in %, zum Schluss jeder Kerze; Historie ab 2019, nicht für Sekunden-Kerzen. **Open Interest:** offene Kontrakte in Einheiten der Basiswährung (BTC), wie bei der Heatmap 30 Tage von Binance, für die aufgezeichneten Kontrakte länger. Paare ohne eigenes Perpetual nehmen das USDT-Perpetual der Basiswährung; die Legende nennt es dann. |
+| **Derivate** | Daten des Binance-Perpetuals zum Krypto-Paar, je in einem eigenen Fenster, im Indikator-Menü unter „Derivate“. **Funding-Rate:** in % je 8 Stunden (Kontrakte mit 1- oder 4-Stunden-Abrechnung umgerechnet), grün positiv (Longs zahlen), rot negativ; nach der letzten Abrechnung die laufende Schätzung. Historie ab 2019. **Premium:** wie weit das Perpetual über (positiv) oder unter dem Indexpreis handelt, in %, zum Schluss jeder Kerze; Historie ab 2019, nicht für Sekunden-Kerzen. **Open Interest:** offene Kontrakte in Einheiten der Basiswährung (BTC), wie bei der Heatmap 30 Tage von Binance, für die aufgezeichneten Kontrakte länger. Paare ohne eigenes Perpetual nehmen das USDT-Perpetual der Basiswährung; die Legende nennt es dann. **Open Interest (alle Börsen):** die Summe der Perpetuals der Basiswährung auf Binance (USDT und USDC), Bybit, OKX, Hyperliquid und Deribit als dicke Linie, dazu jede Börse einzeln, in Einheiten der Basiswährung und überall eine Seite gezählt. **Funding-Rate (alle Börsen):** die Funding-Raten dieser Kontrakte je 8 Stunden, nach Open Interest gewichtet. Beide zeichnet das Backend alle 5 Minuten auf, standardmäßig für BTC und ETH. |
 | **Liquidität** | Zwei Heatmaps hinter den Kerzen und echte Liquidationen als Markierungen, für Krypto-Paare, im Indikator-Menü unter „Liquidität“. **Liquidations-Heatmap (geschätzt):** wo gehebelte Futures-Positionen vermutlich liquidiert würden, berechnet aus dem Open Interest des Binance-Perpetuals (bis 29 Tage zurück, für die vom Backend aufgezeichneten Perpetuals bis 365 Tage). **Orderbuch-Heatmap:** wo Kauf- und Verkaufsorders im Orderbuch liegen, vom Backend jede Minute aufgezeichnet. Beide mit Kontrast-Regler. Eine Stelle behält ihre Farbe beim Zoomen und Verschieben: Die Farbe hängt nur von ihrem Wert ab, das stärkste Hundertstel aller Zellen ist voll gefärbt. Auf Charts mit kürzeren Kerzen endet eine Liquidationsstufe genau an der Kerze, die sie erreicht hat. **Echte Liquidationen:** Zwangsliquidationen der Binance-Perpetuals, vom Backend aufgezeichnet, als Kreise je Kerze und Seite (rot: Longs liquidiert, grün: Shorts), groß nach Wert und am Durchschnittspreis; die Legende zeigt die Summen der Kerze unter dem Mauszeiger. Mit Mindestwert und eigenen Farben. |
 | **Zeichnen** | 40 Werkzeuge in 8 Gruppen. **Linien:** Trendlinie, Strahl, verlängerte Linie, Info-Linie, Trendwinkel, Pfeil, Horizontale, horizontaler Strahl, Vertikale, Fadenkreuz-Linie. **Kanäle:** Parallel-, Regressionskanal, Pitchfork. **Fibonacci und Gann:** Retracement, trendbasierte Extension, Zeitzonen, Fächer, Gann-Fächer, Gann-Box. **Muster:** XABCD, ABCD, Kopf und Schultern, Elliott-Impuls- und -Korrekturwelle. **Formen:** Rechteck, Ellipse, Kreis, Dreieck, Pinsel, Textmarker. **Text:** Textmarke, Sprechblase, Preismarke. **Messen:** Messen, Preis- und Zeitspanne, Long- und Short-Position. **Volumen:** verankerter VWAP, Volumenprofil für einen festen Bereich. Jede Gruppe merkt sich das zuletzt benutzte Werkzeug; Pfeil, Rechtsklick oder langes Tippen öffnet die ganze Liste. Die Stufen der Fibonacci-Werkzeuge lassen sich anpassen: Wert, Sichtbarkeit und Farbe jeder Stufe, eigene Stufen dazu (höchstens 24). Magnet, Sperren, Rückgängig, gespeichert pro Symbol. |
 | **Meine Käufe** | Optional, mit BTCTracker auf demselben Server: Im BTCEUR- und BTCUSD-Chart markiert ein Pfeil jeden noch gehaltenen Bitcoin-Kauf, eine gestrichelte Linie zeigt den Durchschnittskaufkurs. Die Liste „Meine Käufe" unter dem Chart zeigt je Kauf Datum, Menge, Kaufkurs, Kosten, aktuellen Wert, Gewinn oder Verlust in Euro bzw. Dollar und Prozent und ab wann er steuerfrei ist, dazu die Summen. Pfeile und Linie lassen sich ausblenden. Nur für ein Konto. |
@@ -43,7 +43,8 @@ angewandte Skripte), pro Chart.
 
 Das Backend ist der einzige Dienst, der nach außen telefoniert: zu den öffentlichen Marktdaten-Adressen von
 Binance (`data-api.binance.vision`, `data-stream.binance.vision`, für die Liquidations-Heatmap und die
-Derivate-Indikatoren `fapi.binance.com`, für die echten Liquidationen `fstream.binance.com`) und, wenn Aktien eingeschaltet sind, zu
+Derivate-Indikatoren `fapi.binance.com`, für die echten Liquidationen `fstream.binance.com`), für die Derivate aller Börsen zu Bybit (`api.bybit.com`), OKX
+(`www.okx.com`), Hyperliquid (`api.hyperliquid.xyz`) und Deribit (`www.deribit.com`) und, wenn Aktien eingeschaltet sind, zu
 Alpaca (`data.alpaca.markets`, `stream.data.alpaca.markets`, dazu einmal am Tag `paper-api.alpaca.markets`
 oder `api.alpaca.markets` für die Liste der Aktien, nur lesend). Es hält je eine WebSocket-Verbindung und
 verteilt die Kurse an alle offenen Charts. Indikatoren, Skripte, Strategietester, Replay und die geschätzte
@@ -279,6 +280,28 @@ nicht zum Chart passen, sitzen die Markierungen dann am Tief (Longs) oder Hoch (
 unter dem Mindestwert (Standard 10.000, in der Währung des Kontrakts, bei USDT etwa Dollar) bekommen keine
 Markierung. `FUTURES_SYMBOLS=off` schaltet auch diese Aufzeichnung ab.
 
+### Derivate aller Börsen
+
+Für „Open Interest (alle Börsen)“ und „Funding-Rate (alle Börsen)“ liest das Backend alle 5 Minuten die öffentlichen
+Marktdaten von fünf Börsen (ohne Schlüssel): Binance (`fapi.binance.com`, USDT- und USDC-Perpetual), Bybit
+(`api.bybit.com`, USDT- und inverser Kontrakt), OKX (`www.okx.com`, USDT- und inverser Swap), Hyperliquid
+(`api.hyperliquid.xyz`) und Deribit (`www.deribit.com`). Standard sind die Basiswährungen `BTC` und `ETH`; andere in
+der `.env`:
+
+```sh
+DERIVATIVES_ASSETS=BTC,ETH,SOL
+```
+
+Höchstens 5; `DERIVATIVES_ASSETS=off` schaltet die Aufzeichnung ab, dann geht auch keine Anfrage an die vier
+zusätzlichen Börsen. Je Basiswährung sind es etwa ein Dutzend Anfragen alle 5 Minuten. Beim ersten Start (und nach
+einer Pause) holt das Backend nach, was die Börsen an Historie haben: Binance und Bybit rund 30 Tage in
+5-Minuten-Schritten, OKX in Stunden-Schritten; Hyperliquid und Deribit haben keine. Damit die Zahlen vergleichbar
+sind, rechnet das Backend alles in Einheiten der Basiswährung um (Kontrakte in Dollar zum Mark-Preis) und zählt
+überall eine Seite: Bybit und Hyperliquid melden Longs plus Shorts und werden halbiert. Funding wird auf 8 Stunden
+umgerechnet (Hyperliquid rechnet stündlich ab). 5-Minuten-Werte bleiben 30 Tage, danach nur die zur vollen Stunde,
+insgesamt 400 Tage. Fällt eine Börse aus, laufen die anderen weiter; das Log meldet Ausfall und Erholung je einmal
+(`market.derivatives_failed`, `market.derivatives_recovered`).
+
 ### Brücke zu BTCTracker
 
 Läuft BTCTracker auf demselben Server, zeigt Chartwerk die dort noch gehaltenen Bitcoin-Käufe eines Kontos im
@@ -423,7 +446,14 @@ sind, müssen erhalten bleiben.
   schließt Chartwerk aus der Richtung der Zwangsorder (Verkauf: Long); Binance dokumentiert das nicht
   ausdrücklich. Markiert werden höchstens die letzten 1000 Kerzen; weiter zurückgescrollte Kerzen bekommen
   keine Markierung.
-- Die Derivate-Indikatoren zeigen nur Binance, nicht die Summe über alle Börsen. Funding und Premium kommen
+- „Open Interest (alle Börsen)“ und „Funding-Rate (alle Börsen)“ decken fünf Börsen ab, nicht den ganzen Markt (es
+  fehlen unter anderem Bitget, Gate und die CME). Vollständig sind sie erst ab der Installation: Davor liefern nur
+  Binance, Bybit (USDT) und OKX rund 30 Tage Open Interest nach, die Summe ist dort also kleiner, und das gewichtete
+  Funding beginnt mit der Installation. Die Legende nennt, wie viele Börsen in der neuesten Kerze stecken und seit wann alle dabei sind (dort springt die Summe). Während das
+  Backend aus ist, fehlen die Werte von Hyperliquid und Deribit ganz. Dass Hyperliquid beide Seiten meldet, steht nicht
+  in seiner Dokumentation; es ist durch Positionssummen Dritter belegt. Aufgezeichnet werden nur die Basiswährungen aus
+  `DERIVATIVES_ASSETS`.
+- Funding-Rate, Premium und Open Interest ohne den Zusatz „alle Börsen“ zeigen nur Binance. Funding und Premium kommen
   bei jedem Neuladen und dann jede Minute frisch von Binance; frühere Schätzungen der laufenden Funding-Rate
   werden nicht aufbewahrt, vergangene Kerzen zeigen die tatsächlich abgerechnete Rate. Höchstens die letzten
   1000 Premium-Kerzen und 4000 Abrechnungen; weiter zurückgescrollte Kerzen bleiben leer. Bei eigenen

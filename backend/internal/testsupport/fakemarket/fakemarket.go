@@ -76,6 +76,9 @@ type Provider struct {
 	REST     *httptest.Server
 	Stream   *httptest.Server
 	failREST atomic.Bool
+	// failedVenues answer 502 (venues.go); guarded by mu.
+	failedVenues map[string]bool
+	bybitHistory atomic.Int64
 	// perpetual is the one contract the provider lists (open interest, funding, premium); nil:
 	// BTCUSDT.
 	perpetual atomic.Pointer[string]
@@ -90,7 +93,7 @@ type Provider struct {
 // New starts both fake endpoints; they stop when the test ends.
 func New(t *testing.T) *Provider {
 	t.Helper()
-	provider := &Provider{subscribed: make(chan []string, 16), connected: make(chan string, 16)}
+	provider := &Provider{subscribed: make(chan []string, 16), connected: make(chan string, 16), failedVenues: map[string]bool{}}
 	provider.REST = httptest.NewServer(http.HandlerFunc(provider.serveREST))
 	provider.Stream = httptest.NewServer(http.HandlerFunc(provider.serveStream))
 	t.Cleanup(func() {
@@ -158,6 +161,9 @@ func (p *Provider) serveREST(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)
 		return
 	}
+	if serveBinanceUSDC(w, r) || p.serveVenue(w, r) {
+		return
+	}
 	switch r.URL.Path {
 	case "/api/v3/exchangeInfo":
 		_, _ = w.Write([]byte(exchangeInfo))
@@ -178,6 +184,13 @@ func (p *Provider) serveREST(w http.ResponseWriter, r *http.Request) {
 		p.servePerpetual(w, r, funding)
 	case "/fapi/v1/premiumIndexKlines":
 		p.servePerpetual(w, r, premiumKlines)
+	case "/fapi/v1/openInterest":
+		if r.URL.Query().Get("symbol") != p.listedPerpetual() {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"code":-1121,"msg":"Invalid symbol."}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"symbol":"` + p.listedPerpetual() + `","openInterest":"100","time":1700000000000}`))
 	case "/fapi/v1/premiumIndex":
 		if r.URL.Query().Get("symbol") != p.listedPerpetual() {
 			w.WriteHeader(http.StatusBadRequest)

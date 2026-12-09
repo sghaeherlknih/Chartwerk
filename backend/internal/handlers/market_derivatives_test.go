@@ -1,13 +1,17 @@
 package handlers_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"backend/internal/config"
 	"backend/internal/testsupport/fakemarket"
+	"backend/internal/testsupport/testserver"
 )
 
 func TestFundingOfAPerpetualWithItsNextSettlement(t *testing.T) {
@@ -129,4 +133,84 @@ func TestDerivativesRequestsAreValidated(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, response.Status, path)
 		assert.Equal(t, "request.validation_failed", response.ErrorCode(), path)
 	}
+}
+
+// venuesServer starts the backend with every venue at the fake provider and BTC recorded.
+func venuesServer(t *testing.T) *testserver.Client {
+	t.Helper()
+	provider := fakemarket.New(t)
+	server := testserver.NewServerWith(t, func(cfg *config.Config) {
+		cfg.Market.RESTURL = provider.REST.URL
+		cfg.Market.StreamURL = provider.StreamURL()
+		cfg.Market.FuturesURL = provider.REST.URL
+		cfg.Market.BybitURL, cfg.Market.OKXURL = provider.REST.URL, provider.REST.URL
+		cfg.Market.HyperliquidURL, cfg.Market.DeribitURL = provider.REST.URL, provider.REST.URL
+		cfg.Market.DerivativesAssets = []string{"BTC"}
+	})
+	return server.AdminClient()
+}
+
+type derivativesAnswer struct {
+	Recorded bool     `json:"recorded"`
+	Asset    string   `json:"asset"`
+	Assets   []string `json:"assets"`
+	Bars     []struct {
+		Time         int64              `json:"time"`
+		OpenInterest float64            `json:"openInterest"`
+		Venues       map[string]float64 `json:"venues"`
+		Funding      *float64           `json:"funding"`
+	} `json:"bars"`
+}
+
+func TestAllVenuesAreSummedPerBar(t *testing.T) {
+	client := venuesServer(t)
+
+	// The recorder reads every venue right after the start.
+	var answer derivativesAnswer
+	require.Eventually(t, func() bool {
+		response := client.Do(http.MethodGet, "/api/v1/market/derivatives?symbol=btcusdt&interval=5m", nil)
+		require.Equal(t, http.StatusOK, response.Status, string(response.Body))
+		require.NoError(t, json.Unmarshal(response.Body, &answer))
+		return len(answer.Bars) > 0
+	}, 10*time.Second, 50*time.Millisecond)
+
+	assert.True(t, answer.Recorded)
+	assert.Equal(t, "BTC", answer.Asset)
+	assert.Equal(t, []string{"BTC"}, answer.Assets)
+	bar := answer.Bars[len(answer.Bars)-1]
+	assert.Zero(t, bar.Time%300, "five-minute bars")
+	// One side, in BTC (see fakemarket/venues.go): 120 + 40 + 30 + 20 + 15.
+	assert.InDelta(t, 225, bar.OpenInterest, 1e-9)
+	assert.Equal(t, map[string]float64{"binance": 120, "bybit": 40, "okx": 30, "hyperliquid": 20, "deribit": 15}, bar.Venues)
+	require.NotNil(t, bar.Funding)
+	// Funding per eight hours weighted by open interest: 0.0281 BTC-weighted over 225 BTC.
+	assert.InDelta(t, 0.0281/225, *bar.Funding, 1e-12)
+}
+
+func TestAssetsThatAreNotRecordedSayWhichAre(t *testing.T) {
+	client := venuesServer(t)
+
+	response := client.Do(http.MethodGet, "/api/v1/market/derivatives?symbol=ETHUSDT&interval=1h", nil)
+
+	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
+	assert.JSONEq(t, `{"recorded":false,"asset":"ETH","assets":["BTC"],"bars":[]}`, string(response.Body))
+}
+
+func TestTheDerivativesOfAllVenuesAreValidatedAndOnlyForPairsOfTheCatalog(t *testing.T) {
+	client := venuesServer(t)
+
+	for _, path := range []string{
+		"/api/v1/market/derivatives?symbol=BTCUSDT",
+		"/api/v1/market/derivatives?symbol=BTCUSDT&interval=7x",
+		"/api/v1/market/derivatives?symbol=%3Cx%3E&interval=1h",
+		"/api/v1/market/derivatives?symbol=BTCUSDT&interval=1h&from=1",
+	} {
+		response := client.Do(http.MethodGet, path, nil)
+
+		assert.Equal(t, http.StatusBadRequest, response.Status, path)
+		assert.Equal(t, "request.validation_failed", response.ErrorCode(), path)
+	}
+	unknown := client.Do(http.MethodGet, "/api/v1/market/derivatives?symbol=XYZUSDT&interval=1h", nil)
+	assert.Equal(t, http.StatusNotFound, unknown.Status)
+	assert.Equal(t, "market.unknown_symbol", unknown.ErrorCode())
 }

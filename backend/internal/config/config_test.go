@@ -226,6 +226,38 @@ func TestOpenInterestRecordingRejectsOddNamesAndTooManyOfThem(t *testing.T) {
 	}
 }
 
+func TestBitcoinAndEtherAreRecordedOnAllVenuesByDefault(t *testing.T) {
+	cfg, err := config.Load(lookupIn(validEnvironment()))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"BTC", "ETH"}, cfg.Market.DerivativesAssets)
+	assert.Equal(t, "https://api.bybit.com", cfg.Market.BybitURL)
+	assert.Equal(t, "https://www.okx.com", cfg.Market.OKXURL)
+	assert.Equal(t, "https://api.hyperliquid.xyz", cfg.Market.HyperliquidURL)
+	assert.Equal(t, "https://www.deribit.com", cfg.Market.DeribitURL)
+}
+
+func TestTheRecordingOnAllVenuesFollowsTheConfiguredAssets(t *testing.T) {
+	for raw, want := range map[string][]string{"sol, eth": {"SOL", "ETH"}, "OFF": nil} {
+		environment := validEnvironment()
+		environment[config.EnvDerivativesAssets] = raw
+
+		cfg, err := config.Load(lookupIn(environment))
+
+		require.NoError(t, err, raw)
+		assert.Equal(t, want, cfg.Market.DerivativesAssets, raw)
+	}
+	for _, raw := range []string{"BTC-PERP", "AA,BB,CC,DD,EE,FF"} {
+		environment := validEnvironment()
+		environment[config.EnvDerivativesAssets] = raw
+
+		_, err := config.Load(lookupIn(environment))
+
+		require.Error(t, err, raw)
+		assert.Contains(t, err.Error(), config.EnvDerivativesAssets, raw)
+	}
+}
+
 func TestOrderBookRecordingRejectsOddPairsAndTooManyOfThem(t *testing.T) {
 	for _, raw := range []string{"BTC/USDT", "AAUSDT,BBUSDT,CCUSDT,DDUSDT,EEUSDT,FFUSDT"} {
 		environment := validEnvironment()

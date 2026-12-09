@@ -77,6 +77,11 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	openInterest := futures.NewOpenInterestRecorder(st.Queries(), cfg.Market.FuturesSymbols, logger)
 	orderBooks := marketService.NewOrderBookRecorder(st.Queries(), cfg.Market.OrderBookSymbols, logger)
 	liquidations := market.NewLiquidationRecorder(cfg.Market.LiquidationStreamURL, st.Queries(), cfg.Market.FuturesSymbols, logger)
+	venues := market.NewVenues(market.VenueURLs{
+		Binance: cfg.Market.FuturesURL, Bybit: cfg.Market.BybitURL, OKX: cfg.Market.OKXURL,
+		Hyperliquid: cfg.Market.HyperliquidURL, Deribit: cfg.Market.DeribitURL,
+	}, cfg.Market.RequestTimeout)
+	derivatives := market.NewDerivativesRecorder(venues, st.Queries(), cfg.Market.DerivativesAssets, logger)
 	broker := alerts.NewBroker()
 	alertEngine := alerts.NewEngine(st, hub, broker, logger, alerts.DefaultReloadInterval)
 	if stocks != nil {
@@ -102,7 +107,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 		Sessions:     service,
 		Auth:         handlers.NewAuthHandler(service, clientIP, logger),
 		Users:        handlers.NewUsersHandler(service, logger),
-		Market:       handlers.NewMarketHandler(markets, marketService, hub, stockHub, logger).WithLiquidity(futures, orderBooks, st.Queries()).WithLiquidations(liquidations, st.Queries()),
+		Market:       handlers.NewMarketHandler(markets, marketService, hub, stockHub, logger).WithLiquidity(futures, orderBooks, st.Queries()).WithLiquidations(liquidations, st.Queries()).WithDerivatives(derivatives, st.Queries()),
 		Drawings:     handlers.NewDrawingsHandler(st, logger),
 		Alerts:       handlers.NewAlertsHandler(st, markets, alertEngine, broker, logger),
 		Watchlists:   handlers.NewWatchlistsHandler(st, markets, logger),
@@ -121,6 +126,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	background.Go(func() { orderBooks.Run(backgroundCtx) })
 	background.Go(func() { openInterest.Run(backgroundCtx) })
 	background.Go(func() { liquidations.Run(backgroundCtx) })
+	background.Go(func() { derivatives.Run(backgroundCtx) })
 	if stockHub != nil {
 		background.Go(func() { stockHub.Run(backgroundCtx) })
 	}

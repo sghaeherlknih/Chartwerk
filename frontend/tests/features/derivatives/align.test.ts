@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Candle } from "@/features/chart/types";
-import { fundingPerBar, fundingPeriods, mergeByTime, openInterestLimit, openInterestPerBar, openInterestPeriod, premiumPerBar } from "@/features/derivatives/align";
+import { fundingPerBar, fundingPeriods, mergeByTime, openInterestLimit, openInterestPerBar, openInterestPeriod, premiumPerBar, venuesPerBar } from "@/features/derivatives/align";
 
 const HOUR = 3600;
 /** A full eight hours (UTC), where settlements happen. */
@@ -112,6 +112,27 @@ describe("open interest on the bars", () => {
     expect(values.slice(0, 5)).toEqual([10, 10, 10, 10, 10]);
     expect(values.slice(5, 11)).toEqual([12, 12, 12, 12, 12, 12]);
     expect(values[11]).toBeNaN();
+  });
+});
+
+describe("venuesPerBar", () => {
+  const recorded = (time: number, openInterest: number) => ({ time, openInterest, venues: { binance: openInterest }, funding: null });
+
+  it("gives each bar the last recorded bar up to its time and none that is older than 65 minutes", () => {
+    const rows = venuesPerBar([recorded(300, 10), recorded(600, 11)], bars(0, 300, 16));
+
+    expect(rows[0]).toBeNull();
+    expect(rows[1]?.openInterest).toBe(10);
+    expect(rows[2]?.openInterest).toBe(11);
+    // 600 + 3900 = 4500 is bar 15: the last one the reading of 600 stands for.
+    expect(rows[15]?.openInterest).toBe(11);
+    expect(venuesPerBar([recorded(600, 11)], bars(0, 300, 17))[16]).toBeNull();
+  });
+
+  it("fills the minutes between two five-minute readings", () => {
+    const rows = venuesPerBar([recorded(300, 10), recorded(600, 11)], bars(240, 60, 7));
+
+    expect(rows.map((row) => row?.openInterest ?? null)).toEqual([null, 10, 10, 10, 10, 10, 11]);
   });
 });
 
