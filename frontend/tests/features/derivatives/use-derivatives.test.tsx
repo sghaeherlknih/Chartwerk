@@ -50,6 +50,22 @@ function answer(call: FetchCall, perpetual = "BTCUSDT"): Response {
         perpetual,
         bars: perpetual ? candles.map((candle, i) => ({ time: candle.time, open: 0, high: 0, low: 0, close: 0.001 * (i + 1) })) : [],
       });
+    case "/api/v1/market/basis":
+      return jsonResponse(200, {
+        symbol,
+        interval: url.searchParams.get("interval"),
+        pair: perpetual,
+        periodSeconds: 3600,
+        points: perpetual ? candles.map((candle, i) => ({ time: candle.time, rate: 0.001, annualized: 0.01 * (i + 1) })) : [],
+      });
+    case "/api/v1/market/coinbase-premium":
+      return jsonResponse(200, {
+        symbol,
+        interval: url.searchParams.get("interval"),
+        product: perpetual ? "BTC-USD" : "",
+        binance: perpetual ? "BTCUSDT" : "",
+        points: perpetual ? candles.map((candle, i) => ({ time: candle.time, coinbase: [99.9, 100.2, 100.3, 100.4][i], binance: 100 })) : [],
+      });
     case "/api/v1/market/derivatives":
       // Synthetic: Binance 100 and Bybit 30 BTC on every bar, one more venue on the last.
       return jsonResponse(200, {
@@ -149,6 +165,35 @@ describe("useDerivatives", () => {
     expect(calls, "both indicators share one request").toHaveLength(1);
     const query = new URL(calls[0].url, "http://chartwerk.test").searchParams;
     expect([query.get("interval"), query.get("from")]).toEqual(["1h", String(T0)]);
+  });
+
+  it("shows the annualised basis and the Coinbase premium in percent", async () => {
+    mockFetchWith((call) => answer(call));
+    const indicators = [indicator("basis"), indicator("coinbasePremium")];
+
+    const { result } = renderHook(() => useDerivatives(indicators, context), { wrapper });
+
+    await eventually(() => expect(result.current.every((rendered) => rendered.output.revision === "1")).toBe(true));
+    const [basis, coinbase] = result.current;
+    expect(basis.output.plots.value.map((value) => Number(value.toFixed(6)))).toEqual([1, 2, 3, 4]);
+    expect(basis.note).toBe("Quartalskontrakt BTCUSDT, aufs Jahr gerechnet.");
+    expect(coinbase.output.plots.value.map((value) => Number(value.toFixed(6)))).toEqual([-0.1, 0.2, 0.3, 0.4]);
+    expect(coinbase.output.colors?.value).toEqual(["#ef5350", "#26a69a", "#26a69a", "#26a69a"]);
+    expect(coinbase.note).toBe("Coinbase BTC-USD gegen Binance BTCUSDT.");
+  });
+
+  it("says when a pair has no quarterly contract or no market on Coinbase", async () => {
+    mockFetchWith((call) => answer(call, ""));
+    const indicators = [indicator("basis"), indicator("coinbasePremium")];
+
+    const { result } = renderHook(() => useDerivatives(indicators, { ...context, symbol: "PEPEUSDT", base: "PEPE" }), { wrapper });
+
+    await eventually(() =>
+      expect(result.current.map((rendered) => rendered.error)).toEqual([
+        "Für PEPEUSDT gibt es keinen Quartalskontrakt.",
+        "PEPE wird nicht auf beiden Börsen gehandelt (Coinbase gegen Dollar, Binance gegen USDT).",
+      ]),
+    );
   });
 
   it("says which assets are recorded when the pair's is not", async () => {

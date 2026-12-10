@@ -71,6 +71,17 @@ const premiumKlines = `[
  [1700008200000,"0.0012","0.0014","-0.0004","-0.0002","0",1700009099999,"0",60,"0","0","0"]
 ]`
 
+// basis is two hourly readings of BTCUSDT's quarterly contract: 0.5 % above the index of 100,
+// then 0.25 % below.
+const basis = `[
+ {"indexPrice":"100","contractType":"CURRENT_QUARTER","basisRate":"0.0050","futuresPrice":"100.5","annualizedBasisRate":"0.0600","basis":"0.5","pair":"BTCUSDT","timestamp":1699999200000},
+ {"indexPrice":"100","contractType":"CURRENT_QUARTER","basisRate":"-0.0025","futuresPrice":"99.75","annualizedBasisRate":"-0.0300","basis":"-0.25","pair":"BTCUSDT","timestamp":1700002800000}
+]`
+
+// coinbaseCandles are Coinbase's one-minute candles around the provider's one bar (1700000000,
+// close 105), newest first: [time, low, high, open, close, volume]. Other products answer 404.
+const coinbaseCandles = `[[1700000040,104,106,105,105.21,3],[1699999980,104,106,105,104.9,2],[1699999920,104,106,105,104.8,1]]`
+
 // Provider is a fake REST API plus a fake combined-stream WebSocket endpoint.
 type Provider struct {
 	REST     *httptest.Server
@@ -180,6 +191,15 @@ func (p *Provider) serveREST(w http.ResponseWriter, r *http.Request) {
 		default:
 			_, _ = w.Write([]byte(openInterest))
 		}
+	case "/futures/data/basis":
+		if r.URL.Query().Get("pair") != "BTCUSDT" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"code":-4144,"msg":"Invalid pair."}`))
+			return
+		}
+		_, _ = w.Write([]byte(basis))
+	case "/products/BTC-USD/candles":
+		_, _ = w.Write([]byte(coinbaseCandles))
 	case "/fapi/v1/fundingRate":
 		p.servePerpetual(w, r, funding)
 	case "/fapi/v1/premiumIndexKlines":

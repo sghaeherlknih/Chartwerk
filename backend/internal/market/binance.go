@@ -219,6 +219,10 @@ func (c *binanceClient) do(ctx context.Context, request *http.Request, dst any, 
 	return nil
 }
 
+// errProviderNotFound is the answer 404: an invalid response for the fixed paths of most providers,
+// "no such product" where the product is part of the path (coinbase.go).
+var errProviderNotFound = fmt.Errorf("%w: status 404", ErrInvalidResponse)
+
 // checkStatus maps provider status codes to errors and feeds the circuit breaker.
 func (c *binanceClient) checkStatus(response *http.Response) error {
 	switch {
@@ -233,6 +237,8 @@ func (c *binanceClient) checkStatus(response *http.Response) error {
 		return fmt.Errorf("%w: status %d", ErrUnavailable, response.StatusCode)
 	case response.StatusCode == http.StatusBadRequest:
 		return ErrUnknownSymbol
+	case response.StatusCode == http.StatusNotFound:
+		return errProviderNotFound
 	default:
 		return fmt.Errorf("%w: status %d", ErrInvalidResponse, response.StatusCode)
 	}

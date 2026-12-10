@@ -624,6 +624,14 @@
       "fundingAll": {
         "short": "Funding alle Börsen",
         "name": "Funding-Rate (alle Börsen, nach Open Interest gewichtet)"
+      },
+      "basis": {
+        "short": "Basis",
+        "name": "Basis (Quartalskontrakt, aufs Jahr gerechnet)"
+      },
+      "coinbasePremium": {
+        "short": "Coinbase Premium",
+        "name": "Coinbase Premium (Coinbase zu Binance)"
       }
     },
     "inputs": {
@@ -1353,6 +1361,10 @@
     "noRecordingYet": "Für diesen Zeitraum gibt es noch keine Aufzeichnung.",
     "allVenues": "In {base}, eine Seite, {count, plural, one {# Börse} other {# Börsen}}.",
     "weighted": "Je 8 Stunden, nach Open Interest gewichtet, {count, plural, one {# Börse} other {# Börsen}}.",
-    "completeSince": "Alle Börsen seit {since}; davor fehlen die ohne Historie."
+    "completeSince": "Alle Börsen seit {since}; davor fehlen die ohne Historie.",
+    "noQuarterly": "Für {symbol} gibt es keinen Quartalskontrakt.",
+    "noCoinbase": "{base} wird nicht auf beiden Börsen gehandelt (Coinbase gegen Dollar, Binance gegen USDT).",
+    "quarterly": "Quartalskontrakt {pair}, aufs Jahr gerechnet.",
+    "coinbaseAgainst": "Coinbase {product} gegen Binance {binance}."
   }
 }

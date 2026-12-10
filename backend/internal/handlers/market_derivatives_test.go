@@ -214,3 +214,78 @@ func TestTheDerivativesOfAllVenuesAreValidatedAndOnlyForPairsOfTheCatalog(t *tes
 	assert.Equal(t, http.StatusNotFound, unknown.Status)
 	assert.Equal(t, "market.unknown_symbol", unknown.ErrorCode())
 }
+
+func TestTheBasisOfTheQuarterlyContract(t *testing.T) {
+	client := liquidityServer(t)
+
+	response := client.Do(http.MethodGet, "/api/v1/market/basis?symbol=btcusdt&interval=1h", nil)
+
+	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
+	assert.JSONEq(t, `{"symbol":"BTCUSDT","interval":"1h","pair":"BTCUSDT","periodSeconds":3600,"points":[
+		{"time":1699999200,"rate":0.005,"annualized":0.06},
+		{"time":1700002800,"rate":-0.0025,"annualized":-0.03}
+	]}`, string(response.Body))
+}
+
+func TestPairsWithoutAQuarterlyContractHaveNoBasis(t *testing.T) {
+	provider := fakemarket.New(t)
+	provider.ListPerpetual("ETHUSDT")
+	client := liquidityServerWith(t, provider)
+
+	// ETHUSDT has a perpetual at the fake provider, but no quarterly contract.
+	response := client.Do(http.MethodGet, "/api/v1/market/basis?symbol=ETHUSDT&interval=15m", nil)
+
+	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
+	assert.JSONEq(t, `{"symbol":"ETHUSDT","interval":"15m","pair":"","periodSeconds":900,"points":[]}`, string(response.Body))
+}
+
+// coinbaseServer starts the backend with Coinbase at the fake provider too.
+func coinbaseServer(t *testing.T) *testserver.Client {
+	t.Helper()
+	provider := fakemarket.New(t)
+	server := testserver.NewServerWith(t, func(cfg *config.Config) {
+		cfg.Market.RESTURL = provider.REST.URL
+		cfg.Market.StreamURL = provider.StreamURL()
+		cfg.Market.CoinbaseURL = provider.REST.URL
+	})
+	return server.AdminClient()
+}
+
+func TestTheCoinbasePremiumNamesBothClosesOfABar(t *testing.T) {
+	client := coinbaseServer(t)
+
+	response := client.Do(http.MethodGet, "/api/v1/market/coinbase-premium?symbol=btcusdt&interval=1m", nil)
+
+	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
+	assert.JSONEq(t, `{"symbol":"BTCUSDT","interval":"1m","product":"BTC-USD","binance":"BTCUSDT","points":[
+		{"time":1700000000,"coinbase":104.9,"binance":105}
+	]}`, string(response.Body))
+}
+
+func TestAssetsThatCoinbaseDoesNotListHaveNoPremium(t *testing.T) {
+	client := coinbaseServer(t)
+
+	response := client.Do(http.MethodGet, "/api/v1/market/coinbase-premium?symbol=ETHUSDT&interval=1h", nil)
+
+	require.Equal(t, http.StatusOK, response.Status, string(response.Body))
+	assert.JSONEq(t, `{"symbol":"ETHUSDT","interval":"1h","product":"","binance":"","points":[]}`, string(response.Body))
+}
+
+func TestBasisAndCoinbasePremiumAreValidatedAndOnlyForPairsOfTheCatalog(t *testing.T) {
+	client := coinbaseServer(t)
+
+	for _, route := range []string{"basis", "coinbase-premium"} {
+		for _, query := range []string{"symbol=BTCUSDT", "symbol=BTCUSDT&interval=7x", "symbol=%3Cx%3E&interval=1h", "symbol=BTCUSDT&interval=1h&to=abc"} {
+			response := client.Do(http.MethodGet, "/api/v1/market/"+route+"?"+query, nil)
+
+			assert.Equal(t, http.StatusBadRequest, response.Status, route+" "+query)
+			assert.Equal(t, "request.validation_failed", response.ErrorCode(), route+" "+query)
+		}
+		unknown := client.Do(http.MethodGet, "/api/v1/market/"+route+"?symbol=XYZUSDT&interval=1h", nil)
+		assert.Equal(t, http.StatusNotFound, unknown.Status, route)
+		assert.Equal(t, "market.unknown_symbol", unknown.ErrorCode(), route)
+	}
+	seconds := client.Do(http.MethodGet, "/api/v1/market/coinbase-premium?symbol=BTCUSDT&interval=1s", nil)
+	assert.Equal(t, http.StatusBadRequest, seconds.Status)
+	assert.Equal(t, "market.unsupported_interval", seconds.ErrorCode())
+}

@@ -32,14 +32,16 @@ function run(type: string): IndicatorOutput {
 const lastFinite = (values: number[]) => values.filter(Number.isFinite).at(-1)!;
 
 describe("every indicator definition", () => {
-  it("offers 30 series indicators, five derivatives panes, the volume profile, two liquidity heatmaps and the liquidation markers, with unique types", () => {
+  it("offers 30 series indicators, seven derivatives panes, the volume profile, two liquidity heatmaps and the liquidation markers, with unique types", () => {
     const types = INDICATORS.map((definition) => definition.type);
-    expect(types).toHaveLength(39);
-    expect(new Set(types).size).toBe(39);
+    expect(types).toHaveLength(41);
+    expect(new Set(types).size).toBe(41);
     expect(INDICATORS.filter((definition) => definition.category === "derivatives").map((definition) => definition.type)).toEqual([
       "funding",
       "premium",
       "openInterest",
+      "basis",
+      "coinbasePremium",
       "openInterestAll",
       "fundingAll",
     ]);
@@ -96,7 +98,7 @@ describe("specific indicators", () => {
   });
 
   it("leaves the derivatives panes to the data from the backend", () => {
-    for (const type of ["funding", "premium", "openInterest", "openInterestAll", "fundingAll"]) {
+    for (const type of ["funding", "premium", "openInterest", "basis", "coinbasePremium", "openInterestAll", "fundingAll"]) {
       expect(run(type).plots, type).toEqual({});
     }
   });

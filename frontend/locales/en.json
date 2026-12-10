@@ -624,6 +624,14 @@
       "fundingAll": {
         "short": "Funding all venues",
         "name": "Funding rate (all venues, weighted by open interest)"
+      },
+      "basis": {
+        "short": "Basis",
+        "name": "Basis (quarterly contract, annualised)"
+      },
+      "coinbasePremium": {
+        "short": "Coinbase premium",
+        "name": "Coinbase premium (Coinbase over Binance)"
       }
     },
     "inputs": {
@@ -1353,6 +1361,10 @@
     "noRecordingYet": "There is no recording for this period yet.",
     "allVenues": "In {base}, one side, {count, plural, one {# venue} other {# venues}}.",
     "weighted": "Per 8 hours, weighted by open interest, {count, plural, one {# venue} other {# venues}}.",
-    "completeSince": "All venues since {since}; those without a history are missing before."
+    "completeSince": "All venues since {since}; those without a history are missing before.",
+    "noQuarterly": "There is no quarterly contract for {symbol}.",
+    "noCoinbase": "{base} is not traded on both exchanges (Coinbase against dollars, Binance against USDT).",
+    "quarterly": "Quarterly contract {pair}, annualised.",
+    "coinbaseAgainst": "Coinbase {product} against Binance {binance}."
   }
 }

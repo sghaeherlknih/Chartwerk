@@ -59,6 +59,11 @@ alerts, bar replay, paper trading and a strategy tester. Web UI for desktop and 
   and then calls none of these four hosts) every five minutes, about a dozen requests per asset, and
   the venues' open interest history of about a month on the first start. The hosts are fixed in the
   backend configuration.
+- Coinbase Exchange public market-data REST API (`api.exchange.coinbase.com`, no API key, read-only):
+  candles of `<base asset>-USD` (`/products/<product>/candles`) for the Coinbase premium indicator,
+  on demand while a chart shows it (up to eleven requests per chart and minute, cached for a minute).
+  The quarterly basis indicator reads `/futures/data/basis` on `fapi.binance.com` on demand. Nothing of
+  either is stored.
 
 ## Stack
 

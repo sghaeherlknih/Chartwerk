@@ -52,6 +52,7 @@ type MarketHandler struct {
 	liquidations liquidationReader
 	derivatives  *market.DerivativesRecorder
 	venueData    derivativesReader
+	coinbase     *market.CoinbasePremium
 	logger       *logging.Logger
 	streams      *streamLimiter
 }

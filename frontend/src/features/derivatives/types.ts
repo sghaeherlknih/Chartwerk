@@ -29,6 +29,18 @@ export type VenuesBar = { time: number; openInterest: number; venues: Record<str
 /** Answer of /api/v1/market/derivatives; `assets` lists the recorded base assets. */
 export type VenuesResponse = { recorded: boolean; asset: string; assets: string[]; bars: VenuesBar[] };
 
+/** The basis of the quarterly contract at one moment: its share above the index price, and that scaled to a year. */
+export type BasisPoint = { time: number; rate: number; annualized: number };
+
+/** Answer of /api/v1/market/basis; `pair` is empty without a quarterly contract, `periodSeconds` the spacing of the readings. */
+export type BasisResponse = { symbol: string; interval: string; pair: string; periodSeconds: number; points: BasisPoint[] };
+
+/** The closes of one bar on Coinbase (US dollars) and on Binance (USDT). */
+export type SpotPremiumPoint = { time: number; coinbase: number; binance: number };
+
+/** Answer of /api/v1/market/coinbase-premium; `product` is empty when one of the markets does not exist. */
+export type SpotPremiumResponse = { symbol: string; interval: string; product: string; binance: string; points: SpotPremiumPoint[] };
+
 export type PremiumResponse = {
   symbol: string;
   interval: string;

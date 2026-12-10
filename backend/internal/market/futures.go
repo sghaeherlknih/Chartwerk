@@ -106,6 +106,7 @@ type Futures struct {
 	funding   *ttlCache[[]FundingPoint]
 	estimates *ttlCache[FundingEstimate]
 	premiums  *ttlCache[[]PremiumBar]
+	basis     *ttlCache[[]BasisPoint]
 }
 
 // NewFutures returns a reader of the futures market data at baseURL.
@@ -117,6 +118,7 @@ func NewFutures(baseURL string, timeout time.Duration) *Futures {
 		funding:    newTTLCache[[]FundingPoint](derivativesTTL, derivativesCacheEntries),
 		estimates:  newTTLCache[FundingEstimate](derivativesTTL, derivativesCacheEntries),
 		premiums:   newTTLCache[[]PremiumBar](derivativesTTL, derivativesCacheEntries),
+		basis:      newTTLCache[[]BasisPoint](derivativesTTL, derivativesCacheEntries),
 	}
 }
 

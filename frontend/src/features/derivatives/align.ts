@@ -6,7 +6,7 @@
  */
 import type { Candle } from "@/features/chart/types";
 import type { OpenInterestPoint } from "@/features/liquidity/types";
-import type { FundingEstimate, FundingPoint, PremiumBar, VenuesBar } from "./types";
+import type { BasisPoint, FundingEstimate, FundingPoint, PremiumBar, SpotPremiumPoint, VenuesBar } from "./types";
 
 const HOUR = 3600;
 const FUNDING_HOURS = 8;
@@ -95,11 +95,33 @@ export function openInterestLimit(candles: readonly Candle[], barSeconds: number
   return Math.max(1, Math.min(MAX_OPEN_INTEREST_POINTS, Math.ceil(span / periodSeconds) + 1));
 }
 
+/** The open interest at the close of each bar, in units of the base asset. */
+export function openInterestPerBar(points: readonly OpenInterestPoint[], candles: readonly Candle[], barSeconds: number, periodSeconds: number): number[] {
+  return lastReadingPerBar(points, candles, barSeconds, periodSeconds, (reading) => reading.openInterest);
+}
+
+/** The annualised basis of the quarterly contract at the close of each bar, in percent. */
+export function basisPerBar(points: readonly BasisPoint[], candles: readonly Candle[], barSeconds: number, periodSeconds: number): number[] {
+  return lastReadingPerBar(points, candles, barSeconds, periodSeconds, (reading) => reading.annualized * 100);
+}
+
+/** How far Coinbase closed above (positive) or below Binance on each bar, in percent of Binance's close. */
+export function coinbasePremiumPerBar(points: readonly SpotPremiumPoint[], candles: readonly Candle[]): number[] {
+  const byTime = new Map(points.map((point) => [point.time, ((point.coinbase - point.binance) / point.binance) * 100]));
+  return candles.map((candle) => byTime.get(candle.time) ?? NaN);
+}
+
 /**
- * The open interest at the close of each bar: the last reading before the bar ends. A reading older
+ * A value at the close of each bar: that of the last reading before the bar ends. A reading older
  * than one period (or bar) before the bar's start is too old to stand for it.
  */
-export function openInterestPerBar(points: readonly OpenInterestPoint[], candles: readonly Candle[], barSeconds: number, periodSeconds: number): number[] {
+function lastReadingPerBar<T extends { time: number }>(
+  points: readonly T[],
+  candles: readonly Candle[],
+  barSeconds: number,
+  periodSeconds: number,
+  value: (reading: T) => number,
+): number[] {
   const stale = Math.max(barSeconds, periodSeconds);
   let next = 0;
   return candles.map((candle) => {
@@ -108,7 +130,7 @@ export function openInterestPerBar(points: readonly OpenInterestPoint[], candles
       next++;
     }
     const reading = next > 0 ? points[next - 1] : undefined;
-    return reading && reading.time >= candle.time - stale ? reading.openInterest : NaN;
+    return reading && reading.time >= candle.time - stale ? value(reading) : NaN;
   });
 }
 

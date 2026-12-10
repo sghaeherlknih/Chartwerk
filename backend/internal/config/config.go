@@ -100,6 +100,9 @@ const (
 	defaultMarketOKXURL         = "https://www.okx.com"
 	defaultMarketHyperliquidURL = "https://api.hyperliquid.xyz"
 	defaultMarketDeribitURL     = "https://www.deribit.com"
+	// Spot prices in US dollars for the Coinbase premium indicator (public market data, no key);
+	// asked only while someone has the indicator on a chart.
+	defaultMarketCoinbaseURL = "https://api.exchange.coinbase.com"
 
 	// Pairs whose order books are recorded for the order book heatmap when ORDERBOOK_SYMBOLS is
 	// empty; "off" records none. Each pair costs 250 of the provider's 6000 request weight a
@@ -228,7 +231,9 @@ type MarketConfig struct {
 	// DerivativesAssets are the base assets whose perpetuals are recorded on all venues; empty
 	// records none.
 	DerivativesAssets []string
-	Stocks            StocksConfig
+	// CoinbaseURL is Coinbase's market data API, for the Coinbase premium.
+	CoinbaseURL string
+	Stocks      StocksConfig
 }
 
 // StocksConfig holds the US stock data provider settings. Stocks are off while Keys is empty.
@@ -326,6 +331,7 @@ func Load(lookup LookupFunc) (Config, error) {
 			OKXURL:               defaultMarketOKXURL,
 			HyperliquidURL:       defaultMarketHyperliquidURL,
 			DeribitURL:           defaultMarketDeribitURL,
+			CoinbaseURL:          defaultMarketCoinbaseURL,
 			DerivativesAssets:    reader.symbolList(EnvDerivativesAssets, DefaultDerivativesAssets, maxDerivativesAssets, "BTC"),
 			Stocks:               reader.stocksConfig(),
 		},

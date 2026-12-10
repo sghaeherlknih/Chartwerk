@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Candle } from "@/features/chart/types";
-import { fundingPerBar, fundingPeriods, mergeByTime, openInterestLimit, openInterestPerBar, openInterestPeriod, premiumPerBar, venuesPerBar } from "@/features/derivatives/align";
+import { basisPerBar, coinbasePremiumPerBar, fundingPerBar, fundingPeriods, mergeByTime, openInterestLimit, openInterestPerBar, openInterestPeriod, premiumPerBar, venuesPerBar } from "@/features/derivatives/align";
 
 const HOUR = 3600;
 /** A full eight hours (UTC), where settlements happen. */
@@ -112,6 +112,35 @@ describe("open interest on the bars", () => {
     expect(values.slice(0, 5)).toEqual([10, 10, 10, 10, 10]);
     expect(values.slice(5, 11)).toEqual([12, 12, 12, 12, 12, 12]);
     expect(values[11]).toBeNaN();
+  });
+});
+
+describe("basis and Coinbase premium on the bars", () => {
+  it("shows the annualised basis of the last reading before each bar ends, in percent", () => {
+    const points = [
+      { time: 0, rate: 0.001, annualized: 0.05 },
+      { time: 3600, rate: 0.002, annualized: -0.02 },
+    ];
+
+    const values = basisPerBar(points, bars(0, 1800, 6), 1800, 3600);
+
+    // Hourly readings on half-hour bars: the last one still stands for the bars of the next hour,
+    // after that it is too old.
+    expect(values.slice(0, 5)).toEqual([5, 5, -2, -2, -2]);
+    expect(values[5]).toBeNaN();
+  });
+
+  it("compares Coinbase's close with Binance's on the bars that have both", () => {
+    const points = [
+      { time: 60, coinbase: 100.5, binance: 100 },
+      { time: 120, coinbase: 199, binance: 200 },
+    ];
+
+    const values = coinbasePremiumPerBar(points, bars(0, 60, 3));
+
+    expect(values[0]).toBeNaN();
+    expect(values[1]).toBeCloseTo(0.5, 12);
+    expect(values[2]).toBeCloseTo(-0.5, 12);
   });
 });
 

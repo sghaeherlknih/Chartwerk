@@ -14,23 +14,37 @@ import type { IndicatorOutput, RenderedIndicator } from "@/features/indicators/t
 import type { OpenInterestPoint, OpenInterestResponse } from "@/features/liquidity/types";
 import { LIQUIDITY_REFRESH_MS } from "@/features/liquidity/use-liquidity";
 import { apiRequest } from "@/lib/api";
-import { fundingPerBar, mergeByTime, openInterestLimit, openInterestPerBar, openInterestPeriod, premiumPerBar, VENUES, venuesPerBar } from "./align";
-import type { FundingEstimate, FundingPoint, FundingResponse, PremiumBar, PremiumResponse, VenuesBar, VenuesResponse } from "./types";
+import { basisPerBar, coinbasePremiumPerBar, fundingPerBar, mergeByTime, openInterestLimit, openInterestPerBar, openInterestPeriod, premiumPerBar, VENUES, venuesPerBar } from "./align";
+import type {
+  BasisPoint,
+  BasisResponse,
+  FundingEstimate,
+  FundingPoint,
+  FundingResponse,
+  PremiumBar,
+  PremiumResponse,
+  SpotPremiumPoint,
+  SpotPremiumResponse,
+  VenuesBar,
+  VenuesResponse,
+} from "./types";
 
 export const FUNDING = "funding";
 export const PREMIUM = "premium";
 export const OPEN_INTEREST = "openInterest";
+export const BASIS = "basis";
+export const COINBASE_PREMIUM = "coinbasePremium";
 export const OPEN_INTEREST_ALL = "openInterestAll";
 export const FUNDING_ALL = "fundingAll";
-const DERIVATIVES = new Set([FUNDING, PREMIUM, OPEN_INTEREST, OPEN_INTEREST_ALL, FUNDING_ALL]);
+const DERIVATIVES = new Set([FUNDING, PREMIUM, OPEN_INTEREST, BASIS, COINBASE_PREMIUM, OPEN_INTEREST_ALL, FUNDING_ALL]);
 /** Computed from the bars, but only crypto bars carry the split of their volume. */
 const VOLUME_SPLIT = new Set(["volumeDelta", "cvd"]);
 const MARKET_PATH = "/api/v1/market";
-/** The provider has no premium bars shorter than a minute. */
+/** Neither the premium index nor Coinbase has bars shorter than a minute. */
 const MIN_PREMIUM_BAR = 60;
 
 /** Why an indicator shows nothing; the keys of the "derivatives" messages. */
-type Problem = "noPerpetual" | "notRecorded" | "nothingRecorded" | "noRecordingYet" | "unavailable";
+type Problem = "noPerpetual" | "noQuarterly" | "noCoinbase" | "notRecorded" | "nothingRecorded" | "noRecordingYet" | "unavailable";
 
 /** What was read for key (null when nothing could be read); `revision` counts the reads, so the chart redraws after each one. */
 type Loaded<T> = { key: string; data: T | null; perpetual: string; revision: number; problem: Problem | null };
@@ -85,6 +99,10 @@ type Funding = { points: FundingPoint[]; estimate: FundingEstimate | null };
 
 type Venues = { bars: VenuesBar[]; assets: string[] };
 
+type Basis = { points: BasisPoint[]; periodSeconds: number };
+
+type SpotPremium = { points: SpotPremiumPoint[]; binance: string };
+
 type ChartContext = {
   symbol: string;
   interval: string;
@@ -123,6 +141,18 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
     return { data: answer.points, perpetual: answer.perpetual };
   });
 
+  const basis = usePolled<Basis>(shown(BASIS) && crypto ? `${symbol}|${interval}|${first}` : null, async (previous) => {
+    const from = previous?.points.at(-1)?.time ?? first;
+    const answer = await apiRequest<BasisResponse>("GET", `${MARKET_PATH}/basis?${new URLSearchParams({ symbol, interval, from: String(from) })}`);
+    const data = { points: mergeByTime(previous?.points ?? [], answer.points), periodSeconds: answer.periodSeconds };
+    return { data, perpetual: answer.pair, problem: answer.pair === "" ? "noQuarterly" : undefined };
+  });
+  const coinbase = usePolled<SpotPremium>(shown(COINBASE_PREMIUM) && crypto && premiumOffered ? `${symbol}|${interval}|${first}` : null, async (previous) => {
+    const from = previous?.points.at(-1)?.time ?? first;
+    const answer = await apiRequest<SpotPremiumResponse>("GET", `${MARKET_PATH}/coinbase-premium?${new URLSearchParams({ symbol, interval, from: String(from) })}`);
+    const data = { points: mergeByTime(previous?.points ?? [], answer.points), binance: answer.binance };
+    return { data, perpetual: answer.product, problem: answer.product === "" ? "noCoinbase" : undefined };
+  });
   const allVenues = shown(OPEN_INTEREST_ALL) || shown(FUNDING_ALL);
   const venues = usePolled<Venues>(allVenues && crypto ? `${symbol}|${interval}|${first}` : null, async (previous) => {
     const from = previous?.bars.at(-1)?.time ?? first;
@@ -147,6 +177,11 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
     [interest, candles, barSeconds, periodSeconds],
   );
 
+  const basisValues = useMemo(
+    () => (basis?.data ? basisPerBar(basis.data.points, candles, barSeconds, basis.data.periodSeconds) : null),
+    [basis, candles, barSeconds],
+  );
+  const coinbaseValues = useMemo(() => (coinbase?.data ? coinbasePremiumPerBar(coinbase.data.points, candles) : null), [coinbase, candles]);
   const venueRows = useMemo(() => (venues?.data ? venuesPerBar(venues.data.bars, candles) : null), [venues, candles]);
 
   return useMemo(() => {
@@ -154,6 +189,10 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
       switch (problem) {
         case "noPerpetual":
           return t("noPerpetual", { symbol });
+        case "noQuarterly":
+          return t("noQuarterly", { symbol });
+        case "noCoinbase":
+          return t("noCoinbase", { base });
         case "notRecorded":
           return t("notRecorded", { asset: base, assets: venues?.data?.assets.join(", ") ?? "" });
         default:
@@ -189,7 +228,14 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
       }
       return { ...indicator, output: { plots, revision }, note: notes.join(" ") };
     };
-    const attach = (indicator: RenderedIndicator, state: Loaded<unknown> | null, values: number[] | null, colors?: (value: number) => string | undefined): RenderedIndicator => {
+    /** `note` replaces the remark about the perpetual the data comes from. */
+    const attach = (
+      indicator: RenderedIndicator,
+      state: Loaded<unknown> | null,
+      values: number[] | null,
+      colors?: (value: number) => string | undefined,
+      note?: string,
+    ): RenderedIndicator => {
       if (!state) {
         return indicator;
       }
@@ -200,8 +246,8 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
       if (colors && values) {
         output.colors = { value: values.map((value) => (Number.isNaN(value) ? undefined : colors(value))) };
       }
-      const notes: string[] = [];
-      if (state.perpetual !== symbol) {
+      const notes: string[] = note === undefined ? [] : [note];
+      if (note === undefined && state.perpetual !== symbol) {
         notes.push(t("fromPerpetual", { perpetual: state.perpetual }));
       }
       if (indicator.config.type === OPEN_INTEREST) {
@@ -230,6 +276,16 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
           return premiumOffered ? attach(indicator, premium, premiumValues) : { ...indicator, error: t("noSecondBars") };
         case OPEN_INTEREST:
           return attach(indicator, interest, interestValues);
+        case BASIS:
+          return attach(indicator, basis, basisValues, undefined, t("quarterly", { pair: basis?.perpetual ?? "" }));
+        case COINBASE_PREMIUM: {
+          if (!premiumOffered) {
+            return { ...indicator, error: t("noSecondBars") };
+          }
+          const positive = indicator.config.plots.value?.color ?? COLORS.up;
+          const against = t("coinbaseAgainst", { product: coinbase?.perpetual ?? "", binance: coinbase?.data?.binance ?? "" });
+          return attach(indicator, coinbase, coinbaseValues, (value) => (value >= 0 ? positive : COLORS.down), against);
+        }
         case OPEN_INTEREST_ALL:
         case FUNDING_ALL:
           return attachVenues(indicator);
@@ -237,5 +293,5 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
           return indicator;
       }
     });
-  }, [indicators, stock, funding, fundingValues, premium, premiumValues, premiumOffered, interest, interestValues, venues, venueRows, symbol, base, t, format]);
+  }, [indicators, stock, funding, fundingValues, premium, premiumValues, premiumOffered, interest, interestValues, basis, basisValues, coinbase, coinbaseValues, venues, venueRows, symbol, base, t, format]);
 }

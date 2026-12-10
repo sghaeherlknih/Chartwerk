@@ -235,6 +235,7 @@ func TestBitcoinAndEtherAreRecordedOnAllVenuesByDefault(t *testing.T) {
 	assert.Equal(t, "https://www.okx.com", cfg.Market.OKXURL)
 	assert.Equal(t, "https://api.hyperliquid.xyz", cfg.Market.HyperliquidURL)
 	assert.Equal(t, "https://www.deribit.com", cfg.Market.DeribitURL)
+	assert.Equal(t, "https://api.exchange.coinbase.com", cfg.Market.CoinbaseURL)
 }
 
 func TestTheRecordingOnAllVenuesFollowsTheConfiguredAssets(t *testing.T) {

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -188,4 +189,83 @@ func (h *MarketHandler) Derivatives(w http.ResponseWriter, r *http.Request) {
 	}
 	answer["recorded"], answer["bars"] = true, bars
 	writeJSON(w, r, h.logger, http.StatusOK, answer)
+}
+
+// Basis returns the basis of the quarterly futures contract behind a crypto pair between from and
+// to (Unix seconds; default: the newest readings), oldest first, in the provider's period that fits
+// bars of interval (periodSeconds). Pairs without such a contract answer an empty pair name.
+func (h *MarketHandler) Basis(w http.ResponseWriter, r *http.Request) {
+	code := r.URL.Query().Get(fieldInterval)
+	var issues []apierror.FieldIssue
+	interval, valid := market.ParseInterval(code)
+	if !valid {
+		issues = append(issues, apierror.FieldIssue{Field: fieldInterval, Code: security.IssueInvalidValue})
+	}
+	target, ok := h.derivativesTarget(w, r, issues)
+	if !ok {
+		return
+	}
+	period, every := market.BasisPeriod(interval)
+	answer := map[string]any{"symbol": target.symbol, "interval": code, "pair": "", "periodSeconds": int64(every / time.Second), "points": []market.BasisPoint{}}
+	if target.perpetual.Symbol == "" {
+		writeJSON(w, r, h.logger, http.StatusOK, answer)
+		return
+	}
+	points, err := h.futures.Basis(r.Context(), target.perpetual.Symbol, period, target.from, target.to)
+	if errors.Is(err, market.ErrUnknownSymbol) {
+		// The pair has a perpetual but no quarterly contract.
+		writeJSON(w, r, h.logger, http.StatusOK, answer)
+		return
+	}
+	if err != nil {
+		h.writeMarketError(w, r, "load basis", err)
+		return
+	}
+	answer["pair"], answer["points"] = target.perpetual.Symbol, points
+	writeJSON(w, r, h.logger, http.StatusOK, answer)
+}
+
+// WithCoinbase adds the source of the Coinbase premium. Without it the route answers that market
+// data is unavailable.
+func (h *MarketHandler) WithCoinbase(coinbase *market.CoinbasePremium) *MarketHandler {
+	h.coinbase = coinbase
+	return h
+}
+
+// CoinbasePremium returns the closing prices of a crypto pair's base asset on Coinbase (in US
+// dollars) and on Binance (in USDT) per bar of interval between from and to (Unix seconds; default:
+// the newest bars), oldest first. Assets without both markets answer an empty product name. Second
+// bars are not offered.
+func (h *MarketHandler) CoinbasePremium(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	symbol := strings.ToUpper(query.Get(fieldSymbol))
+	code := query.Get(fieldInterval)
+	issues := validateSymbolAndInterval(symbol, code)
+	now := time.Now()
+	from, fromIssues := parseUnixSeconds(query.Get(fieldFrom), fieldFrom, now)
+	to, toIssues := parseUnixSeconds(query.Get(fieldTo), fieldTo, now)
+	issues = append(append(issues, fromIssues...), toIssues...)
+	if len(issues) > 0 {
+		rejectFields(w, r, h.logger, issues)
+		return
+	}
+	if h.coinbase == nil {
+		h.writeMarketError(w, r, "load coinbase premium", market.ErrUnavailable)
+		return
+	}
+	// Only crypto pairs of the catalog; their base asset names both markets.
+	pair, err := h.market.Symbol(r.Context(), symbol)
+	if err != nil {
+		h.writeMarketError(w, r, "load symbol", err)
+		return
+	}
+	interval, _ := market.ParseInterval(code)
+	premium, err := h.coinbase.Points(r.Context(), pair.Base, interval, from, to)
+	if err != nil {
+		h.writeMarketError(w, r, "load coinbase premium", err)
+		return
+	}
+	writeJSON(w, r, h.logger, http.StatusOK, map[string]any{
+		"symbol": symbol, "interval": code, "product": premium.Product, "binance": premium.Binance, "points": premium.Points,
+	})
 }

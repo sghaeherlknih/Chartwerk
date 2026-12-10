@@ -74,6 +74,7 @@ func NewServerWith(t *testing.T, configure func(cfg *config.Config)) *Server {
 	cfg.Market.LiquidationStreamURL = "ws://127.0.0.1:1"
 	cfg.Market.BybitURL, cfg.Market.OKXURL = "http://127.0.0.1:1", "http://127.0.0.1:1"
 	cfg.Market.HyperliquidURL, cfg.Market.DeribitURL = "http://127.0.0.1:1", "http://127.0.0.1:1"
+	cfg.Market.CoinbaseURL = "http://127.0.0.1:1"
 	cfg.Market.OrderBookSymbols = nil
 	cfg.Market.FuturesSymbols = nil
 	cfg.Market.DerivativesAssets = nil

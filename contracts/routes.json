@@ -34,6 +34,8 @@
   {"method": "GET", "path": "/api/v1/market/funding"},
   {"method": "GET", "path": "/api/v1/market/premium"},
   {"method": "GET", "path": "/api/v1/market/derivatives"},
+  {"method": "GET", "path": "/api/v1/market/basis"},
+  {"method": "GET", "path": "/api/v1/market/coinbase-premium"},
   {"method": "GET", "path": "/api/v1/drawings"},
   {"method": "DELETE", "path": "/api/v1/drawings"},
   {"method": "PUT", "path": "/api/v1/drawings/{drawingID}"},
