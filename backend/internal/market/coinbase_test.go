@@ -3,7 +3,12 @@ package market
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -67,6 +72,54 @@ func TestAssetsWithoutBothMarketsHaveNoPremium(t *testing.T) {
 
 	assert.Equal(t, SpotPremium{Points: []SpotPremiumPoint{}}, notOnCoinbase)
 	assert.Equal(t, SpotPremium{Points: []SpotPremiumPoint{}}, notOnBinance)
+}
+
+// pagedCoinbase serves synthetic one-minute candles for any range (close: the minute's index within
+// the hour plus one) and counts the requests; its clock starts at now.
+func pagedCoinbase(t *testing.T, now int64) (*CoinbasePremium, *atomic.Int64, *int64) {
+	t.Helper()
+	var requests atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		start, _ := strconv.ParseInt(r.URL.Query().Get("start"), 10, 64)
+		end, _ := strconv.ParseInt(r.URL.Query().Get("end"), 10, 64)
+		rows := [][]float64{}
+		for at := end - end%60; at >= start; at -= 60 {
+			rows = append(rows, []float64{float64(at), 1, 3, 2, float64(at%3600/60 + 1), 1})
+		}
+		_ = json.NewEncoder(w).Encode(rows)
+	}))
+	t.Cleanup(server.Close)
+	clock := now
+	coinbase := NewCoinbasePremium(nil, server.URL, 2*time.Second)
+	coinbase.now = func() time.Time { return time.Unix(clock, 0) }
+	coinbase.openPages.now, coinbase.closedPages.now = coinbase.now, coinbase.now
+	return coinbase, &requests, &clock
+}
+
+func TestCoinbaseCandlesAreReadInSharedPagesAndClosedPagesAreKept(t *testing.T) {
+	// Pages of 300 minutes start at multiples of 18000 s; 1800000000 is one.
+	now := int64(1_800_012_000)
+	coinbase, requests, clock := pagedCoinbase(t, now)
+	minutes := mustInterval(t, "1m")
+	ctx := context.Background()
+
+	closes, listed, err := coinbase.closes(ctx, "BTC-USD", minutes, 60, now-3600, now)
+	require.NoError(t, err)
+	require.True(t, listed)
+	assert.Equal(t, int64(1), requests.Load(), "the last hour lies in the newest page")
+	assert.Equal(t, float64(now%3600/60+1), closes[now])
+
+	// Ten hours back: two older pages, both closed; the newest page comes from the cache.
+	_, _, err = coinbase.closes(ctx, "BTC-USD", minutes, 60, now-36000, now)
+	require.NoError(t, err)
+	assert.Equal(t, int64(3), requests.Load())
+
+	// Two minutes later only the newest page is read again.
+	*clock = now + 120
+	_, _, err = coinbase.closes(ctx, "BTC-USD", minutes, 60, now-36000, now+120)
+	require.NoError(t, err)
+	assert.Equal(t, int64(4), requests.Load())
 }
 
 func TestTheCoinbasePremiumRejectsSecondBarsAndOddAssets(t *testing.T) {

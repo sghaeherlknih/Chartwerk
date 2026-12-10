@@ -64,6 +64,9 @@ alerts, bar replay, paper trading and a strategy tester. Web UI for desktop and 
   on demand while a chart shows it (up to eleven requests per chart and minute, cached for a minute).
   The quarterly basis indicator reads `/futures/data/basis` on `fapi.binance.com` on demand. Nothing of
   either is stored.
+- Coinbase candles are cached in pages of 300 aligned to the page span (2026-12-10): pages whose candles
+  have all closed are kept six hours, the newest page a minute, so after the first chart load a reload or
+  another chart of the same asset reads only the newest page (one request a minute).
 
 ## Stack
 
