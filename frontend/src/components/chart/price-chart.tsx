@@ -3,7 +3,8 @@
 /**
  * Canvas price chart built on lightweight-charts: one main series in the chosen style, a volume
  * histogram in the lower fifth, crosshair, live updates, history paging at the left edge, the
- * indicator panes, volume profiles, the liquidity heatmaps and the drawing layer.
+ * indicator panes (a double click or tap enlarges one), volume profiles, the liquidity heatmaps
+ * and the drawing layer.
  * Colours come from the page's CSS variables so the chart matches the design tokens.
  */
 import {
@@ -194,6 +195,13 @@ export function PriceChart(props: PriceChartProps) {
     const handleClick = (param: MouseEventParams<Time>) => {
       callbacksRef.current.onChartClick?.(typeof param.time === "number" ? param.time : null);
     };
+    // The library reports a double tap as a double click too: it enlarges an indicator pane, and
+    // again (or on the price pane) brings the panes back.
+    const handleDoubleClick = (param: MouseEventParams<Time>) => {
+      if (param.paneIndex !== undefined) {
+        indicatorLayerRef.current?.toggleEnlarged(param.paneIndex);
+      }
+    };
     // Axis gestures change auto scaling inside the library; report it so the toolbar stays right.
     const reportAutoScale = () => {
       if (chartRef.current !== chart) {
@@ -216,6 +224,7 @@ export function PriceChart(props: PriceChartProps) {
     container.addEventListener("dblclick", reportLater);
     chart.subscribeCrosshairMove(handleCrosshair);
     chart.subscribeClick(handleClick);
+    chart.subscribeDblClick(handleDoubleClick);
     chart.timeScale().subscribeVisibleLogicalRangeChange(handleRange);
     chartRef.current = chart;
     volumeRef.current = volume;
@@ -248,6 +257,7 @@ export function PriceChart(props: PriceChartProps) {
       indicatorLayerRef.current = null;
       chart.unsubscribeCrosshairMove(handleCrosshair);
       chart.unsubscribeClick(handleClick);
+      chart.unsubscribeDblClick(handleDoubleClick);
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleRange);
       chart.remove();
       chartRef.current = null;

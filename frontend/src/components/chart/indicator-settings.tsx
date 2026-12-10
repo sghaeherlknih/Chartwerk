@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Settings dialog of one indicator: its parameters and the colour and width of every line.
+ * Settings dialog of one indicator: its parameters, the colour and width of every line and, for
+ * indicators below the chart, whether they share the pane above.
  */
 import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
@@ -10,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SOURCES } from "@/features/indicators/math";
 import { createIndicatorConfig, findIndicator } from "@/features/indicators/registry";
-import type { IndicatorConfig, InputDefinition, PlotStyleConfig } from "@/features/indicators/types";
+import { PANE_CHOICES, type IndicatorConfig, type InputDefinition, type PaneChoice, type PlotStyleConfig } from "@/features/indicators/types";
 
 type IndicatorSettingsProps = {
   config: IndicatorConfig | null;
@@ -36,15 +37,19 @@ function SettingsForm({ config, onClose, onSave }: { config: IndicatorConfig; on
     Object.fromEntries(Object.entries(config.inputs).map(([key, value]) => [key, String(value)])),
   );
   const [plots, setPlots] = useState<Record<string, PlotStyleConfig>>(config.plots);
+  const [pane, setPane] = useState<PaneChoice | undefined>(config.pane);
   const [errors, setErrors] = useState<Record<string, string>>({});
   if (!definition) {
     return null;
   }
+  // Heatmaps and markers draw on the price pane whatever their placement says.
+  const inPane = definition.placement === "pane" && (definition.render ?? "series") === "series";
 
   function reset() {
     const defaults = createIndicatorConfig(definition!, config.id);
     setInputs(Object.fromEntries(Object.entries(defaults.inputs).map(([key, value]) => [key, String(value)])));
     setPlots(defaults.plots);
+    setPane(undefined);
     setErrors({});
   }
 
@@ -62,7 +67,7 @@ function SettingsForm({ config, onClose, onSave }: { config: IndicatorConfig; on
     }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length === 0) {
-      onSave({ ...config, inputs: nextInputs, plots });
+      onSave({ ...config, inputs: nextInputs, plots, pane });
     }
   }
 
@@ -115,6 +120,29 @@ function SettingsForm({ config, onClose, onSave }: { config: IndicatorConfig; on
       ) : null}
       <fieldset className="grid gap-3">
         <legend className="eyebrow mb-3">{t("styleHeading")}</legend>
+        {inPane ? (
+          <div className="grid gap-2">
+            <label htmlFor="indicator-pane" className="eyebrow">
+              {t("paneLabel")}
+            </label>
+            <select
+              id="indicator-pane"
+              aria-describedby="indicator-pane-hint"
+              value={pane ?? "own"}
+              onChange={(event) => setPane(event.target.value === "own" ? undefined : (event.target.value as PaneChoice))}
+              className="h-11 border border-input bg-field px-3"
+            >
+              {["own", ...PANE_CHOICES].map((choice) => (
+                <option key={choice} value={choice}>
+                  {t(`paneChoices.${choice}`)}
+                </option>
+              ))}
+            </select>
+            <p id="indicator-pane-hint" className="text-xs text-muted-foreground">
+              {t("paneHint")}
+            </p>
+          </div>
+        ) : null}
         {definition.plots.map((plot) => (
           <div key={plot.key} className="flex items-center justify-between gap-3">
             <span className="text-sm">{t(`plots.${plot.key}`)}</span>

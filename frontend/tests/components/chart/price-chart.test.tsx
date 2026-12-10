@@ -1,6 +1,7 @@
 import { render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { IndicatorLayer } from "@/components/chart/indicator-layer";
 import { PriceChart, type ChartDrawings } from "@/components/chart/price-chart";
 import type { Candle, ChartType, ScaleMode } from "@/features/chart/types";
 
@@ -32,6 +33,7 @@ const fake = vi.hoisted(() => {
     rangeHandlers: [] as ((range: { from: number; to: number } | null) => void)[],
     crosshairHandler: null as ((param: { time?: number }) => void) | null,
     clickHandler: null as ((param: { time?: number }) => void) | null,
+    doubleClickHandler: null as ((param: { paneIndex?: number }) => void) | null,
     markerApis: [] as { series: unknown; setMarkers: ReturnType<typeof vi.fn> }[],
   };
   const chart = {
@@ -70,6 +72,8 @@ const fake = vi.hoisted(() => {
     unsubscribeCrosshairMove: vi.fn(),
     subscribeClick: (handler: typeof state.clickHandler) => (state.clickHandler = handler),
     unsubscribeClick: vi.fn(),
+    subscribeDblClick: (handler: typeof state.doubleClickHandler) => (state.doubleClickHandler = handler),
+    unsubscribeDblClick: vi.fn(),
     timeScale: () => ({
       subscribeVisibleLogicalRangeChange: (handler: (typeof state.rangeHandlers)[number]) => state.rangeHandlers.push(handler),
       unsubscribeVisibleLogicalRangeChange: vi.fn(),
@@ -325,6 +329,17 @@ describe("PriceChart", () => {
 
     expect(onClick).toHaveBeenNthCalledWith(1, 60);
     expect(onClick).toHaveBeenNthCalledWith(2, null);
+  });
+
+  it("enlarges the indicator pane that was double clicked or tapped", () => {
+    const toggle = vi.spyOn(IndicatorLayer.prototype, "toggleEnlarged");
+    render(ui({ candles: [bar(60)] }));
+
+    fake.state.doubleClickHandler?.({ paneIndex: 2 });
+    fake.state.doubleClickHandler?.({});
+
+    expect(toggle).toHaveBeenCalledExactlyOnceWith(2);
+    toggle.mockRestore();
   });
 
   it("turns auto scaling on when the candles arrive after it was switched off while loading", () => {

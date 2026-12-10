@@ -74,6 +74,13 @@ export type IndicatorDefinition = {
 /** Plot appearance chosen by the user. */
 export type PlotStyleConfig = { color: string; width: number };
 
+/**
+ * Where a "pane" indicator is drawn instead of a window of its own: in the window of the visible
+ * pane indicator listed before it, on that window's scale or on a scale of its own (no axis).
+ */
+export const PANE_CHOICES = ["above", "aboveOwnScale"] as const;
+export type PaneChoice = (typeof PANE_CHOICES)[number];
+
 /** One indicator on the chart, as stored in the chart settings. */
 export type IndicatorConfig = {
   id: string;
@@ -81,6 +88,8 @@ export type IndicatorConfig = {
   inputs: InputValues;
   plots: Record<string, PlotStyleConfig>;
   visible: boolean;
+  /** Absent: a window of its own. */
+  pane?: PaneChoice;
 };
 
 /**

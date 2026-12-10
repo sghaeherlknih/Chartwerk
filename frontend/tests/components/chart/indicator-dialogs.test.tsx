@@ -82,6 +82,30 @@ describe("IndicatorSettings", () => {
     expect(onSave).toHaveBeenCalledWith(rsi);
   });
 
+  it("lets an indicator below the chart join the pane above, and back", async () => {
+    const onSave = vi.fn();
+    const { unmount } = renderWithIntl(<IndicatorSettings config={rsi} onClose={() => {}} onSave={onSave} />);
+    const user = userEvent.setup();
+    const pane = screen.getByLabelText(de.indicators.paneLabel);
+    expect(pane).toHaveAccessibleDescription(de.indicators.paneHint);
+
+    await user.selectOptions(pane, de.indicators.paneChoices.aboveOwnScale);
+    await user.click(screen.getByRole("button", { name: de.indicators.save }));
+    expect(onSave).toHaveBeenLastCalledWith({ ...rsi, pane: "aboveOwnScale" });
+    unmount();
+
+    renderWithIntl(<IndicatorSettings config={{ ...rsi, pane: "above" }} onClose={() => {}} onSave={onSave} />);
+    await user.selectOptions(screen.getByLabelText(de.indicators.paneLabel), de.indicators.paneChoices.own);
+    await user.click(screen.getByRole("button", { name: de.indicators.save }));
+    expect(onSave.mock.lastCall?.[0].pane).toBeUndefined();
+  });
+
+  it("offers no pane choice for indicators on the price chart", () => {
+    renderWithIntl(<IndicatorSettings config={createIndicatorConfig(findIndicator("sma")!, "sma-1")} onClose={() => {}} onSave={() => {}} />);
+
+    expect(screen.queryByLabelText(de.indicators.paneLabel)).not.toBeInTheDocument();
+  });
+
   it("offers colours but no line width for bar markers", () => {
     const markers = createIndicatorConfig(findIndicator("liqEvents")!, "liq-1");
     renderWithIntl(<IndicatorSettings config={markers} onClose={() => {}} onSave={() => {}} />);

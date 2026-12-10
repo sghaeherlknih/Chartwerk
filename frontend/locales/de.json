@@ -450,6 +450,13 @@
     "styleHeading": "Darstellung",
     "colorOf": "Farbe von {plot}",
     "widthOf": "Linienstärke von {plot}",
+    "paneLabel": "Fenster",
+    "paneChoices": {
+      "own": "Eigenes Fenster",
+      "above": "Im Fenster darüber, gleiche Skala",
+      "aboveOwnScale": "Im Fenster darüber, eigene Skala"
+    },
+    "paneHint": "Ein Doppelklick oder Doppeltipp auf ein Fenster vergrößert es, ein zweiter stellt alle wieder her.",
     "range": "Erlaubt: {min} bis {max}.",
     "reset": "Standardwerte",
     "cancel": "Abbrechen",

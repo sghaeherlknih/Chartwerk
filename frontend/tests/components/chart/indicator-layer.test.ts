@@ -26,6 +26,8 @@ function fakeChart() {
   const series: FakeSeries[] = [];
   const removed: FakeSeries[] = [];
   const stretch = vi.fn();
+  /** The last height share set per pane. */
+  const heights = new Map<number, number>();
   const removePane = vi.fn();
   const chart = {
     addSeries: (definition: { kind: string }, options: Record<string, unknown>, pane: number) => {
@@ -50,13 +52,17 @@ function fakeChart() {
     panes: () => {
       const count = Math.max(1, ...series.map((s) => s.pane + 1));
       return Array.from({ length: count }, (_, index) => ({
-        setStretchFactor: stretch,
+        setStretchFactor: (factor: number) => {
+          stretch(factor);
+          heights.set(index, factor);
+        },
         getSeries: () => series.filter((s) => s.pane === index),
       }));
     },
     removePane,
   };
-  return { chart, series, removed, stretch, removePane };
+  const paneHeights = () => Array.from({ length: Math.max(1, ...series.map((s) => s.pane + 1)) }, (_, index) => heights.get(index));
+  return { chart, series, removed, stretch, paneHeights, removePane };
 }
 
 function bars(count: number): Candle[] {
@@ -87,6 +93,58 @@ describe("IndicatorLayer", () => {
     expect(fake.series.filter((s) => s.pane === 1).map((s) => s.kind)).toEqual(["Line"]);
     expect(fake.series.filter((s) => s.pane === 2).map((s) => s.kind)).toEqual(["Histogram", "Line", "Line"]);
     expect(fake.stretch).toHaveBeenCalledWith(3);
+  });
+
+  it("puts joined indicators into the pane of the pane indicator before them", () => {
+    const candles = bars(60);
+
+    layer.sync(
+      [
+        rendered("funding", candles, { pane: "above" }),
+        rendered("rsi", candles),
+        rendered("sma", candles),
+        rendered("premium", candles, { pane: "above" }),
+        rendered("macd", candles),
+        rendered("cvd", candles, { pane: "aboveOwnScale" }),
+      ],
+      candles,
+      false,
+    );
+
+    const byPane = (pane: number) => fake.series.filter((s) => s.pane === pane);
+    expect(byPane(1), "the first has no pane above to join").toHaveLength(1);
+    expect(byPane(2), "RSI and premium; the overlay in between does not count").toHaveLength(2);
+    expect(byPane(3).map((s) => s.options.priceScaleId)).toEqual([undefined, undefined, undefined, "cvd-id"]);
+    expect(byPane(3).map((s) => s.options.lastValueVisible), "no label on the other indicator's axis").toEqual([true, true, true, false]);
+    expect(byPane(2).map((s) => s.options.priceScaleId), "same scale").toEqual([undefined, undefined]);
+  });
+
+  it("enlarges a pane, shrinks the others and brings them back", () => {
+    const candles = bars(60);
+    const indicators = [rendered("rsi", candles), rendered("macd", candles), rendered("funding", candles)];
+    layer.sync(indicators, candles, false);
+
+    layer.toggleEnlarged(2);
+    expect(fake.paneHeights()).toEqual([3, 0.25, 3, 0.25]);
+
+    layer.toggleEnlarged(2);
+    expect(fake.paneHeights(), "the enlarged pane again").toEqual([3, 1, 1, 1]);
+
+    layer.toggleEnlarged(3);
+    layer.toggleEnlarged(0);
+    expect(fake.paneHeights(), "the price pane").toEqual([3, 1, 1, 1]);
+  });
+
+  it("keeps a pane enlarged across rebuilds while its indicator is drawn", () => {
+    const candles = bars(60);
+    layer.sync([rendered("rsi", candles), rendered("macd", candles)], candles, false);
+    layer.toggleEnlarged(2);
+
+    layer.sync([rendered("rsi", candles, { visible: false }), rendered("macd", candles)], candles, false);
+    expect(fake.paneHeights(), "MACD moved up a pane").toEqual([3, 3]);
+
+    layer.sync([rendered("rsi", candles)], candles, false);
+    expect(fake.paneHeights()).toEqual([3, 1]);
   });
 
   it("adds guide lines and a fixed value range for bounded oscillators", () => {

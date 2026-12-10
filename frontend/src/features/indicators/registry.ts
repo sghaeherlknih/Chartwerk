@@ -10,7 +10,7 @@ import { oscillatorIndicators } from "./definitions/oscillators";
 import { trendIndicators } from "./definitions/trend";
 import { volumeIndicators } from "./definitions/volume";
 import { SOURCES, type Source } from "./math";
-import type { IndicatorCategory, IndicatorConfig, IndicatorDefinition, IndicatorOutput, InputValues, PlotStyleConfig } from "./types";
+import { PANE_CHOICES, type IndicatorCategory, type IndicatorConfig, type IndicatorDefinition, type IndicatorOutput, type InputValues, type PaneChoice, type PlotStyleConfig } from "./types";
 
 export const INDICATORS: readonly IndicatorDefinition[] = [
   ...movingAverageIndicators,
@@ -79,6 +79,9 @@ export function sanitizeIndicatorConfig(raw: unknown): IndicatorConfig | null {
     }
   }
   config.visible = candidate.visible !== false;
+  if (definition.placement === "pane" && (PANE_CHOICES as readonly unknown[]).includes(candidate.pane)) {
+    config.pane = candidate.pane as PaneChoice;
+  }
   return config;
 }
 

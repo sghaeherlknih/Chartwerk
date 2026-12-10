@@ -450,6 +450,13 @@
     "styleHeading": "Appearance",
     "colorOf": "Colour of {plot}",
     "widthOf": "Line width of {plot}",
+    "paneLabel": "Pane",
+    "paneChoices": {
+      "own": "Own pane",
+      "above": "In the pane above, same scale",
+      "aboveOwnScale": "In the pane above, own scale"
+    },
+    "paneHint": "Double-click or double-tap a pane to enlarge it; do it again to restore all panes.",
     "range": "Allowed: {min} to {max}.",
     "reset": "Defaults",
     "cancel": "Cancel",

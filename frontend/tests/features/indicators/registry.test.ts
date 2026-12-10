@@ -54,6 +54,16 @@ describe("sanitizeIndicatorConfig", () => {
     expect(config?.plots.value).toEqual({ color: "#a78bfa", width: 2 });
   });
 
+  it("keeps a valid pane choice of indicators below the chart only", () => {
+    const pane = (type: string, value: unknown) => sanitizeIndicatorConfig({ id: "abc", type, pane: value })?.pane;
+
+    expect(pane("rsi", "above")).toBe("above");
+    expect(pane("funding", "aboveOwnScale")).toBe("aboveOwnScale");
+    expect(pane("rsi", "below")).toBeUndefined();
+    expect(pane("rsi", 1)).toBeUndefined();
+    expect(pane("sma", "above"), "on the price chart").toBeUndefined();
+  });
+
   it("accepts custom colours in lower case", () => {
     const config = sanitizeIndicatorConfig({ id: "abc", type: "rsi", plots: { value: { color: "#FF00AA", width: 3 } } });
 

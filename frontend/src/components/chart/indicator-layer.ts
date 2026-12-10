@@ -1,7 +1,8 @@
 /**
  * Draws indicators on a lightweight-charts instance: overlay indicators on the price pane, all
- * others in their own panes below it, with guide lines, fixed ranges and band fills. Live ticks
- * only update the last value; structural changes rebuild the indicator series.
+ * others in panes below it (their own, or the pane above when the user joined them), with guide
+ * lines, fixed ranges and band fills. One indicator pane can be enlarged. Live ticks only update
+ * the last value; structural changes rebuild the indicator series.
  */
 import {
   HistogramSeries,
@@ -21,6 +22,7 @@ export type { RenderedIndicator };
 
 type Entry = {
   id: string;
+  paneIndex: number;
   dataKey: string;
   futureBars: number;
   series: Map<string, ISeriesApi<SeriesType>>;
@@ -30,6 +32,9 @@ type Entry = {
 
 /** Height share of the price pane compared with one indicator pane. */
 const PRICE_PANE_STRETCH = 3;
+/** Height shares of an enlarged indicator pane and of the other indicator panes meanwhile. */
+const ENLARGED_PANE_STRETCH = PRICE_PANE_STRETCH;
+const SHRUNK_PANE_STRETCH = 0.25;
 const LEVEL_COLOR = "#94a3b8";
 /** Funding and premium are small shares: 0.0100 % is a usual funding rate. */
 const PERCENT_DECIMALS = 4;
@@ -37,6 +42,8 @@ const PERCENT_DECIMALS = 4;
 export class IndicatorLayer {
   private entries: Entry[] = [];
   private structureKey = "";
+  /** The indicator whose pane is enlarged; kept across rebuilds while it is drawn. */
+  private enlargedId: string | null = null;
 
   constructor(
     private readonly chart: IChartApi,
@@ -57,7 +64,7 @@ export class IndicatorLayer {
   sync(indicators: readonly RenderedIndicator[], candles: readonly Candle[], liveTick: boolean): void {
     // Profiles are drawn by the volume profile layer, not as series.
     const visible = indicators.filter((indicator) => indicator.config.visible && (indicator.definition.render ?? "series") === "series");
-    const structureKey = JSON.stringify(visible.map(({ config }) => [config.id, config.type, config.plots, this.pricePrecision]));
+    const structureKey = JSON.stringify(visible.map(({ config }) => [config.id, config.type, config.plots, config.pane, this.pricePrecision]));
     let canPatch = liveTick;
     if (structureKey !== this.structureKey) {
       this.rebuild(visible);
@@ -65,6 +72,16 @@ export class IndicatorLayer {
       canPatch = false;
     }
     visible.forEach((indicator, index) => this.applyData(this.entries[index], indicator, candles, canPatch));
+  }
+
+  /**
+   * Enlarges the indicator pane at `paneIndex` and shrinks the other indicator panes. The enlarged
+   * pane itself, or the price pane, brings all panes back to their usual heights.
+   */
+  toggleEnlarged(paneIndex: number): void {
+    const entry = paneIndex > 0 ? this.entries.find((candidate) => candidate.paneIndex === paneIndex) : undefined;
+    this.enlargedId = entry && entry.id !== this.enlargedId ? entry.id : null;
+    this.applyHeights();
   }
 
   /** Removes every indicator series from the chart. */
@@ -93,13 +110,33 @@ export class IndicatorLayer {
   private rebuild(indicators: readonly RenderedIndicator[]): void {
     this.clear();
     let nextPane = 1;
+    // A joined indicator goes into the pane of the pane indicator before it; the first has none.
+    let previousPane = 0;
     for (const indicator of indicators) {
-      const paneIndex = indicator.definition.placement === "overlay" ? 0 : nextPane++;
+      let paneIndex = 0;
+      if (indicator.definition.placement === "pane") {
+        paneIndex = indicator.config.pane && previousPane > 0 ? previousPane : nextPane++;
+        previousPane = paneIndex;
+      }
       this.entries.push(this.createEntry(indicator, paneIndex));
     }
-    const panes = this.chart.panes();
-    panes[0]?.setStretchFactor(PRICE_PANE_STRETCH);
-    panes.slice(1).forEach((pane) => pane.setStretchFactor(1));
+    this.applyHeights();
+  }
+
+  private applyHeights(): void {
+    const enlargedPane = this.entries.find((entry) => entry.id === this.enlargedId)?.paneIndex;
+    if (enlargedPane === undefined) {
+      this.enlargedId = null;
+    }
+    this.chart.panes().forEach((pane, index) => {
+      if (index === 0) {
+        pane.setStretchFactor(PRICE_PANE_STRETCH);
+      } else if (enlargedPane === undefined) {
+        pane.setStretchFactor(1);
+      } else {
+        pane.setStretchFactor(index === enlargedPane ? ENLARGED_PANE_STRETCH : SHRUNK_PANE_STRETCH);
+      }
+    });
   }
 
   private createEntry({ config, definition }: RenderedIndicator, paneIndex: number): Entry {
@@ -122,15 +159,20 @@ export class IndicatorLayer {
       upperSeries.attachPrimitive(fill);
       return [{ band: fill, upper: band.upper, lower: band.lower }];
     });
-    return { id: config.id, dataKey: "", futureBars: 0, series, bands, priceLines };
+    return { id: config.id, paneIndex, dataKey: "", futureBars: 0, series, bands, priceLines };
   }
 
   private addPlotSeries(plot: PlotDefinition, config: IndicatorConfig, definition: IndicatorDefinition, paneIndex: number): ISeriesApi<SeriesType> {
     const style = config.plots[plot.key] ?? { color: plot.color, width: plot.width ?? 1 };
+    // A scale of its own in a shared pane is an overlay scale without an axis; a value label would
+    // sit on the other indicator's axis at a height that means something else there, so the
+    // legend alone shows the values.
+    const ownScale = config.pane === "aboveOwnScale" && paneIndex > 0;
     const common = {
       priceFormat: priceFormatFor(definition.format, this.pricePrecision),
       priceLineVisible: false,
-      lastValueVisible: definition.placement === "pane",
+      lastValueVisible: definition.placement === "pane" && !ownScale,
+      ...(ownScale ? { priceScaleId: config.id } : {}),
       ...(definition.range ? { autoscaleInfoProvider: () => ({ priceRange: { minValue: definition.range!.min, maxValue: definition.range!.max } }) } : {}),
     };
     if (plot.style === "histogram") {
