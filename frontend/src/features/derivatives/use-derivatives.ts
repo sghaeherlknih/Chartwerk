@@ -26,7 +26,9 @@ import {
   openInterestLimit,
   openInterestPerBar,
   openInterestPeriod,
+  openInterestWeightedPrices,
   premiumPerBar,
+  smoothed,
   VENUES,
   venuesPerBar,
 } from "./align";
@@ -52,7 +54,8 @@ export const COINBASE_PREMIUM = "coinbasePremium";
 export const OPEN_INTEREST_ALL = "openInterestAll";
 export const OPEN_INTEREST_CHANGE = "openInterestChange";
 export const FUNDING_ALL = "fundingAll";
-const DERIVATIVES = new Set([FUNDING, PREMIUM, OPEN_INTEREST, BASIS, COINBASE_PREMIUM, OPEN_INTEREST_ALL, OPEN_INTEREST_CHANGE, FUNDING_ALL]);
+export const OIWAP = "oiwap";
+const DERIVATIVES = new Set([FUNDING, PREMIUM, OPEN_INTEREST, BASIS, COINBASE_PREMIUM, OPEN_INTEREST_ALL, OPEN_INTEREST_CHANGE, FUNDING_ALL, OIWAP]);
 /** Funding rates are per eight hours: three settlements a day. */
 const FUNDINGS_PER_YEAR = 3 * 365;
 /** Computed from the bars, but only crypto bars carry the split of their volume. */
@@ -187,7 +190,7 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
     const data = { points: mergeByTime(previous?.points ?? [], answer.points), binance: answer.binance };
     return { data, perpetual: answer.product, problem: answer.product === "" ? "noCoinbase" : undefined };
   });
-  const allVenues = shown(OPEN_INTEREST_ALL) || shown(OPEN_INTEREST_CHANGE) || shown(FUNDING_ALL);
+  const allVenues = shown(OPEN_INTEREST_ALL) || shown(OPEN_INTEREST_CHANGE) || shown(FUNDING_ALL) || shown(OIWAP);
   const venues = usePolled<Venues>(allVenues && crypto ? `${symbol}|${interval}` : null, first, async (previous, oldest) => {
     const from = previous?.bars.at(-1)?.time ?? oldest;
     const answer = await apiRequest<VenuesResponse>("GET", `${MARKET_PATH}/derivatives?${new URLSearchParams({ symbol, interval, from: String(from) })}`);
@@ -243,7 +246,7 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
       const positive = indicator.config.plots.value?.color ?? COLORS.up;
       return values.map((value) => (Number.isNaN(value) ? undefined : value >= 0 ? positive : COLORS.down));
     };
-    /** The open interest of all venues and of each one, its change, or their funding weighted by open interest. */
+    /** The open interest of all venues and of each one, its change, their funding weighted by open interest, or the price weighted by its changes. */
     const attachVenues = (indicator: RenderedIndicator): RenderedIndicator => {
       if (!venues) {
         return indicator;
@@ -267,6 +270,10 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
       if (indicator.config.type === OPEN_INTEREST_CHANGE) {
         const value = amounts(indicator, openInterestChanges(venueRows));
         return { ...indicator, output: { plots: { value }, colors: { value: signColors(indicator, value) }, revision }, note: withMissing(t("perBar", { unit: unitOf(indicator) })) };
+      }
+      if (indicator.config.type === OIWAP) {
+        const value = openInterestWeightedPrices(venueRows, candles, Number(indicator.config.inputs.length));
+        return { ...indicator, output: { plots: { value }, revision }, note: withMissing() || undefined };
       }
       const plots: Record<string, number[]> = { total: amounts(indicator, venueRows.map((row) => row?.openInterest ?? NaN)) };
       for (const venue of VENUES) {
@@ -334,9 +341,12 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
           return premiumOffered ? attach(indicator, premium, premiumValues) : { ...indicator, error: t("noSecondBars") };
         case OPEN_INTEREST:
           return attach(indicator, interest, interestValues && amounts(indicator, interestValues));
-        case BASIS:
+        case BASIS: {
+          const smoothing = Number(indicator.config.inputs.smoothing);
+          const values = basisValues && smoothing > 1 ? smoothed(basisValues, smoothing) : basisValues;
           // The remarks say only what the name does not: another pair's contract, other markets.
-          return attach(indicator, basis, basisValues, undefined, basis && basis.perpetual !== symbol ? t("quarterly", { pair: basis.perpetual }) : "");
+          return attach(indicator, basis, values, undefined, basis && basis.perpetual !== symbol ? t("quarterly", { pair: basis.perpetual }) : "");
+        }
         case COINBASE_PREMIUM: {
           if (!premiumOffered) {
             return { ...indicator, error: t("noSecondBars") };
@@ -349,6 +359,7 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
         case OPEN_INTEREST_ALL:
         case OPEN_INTEREST_CHANGE:
         case FUNDING_ALL:
+        case OIWAP:
           return attachVenues(indicator);
         default:
           return indicator;

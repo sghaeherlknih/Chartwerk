@@ -3,9 +3,27 @@
  * chart.
  */
 import type { Candle } from "@/features/chart/types";
-import { atr, sourceOf, sum } from "../math";
+import { atr, sourceOf, stdev, sum } from "../math";
 import type { IndicatorDefinition } from "../types";
 import { COLORS, lengthInput, num } from "./shared";
+
+const YEAR_SECONDS = 365 * 86_400;
+
+/**
+ * Realised volatility in percent a year: the standard deviation of the bars' log returns over
+ * `length` bars, scaled by the square root of the bars a year holds. That number is taken from the
+ * loaded bars themselves (bars per elapsed time), so it counts the hours a market trades: every
+ * hour for crypto, the sessions for stocks (about 252 daily bars a year).
+ */
+export function realizedVolatility(candles: readonly Candle[], length: number): number[] {
+  const returns = candles.map((candle, i) => (i > 0 && candle.close > 0 && candles[i - 1].close > 0 ? Math.log(candle.close / candles[i - 1].close) : NaN));
+  const span = candles.length > 1 ? candles[candles.length - 1].time - candles[0].time : 0;
+  if (span <= 0) {
+    return returns.map(() => NaN);
+  }
+  const barsPerYear = ((candles.length - 1) * YEAR_SECONDS) / span;
+  return stdev(returns, length).map((deviation) => deviation * Math.sqrt(barsPerYear) * 100);
+}
 
 /** Money flow index: an RSI of price weighted by volume. */
 export function moneyFlowIndex(candles: readonly Candle[], length: number): number[] {
@@ -94,6 +112,15 @@ export const volumeIndicators: IndicatorDefinition[] = [
     inputs: [lengthInput("length", 14)],
     plots: [{ key: "value", style: "line", color: COLORS.down, width: 2 }],
     compute: (candles, inputs) => ({ plots: { value: atr(candles, num(inputs, "length")) } }),
+  },
+  {
+    type: "realizedVol",
+    category: "volatility",
+    placement: "pane",
+    format: "percent",
+    inputs: [lengthInput("length", 30, 2)],
+    plots: [{ key: "value", style: "line", color: COLORS.violet, width: 2 }],
+    compute: (candles, inputs) => ({ plots: { value: realizedVolatility(candles, num(inputs, "length")) } }),
   },
   {
     type: "mfi",

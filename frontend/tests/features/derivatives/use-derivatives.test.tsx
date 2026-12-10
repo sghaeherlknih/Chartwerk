@@ -32,7 +32,7 @@ const candles = Array.from({ length: 4 }, (_, i) => bar(T0 + i * HOUR));
 const context = { symbol: "BTCUSDT", interval: "1h", barSeconds: HOUR, candles, stock: false, base: "BTC", quote: "USDT" };
 
 /** The indicator with some of its inputs changed, as the settings dialog would save it. */
-function withInputs(rendered: RenderedIndicator, inputs: Record<string, string>): RenderedIndicator {
+function withInputs(rendered: RenderedIndicator, inputs: Record<string, string | number>): RenderedIndicator {
   return { ...rendered, config: { ...rendered.config, inputs: { ...rendered.config.inputs, ...inputs } } };
 }
 
@@ -210,6 +210,27 @@ describe("useDerivatives", () => {
     expect(inQuote.output.plots.value).toEqual([NaN, 1000, -200, 0]);
   });
 
+  it("weights the bars' prices by the open interest opened or closed on them (OIWAP)", async () => {
+    // Binance opens 10 BTC on the second bar and closes 2 on the third; Bybit drops out on the last.
+    const venues = [{ binance: 100, bybit: 30 }, { binance: 110, bybit: 30 }, { binance: 108, bybit: 30 }, { binance: 108 }];
+    mockFetchWith((call) => {
+      if (!call.url.startsWith("/api/v1/market/derivatives")) return answer(call);
+      const bars = candles.map((candle, i) => ({ time: candle.time, openInterest: Object.values(venues[i]).reduce((a, b) => a + b, 0), venues: venues[i], funding: null }));
+      return jsonResponse(200, { recorded: true, asset: "BTC", assets: ["BTC"], bars });
+    });
+    // Typical prices 110, 120, 130, 140.
+    const rising = candles.map((candle, i) => ({ ...candle, high: 111 + 10 * i, low: 109 + 10 * i, close: 110 + 10 * i }));
+    const indicators = [indicator("oiwap"), withInputs(indicator("oiwap"), { length: 2 })];
+
+    const { result } = renderHook(() => useDerivatives(indicators, { ...context, candles: rising }), { wrapper });
+
+    await eventually(() => expect(result.current.every((rendered) => rendered.output.revision === "1")).toBe(true));
+    const [long, short] = result.current;
+    expect(long.output.plots.value.map((value) => Number(value.toFixed(4)))).toEqual([NaN, 120, 121.6667, 121.6667]);
+    expect(short.output.plots.value.map((value) => Number(value.toFixed(4))), "the second bar has left the window").toEqual([NaN, 120, 121.6667, 130]);
+    expect(long.note).toBe("Bybit fehlt gerade.");
+  });
+
   it("names the venues that dropped out of the newest bar", async () => {
     mockFetchWith((call) => {
       if (!call.url.startsWith("/api/v1/market/derivatives")) return answer(call);
@@ -243,6 +264,16 @@ describe("useDerivatives", () => {
     expect(coinbase.output.plots.value.map((value) => Number(value.toFixed(6)))).toEqual([-0.1, 0.2, 0.3, 0.4]);
     expect(coinbase.output.colors?.value).toEqual(["#ef5350", "#26a69a", "#26a69a", "#26a69a"]);
     expect(coinbase.note).toBeUndefined();
+  });
+
+  it("smooths the basis over as many bars as the settings ask for", async () => {
+    mockFetchWith((call) => answer(call));
+    const indicators = [withInputs(indicator("basis"), { smoothing: 2 })];
+
+    const { result } = renderHook(() => useDerivatives(indicators, context), { wrapper });
+
+    await eventually(() => expect(result.current[0].output.revision).toBe("1"));
+    expect(result.current[0].output.plots.value.map((value) => Number(value.toFixed(6)))).toEqual([1, 1.5, 2.5, 3.5]);
   });
 
   it("names the contract and the markets when they are not the chart's pair", async () => {

@@ -35,7 +35,7 @@ export type BandDefinition = {
   colorBelow?: string;
 };
 
-/** How values are formatted in the legend. "price" uses the symbol's precision, "percent" four decimals and a percent sign. */
+/** How values are formatted in the legend. "price" uses the symbol's precision, "percent" a percent sign and four decimals below 1, else two. */
 export type ValueFormat = "price" | "number" | "volume" | "percent";
 
 export type InputValues = Record<string, number | string>;

@@ -32,10 +32,10 @@ function run(type: string): IndicatorOutput {
 const lastFinite = (values: number[]) => values.filter(Number.isFinite).at(-1)!;
 
 describe("every indicator definition", () => {
-  it("offers 30 series indicators, eight derivatives panes, the volume profile, two liquidity heatmaps and the liquidation markers, with unique types", () => {
+  it("offers 31 series indicators, eight derivatives panes and the OIWAP, the volume profile, two liquidity heatmaps and the liquidation markers, with unique types", () => {
     const types = INDICATORS.map((definition) => definition.type);
-    expect(types).toHaveLength(42);
-    expect(new Set(types).size).toBe(42);
+    expect(types).toHaveLength(44);
+    expect(new Set(types).size).toBe(44);
     expect(INDICATORS.filter((definition) => definition.category === "derivatives").map((definition) => definition.type)).toEqual([
       "funding",
       "premium",
@@ -45,6 +45,7 @@ describe("every indicator definition", () => {
       "openInterestAll",
       "openInterestChange",
       "fundingAll",
+      "oiwap",
     ]);
     expect(INDICATORS.filter((definition) => definition.render === "profile").map((definition) => definition.type)).toEqual(["vrvp"]);
     expect(INDICATORS.filter((definition) => definition.render === "heatmap").map((definition) => definition.type)).toEqual(["liqHeatmap", "bookHeatmap"]);
@@ -99,9 +100,33 @@ describe("specific indicators", () => {
   });
 
   it("leaves the derivatives panes to the data from the backend", () => {
-    for (const type of ["funding", "premium", "openInterest", "basis", "coinbasePremium", "openInterestAll", "openInterestChange", "fundingAll"]) {
+    for (const type of ["funding", "premium", "openInterest", "basis", "coinbasePremium", "openInterestAll", "openInterestChange", "fundingAll", "oiwap"]) {
       expect(run(type).plots, type).toEqual({});
     }
+  });
+
+  it("annualises the realised volatility of a market that trades around the clock", () => {
+    // Hourly closes that alternate between 100 and 101: every log return is ±ln(1.01).
+    const bars = syntheticCandles(40).map((candle, i) => ({ ...candle, close: i % 2 === 0 ? 100 : 101 }));
+
+    const values = findIndicator("realizedVol")!.compute(bars, { length: 10 }).plots.value;
+
+    expect(values.slice(0, 10).every(Number.isNaN), "ten returns are needed").toBe(true);
+    expect(values[10]).toBeCloseTo(Math.log(1.01) * Math.sqrt(365 * 24) * 100, 6);
+  });
+
+  it("annualises the realised volatility by the bars a market holds a year, so stocks count their trading days", () => {
+    // Weekdays only: ten weeks of daily closes alternating between 100 and 101.
+    const monday = Date.UTC(2026, 0, 5) / 1000;
+    const bars = Array.from({ length: 50 }, (_, i) => {
+      const day = Math.floor(i / 5) * 7 + (i % 5);
+      return { ...syntheticCandles(1)[0], time: monday + day * 86_400, close: i % 2 === 0 ? 100 : 101 };
+    });
+
+    const values = findIndicator("realizedVol")!.compute(bars, { length: 10 }).plots.value;
+
+    // 49 returns over 67 days: about 267 bars a year, not 365.
+    expect(values.at(-1)).toBeCloseTo(Math.log(1.01) * Math.sqrt((49 * 365) / 67) * 100, 6);
   });
 
   it("keeps Bollinger bands ordered around the middle", () => {

@@ -572,6 +572,10 @@
         "short": "ATR",
         "name": "Average True Range"
       },
+      "realizedVol": {
+        "short": "RV",
+        "name": "Realisierte Volatilität (aufs Jahr gerechnet)"
+      },
       "mfi": {
         "short": "MFI",
         "name": "Money Flow Index"
@@ -643,6 +647,10 @@
       "coinbasePremium": {
         "short": "Coinbase Premium",
         "name": "Coinbase Premium (Coinbase zu Binance)"
+      },
+      "oiwap": {
+        "short": "OIWAP",
+        "name": "OI-gewichteter Durchschnittspreis (alle Börsen)"
       }
     },
     "inputs": {

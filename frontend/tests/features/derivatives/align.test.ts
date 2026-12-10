@@ -10,7 +10,9 @@ import {
   openInterestLimit,
   openInterestPerBar,
   openInterestPeriod,
+  openInterestWeightedPrices,
   premiumPerBar,
+  smoothed,
   venuesPerBar,
 } from "@/features/derivatives/align";
 
@@ -197,6 +199,22 @@ describe("missingVenues", () => {
   it("lists none while the newest bar has every venue seen, or there is no bar", () => {
     expect(missingVenues([row(1, "binance"), row(2, "binance", "bybit")]), "a venue that joined later").toEqual([]);
     expect(missingVenues([null, null])).toEqual([]);
+  });
+});
+
+describe("smoothed", () => {
+  it("averages each value with those of the bars before it and skips bars without one", () => {
+    expect(smoothed([1, 3, NaN, 5, 7], 2)).toEqual([1, 2, NaN, 5, 6]);
+    expect(smoothed([1, 3, NaN, 5, 7], 3), "the gap counts as a bar of the window").toEqual([1, 2, NaN, 4, 6]);
+    expect(smoothed([2, 4], 1)).toEqual([2, 4]);
+  });
+});
+
+describe("openInterestWeightedPrices", () => {
+  it("has no price while no bar of the window changed the open interest", () => {
+    const rows = [0, 1, 2].map((i) => ({ time: T0 + i * HOUR, openInterest: 100, venues: { binance: 100 }, funding: null }));
+
+    expect(openInterestWeightedPrices(rows, bars(T0, HOUR, 3), 5).every(Number.isNaN)).toBe(true);
   });
 });
 

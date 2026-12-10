@@ -44,12 +44,14 @@ export function IndicatorLegend({ indicators, index, pricePrecision, onToggle, o
   if (indicators.length === 0) {
     return null;
   }
-  const percent = new Intl.NumberFormat(locale, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+  // Small shares such as a funding rate of 0.0100 % need four decimals, a volatility of 45.20 % two.
+  const smallPercent = new Intl.NumberFormat(locale, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+  const percent = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const formatters: Record<ValueFormat, (value: number) => string> = {
     price: priceFormatter(locale, pricePrecision),
     number: priceFormatter(locale, 2),
     volume: (value) => formatVolume(value, locale),
-    percent: (value) => `${percent.format(value)} %`,
+    percent: (value) => `${(Math.abs(value) < 1 ? smallPercent : percent).format(value)} %`,
   };
 
   return (

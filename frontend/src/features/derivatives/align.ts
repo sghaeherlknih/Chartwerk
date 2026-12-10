@@ -203,6 +203,49 @@ export function openInterestChanges(rows: readonly (VenuesBar | null)[]): number
   });
 }
 
+/**
+ * The open-interest-weighted average price (OIWAP) of each bar: the mean typical price of the last
+ * length bars, each weighted by how much open interest was opened or closed on it (the size of
+ * openInterestChanges). NaN while no bar of the window changed it.
+ */
+export function openInterestWeightedPrices(rows: readonly (VenuesBar | null)[], candles: readonly Candle[], length: number): number[] {
+  const weights = openInterestChanges(rows).map((change) => (Number.isNaN(change) ? 0 : Math.abs(change)));
+  const prices = candles.map((candle) => (candle.high + candle.low + candle.close) / 3);
+  let weighted = 0;
+  let total = 0;
+  // Counted apart from the sums, which keep rounding remainders when weights leave the window.
+  let weightedBars = 0;
+  return candles.map((_, i) => {
+    weighted += weights[i] * prices[i];
+    total += weights[i];
+    weightedBars += weights[i] > 0 ? 1 : 0;
+    if (i >= length) {
+      weighted -= weights[i - length] * prices[i - length];
+      total -= weights[i - length];
+      weightedBars -= weights[i - length] > 0 ? 1 : 0;
+    }
+    return weightedBars > 0 ? weighted / total : NaN;
+  });
+}
+
+/** The mean of each value and those of the length − 1 bars before it, skipping bars without one; NaN where the bar has none. */
+export function smoothed(values: readonly number[], length: number): number[] {
+  let sum = 0;
+  let count = 0;
+  return values.map((value, i) => {
+    if (!Number.isNaN(value)) {
+      sum += value;
+      count++;
+    }
+    const leaving = i >= length ? values[i - length] : NaN;
+    if (!Number.isNaN(leaving)) {
+      sum -= leaving;
+      count--;
+    }
+    return Number.isNaN(value) ? NaN : sum / count;
+  });
+}
+
 /** Older entries followed by fresh ones; a fresh entry replaces the older one of the same time. */
 export function mergeByTime<T extends { time: number }>(older: readonly T[], fresh: readonly T[]): T[] {
   if (fresh.length === 0) {

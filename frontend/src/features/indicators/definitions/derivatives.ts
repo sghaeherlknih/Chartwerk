@@ -2,12 +2,13 @@
  * Data of the perpetual futures that stand for a crypto pair, each in its own pane: funding rate,
  * premium over the index and open interest of the Binance perpetual, the basis of its quarterly
  * contract, the Coinbase premium, and open interest, its change and funding of all recorded venues
- * together. Open interest can be shown in the base asset or as its value in the quote currency,
- * funding per eight hours or scaled to a year. Their data comes from the backend
+ * together, and on the price chart the price weighted by the open interest's changes (OIWAP). Open
+ * interest can be shown in the base asset or as its value in the quote currency, funding per eight
+ * hours or scaled to a year, the basis smoothed. Their data comes from the backend
  * (features/derivatives), not from the bars, so compute returns nothing until it arrived.
  */
 import type { IndicatorDefinition } from "../types";
-import { choiceInput, COLORS } from "./shared";
+import { choiceInput, COLORS, lengthInput } from "./shared";
 
 /** Open interest in units of the base asset, or as its value at each bar's close. */
 const UNIT = choiceInput("unit", ["base", "quote"]);
@@ -47,7 +48,8 @@ export const derivativesIndicators: IndicatorDefinition[] = [
     category: "derivatives",
     placement: "pane",
     format: "percent",
-    inputs: [],
+    // The annualised basis jumps near expiry; the mean of the last bars calms it (1: as read).
+    inputs: [lengthInput("smoothing", 1, 1, 200)],
     plots: [{ key: "value", style: "line", color: COLORS.orange, width: 2 }],
     levels: [0],
     compute: () => ({ plots: {} }),
@@ -96,6 +98,15 @@ export const derivativesIndicators: IndicatorDefinition[] = [
     inputs: [choiceInput("rate", ["8h", "year"])],
     plots: [{ key: "value", style: "histogram", color: COLORS.up }],
     levels: [0],
+    compute: () => ({ plots: {} }),
+  },
+  {
+    type: "oiwap",
+    category: "derivatives",
+    placement: "overlay",
+    format: "price",
+    inputs: [lengthInput("length", 30)],
+    plots: [{ key: "value", style: "line", color: COLORS.teal, width: 2 }],
     compute: () => ({ plots: {} }),
   },
 ];

@@ -197,4 +197,24 @@ describe("IndicatorLegend", () => {
     expect(screen.getByText("Aus anderer Quelle.")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Keine Daten.");
   });
+
+  it("shows small percentages with four decimals and larger ones with two", () => {
+    const funding = findIndicator("funding")!;
+    const volatility = findIndicator("realizedVol")!;
+    const handlers = { onToggle: vi.fn(), onSettings: vi.fn(), onRemove: vi.fn() };
+    renderWithIntl(
+      <IndicatorLegend
+        indicators={[
+          { config: createIndicatorConfig(funding, "a"), definition: funding, output: { plots: { value: [0.01] } } },
+          { config: createIndicatorConfig(volatility, "b"), definition: volatility, output: { plots: { value: [45.2] } } },
+        ]}
+        index={0}
+        pricePrecision={2}
+        {...handlers}
+      />,
+    );
+
+    expect(screen.getByText("0,0100 %")).toBeInTheDocument();
+    expect(screen.getByText("45,20 %")).toBeInTheDocument();
+  });
 });
