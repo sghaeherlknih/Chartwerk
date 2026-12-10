@@ -87,6 +87,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	if stocks != nil {
 		alertEngine.WatchStocks(markets, stocks)
 	}
+	alertEngine.WatchDerivatives(markets, derivatives)
 	paperBroker := paper.NewBroker()
 	paperService := paper.NewService(st, marketService, paperBroker, logger)
 	paperEngine := paper.NewEngine(paperService, st, hub, logger, paper.DefaultReloadInterval)
@@ -110,7 +111,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 		Market: handlers.NewMarketHandler(markets, marketService, hub, stockHub, logger).WithLiquidity(futures, orderBooks, st.Queries()).WithLiquidations(liquidations, st.Queries()).WithDerivatives(derivatives, st.Queries()).
 			WithCoinbase(market.NewCoinbasePremium(marketService, cfg.Market.CoinbaseURL, cfg.Market.RequestTimeout)),
 		Drawings:   handlers.NewDrawingsHandler(st, logger),
-		Alerts:     handlers.NewAlertsHandler(st, markets, alertEngine, broker, logger),
+		Alerts:     handlers.NewAlertsHandler(st, markets, alertEngine, broker, logger).WithDerivatives(derivatives),
 		Watchlists: handlers.NewWatchlistsHandler(st, markets, logger),
 		Settings:   handlers.NewSettingsHandler(st, logger),
 		Paper:      handlers.NewPaperHandler(paperService, paperBroker, logger),

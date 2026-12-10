@@ -63,6 +63,17 @@ describe("service worker texts", async () => {
     });
   });
 
+  it("describes an alert on a derivatives figure in percent, also at a level of zero", () => {
+    const { describe: text } = runServiceWorker(fakeScope().scope, de, "de");
+
+    // The backend leaves out a level of 0 (omitempty).
+    const notification = text({ kind: "alert", id: "e2", symbol: "BTCUSDT", metric: "funding", condition: "crossingDown", price: -0.0012 });
+    const falling = runServiceWorker(fakeScope().scope, en, "en").describe({ kind: "alert", symbol: "ETHUSDT", metric: "openInterestChange1h", condition: "below", level: -5, price: -6.25 });
+
+    expect([notification.title, notification.body]).toEqual(["BTCUSDT Funding kreuzt nach unten 0,00 %", "Wert -0,0012 %"]);
+    expect([falling.title, falling.body]).toEqual(["ETHUSDT OI change 1 h below -5.00 %", "Value -6.25 %"]);
+  });
+
   it("describes fills, with the result when a position was reduced", () => {
     const { describe: text } = runServiceWorker(fakeScope().scope, en, "en");
 

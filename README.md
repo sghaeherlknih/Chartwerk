@@ -18,7 +18,7 @@ Nutzerverwaltung, Weboberfläche für PC und Handy, am Handy als App installierb
 | **Meine Käufe** | Optional, mit BTCTracker auf demselben Server: Im BTCEUR- und BTCUSD-Chart markiert ein Pfeil jeden noch gehaltenen Bitcoin-Kauf, eine gestrichelte Linie zeigt den Durchschnittskaufkurs. Die Liste „Meine Käufe" unter dem Chart zeigt je Kauf Datum, Menge, Kaufkurs, Kosten, aktuellen Wert, Gewinn oder Verlust in Euro bzw. Dollar und Prozent und ab wann er steuerfrei ist, dazu die Summen. Pfeile und Linie lassen sich ausblenden. Nur für ein Konto. |
 | **Watchlists** | Mehrere Listen mit Live-Kursen und 24h-Änderung, sortierbar. |
 | **Screener** | Alle gehandelten Paare mit Kurs, 24h-Änderung, Volumen, Tagesspanne und Trades. Filter nach Gegenwährung, Name, Mindestvolumen und Änderung, Sortierung nach jeder Spalte. Aktualisiert sich alle 30 Sekunden. |
-| **Alarme** | Preis kreuzt, kreuzt nach oben/unten, über, unter, für Krypto-Paare und Aktien. Geprüft im Backend, also auch bei geschlossenem Browser. Meldung in der App mit Ton, auf Wunsch als Systembenachrichtigung, dazu ein Protokoll. |
+| **Alarme** | Preis kreuzt, kreuzt nach oben/unten, über, unter, für Krypto-Paare und Aktien. Geprüft im Backend, also auch bei geschlossenem Browser. Meldung in der App mit Ton, auf Wunsch als Systembenachrichtigung, dazu ein Protokoll. Statt auf den Preis auch auf Derivate-Werte aller Börsen, in %: die Funding-Rate (je 8 Stunden, nach Open Interest gewichtet) oder die Veränderung des Open Interest in 1, 4 oder 24 Stunden, z. B. „Funding über 0,05 %“ oder „OI-Veränderung 1 Std. unter -5 %“. Nur für Krypto-Paare, deren Basiswährung aufgezeichnet wird (`DERIVATIVES_ASSETS`, standardmäßig BTC und ETH); das Backend prüft sie bei jeder neuen Aufzeichnung, also alle 5 Minuten. Worauf ein Alarm schaut, lässt sich nachträglich nicht ändern. |
 | **Push aufs Handy** | Ausgelöste Alarme und im Hintergrund ausgeführte oder abgelehnte Paper-Orders kommen als Mitteilung aufs Handy oder an den PC, auch wenn Chartwerk geschlossen ist (Web Push). Pro Gerät wählbar, mit Testnachricht und Geräteliste. Ein Tipp auf die Mitteilung öffnet den Chart des Symbols. |
 | **Paper-Trading** | Spielgeld-Depot (10.000 USDT, jederzeit zurücksetzbar): Markt-, Limit- und Stop-Orders, Long und Short, Take-Profit und Stop-Loss, Linien im Chart, Historie. Ausgeführt im Backend. |
 | **Strategietester** | Sechs eingebaute Strategien oder ein eigenes Skript, getestet auf den geladenen Kerzen. Kennzahlen, Equity-Kurve, Trade-Liste, Gebühren, Stop-Loss/Take-Profit. |
@@ -416,7 +416,8 @@ Nach dem Start:
 
 Bei jedem Update: Sicherung ziehen, `git pull`, Stack neu bauen, `docker compose ps` prüfen. Ein Rollback
 geht per `git revert`, die Datenbank wird dabei nie zurückgedreht: Migrationsdateien, die schon gelaufen
-sind, müssen erhalten bleiben.
+sind, müssen erhalten bleiben. Vor einem Rollback auf einen Stand ohne Derivate-Alarme diese pausieren oder
+löschen: Der ältere Stand kennt sie nicht und würde ihren Wert (z. B. 0,05) als Preis prüfen.
 
 ## Grenzen
 

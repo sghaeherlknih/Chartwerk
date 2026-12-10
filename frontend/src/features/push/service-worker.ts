@@ -14,6 +14,8 @@ export type ServiceWorkerMessages = {
   appName: string;
   alertTitle: string;
   alertBody: string;
+  metricAlertTitle: string;
+  metricAlertBody: string;
   fillTitle: string;
   fillBody: string;
   fillResult: string;
@@ -24,6 +26,8 @@ export type ServiceWorkerMessages = {
   testBody: string;
   fallbackBody: string;
   conditions: Record<string, string>;
+  /** Short names of the derivatives figures an alert can watch. */
+  metrics: Record<string, string>;
   sides: Record<string, string>;
   reasons: Record<string, string>;
   types: Record<string, string>;
@@ -34,6 +38,8 @@ export type PushPayload = {
   kind?: string;
   id?: string;
   symbol?: string;
+  /** What a fired alert watched; absent means the price. */
+  metric?: string;
   condition?: string;
   level?: number;
   price?: number;
@@ -98,6 +104,15 @@ export function runServiceWorker(scope: WorkerScope, messages: ServiceWorkerMess
     return new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 8 }).format(value);
   }
 
+  // A figure in percent; the backend leaves out a zero, so a missing one is 0.
+  function percent(value: unknown): string {
+    const figure = value === undefined ? 0 : value;
+    if (typeof figure !== "number" || !Number.isFinite(figure)) {
+      return "–";
+    }
+    return new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(figure) + " %";
+  }
+
   function signed(value: number): string {
     return new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" }).format(value);
   }
@@ -117,9 +132,14 @@ export function runServiceWorker(scope: WorkerScope, messages: ServiceWorkerMess
 
     switch (data.kind) {
       case "alert": {
-        const title = fill(messages.alertTitle, { symbol, condition: lookup(messages.conditions, data.condition), level: price(data.level) });
+        const condition = lookup(messages.conditions, data.condition);
+        const figure = typeof data.metric === "string" && data.metric !== "price";
+        const title = figure
+          ? fill(messages.metricAlertTitle, { symbol, metric: lookup(messages.metrics, data.metric), condition, level: percent(data.level) })
+          : fill(messages.alertTitle, { symbol, condition, level: price(data.level) });
         const note = typeof data.text === "string" ? data.text.trim() : "";
-        const body = [fill(messages.alertBody, { price: price(data.price) }), note].filter(Boolean).join(" · ");
+        const value = figure ? fill(messages.metricAlertBody, { value: percent(data.price) }) : fill(messages.alertBody, { price: price(data.price) });
+        const body = [value, note].filter(Boolean).join(" · ");
         return { title, body, tag: "alert:" + id, url: chartUrl, timestamp };
       }
       case "fill": {

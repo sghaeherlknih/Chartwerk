@@ -1,18 +1,17 @@
 "use client";
 
 /**
- * The signed-in user's price alerts for the whole app: the list, the log of fired alerts, live
+ * The signed-in user's alerts for the whole app: the list, the log of fired alerts, live
  * notifications from the backend (Server-Sent Events), toasts, an optional tone and optional
  * system notifications. The backend checks the alerts; this only shows what happened.
  */
-import { useLocale, useTranslations } from "next-intl";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useOptionalSessionUser } from "@/components/session-provider";
 import { pushActiveFor } from "@/features/push/device";
 import { apiRequest } from "@/lib/api";
-import { formatAlertPrice } from "./format";
 import { desktopPermission, playAlertTone, requestDesktopPermission, showDesktopNotification, type DesktopPermission } from "./notify";
 import type { Alert, AlertChanges, AlertEvent, AlertInput, AlertNotification } from "./types";
+import { useAlertText } from "./use-alert-text";
 
 const ALERTS_PATH = "/api/v1/alerts";
 const SETTINGS_KEY = "alerts:settings:v1";
@@ -86,8 +85,7 @@ function fetchAlertData() {
 }
 
 export function AlertsProvider({ children }: { children: ReactNode }) {
-  const t = useTranslations("alerts");
-  const locale = useLocale();
+  const text = useAlertText();
   const userId = useOptionalSessionUser()?.id ?? "";
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [events, setEvents] = useState<AlertEvent[]>([]);
@@ -106,11 +104,11 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
       }
       // A device with push for alerts gets the notification from its service worker already.
       if (settings.desktop && !pushActiveFor("alerts", userId)) {
-        const title = t("toastTitle", { symbol: event.symbol, condition: t(`conditions.${event.condition}`), level: formatAlertPrice(event.level, locale) });
-        showDesktopNotification(title, [t("toastPrice", { price: formatAlertPrice(event.price, locale) }), event.message].filter(Boolean).join(" · "), event.id);
+        const title = text.title(event.symbol, event.metric, event.condition, event.level);
+        showDesktopNotification(title, [text.value(event.metric, event.price), event.message].filter(Boolean).join(" · "), event.id);
       }
     };
-  }, [settings, t, locale, userId]);
+  }, [settings, text, userId]);
 
   useEffect(() => {
     let cancelled = false;

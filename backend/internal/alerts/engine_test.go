@@ -111,6 +111,84 @@ func TestStockAlertsFireOnADayHighReachedBetweenTwoReads(t *testing.T) {
 	}
 }
 
+// cryptoCatalog knows crypto pairs by their base asset.
+type cryptoCatalog map[string]string
+
+func (c cryptoCatalog) Symbol(_ context.Context, symbol string) (market.SymbolInfo, error) {
+	return market.SymbolInfo{Symbol: symbol, Base: c[symbol], Quote: "USDT", AssetClass: market.AssetClassCrypto}, nil
+}
+
+// recordedAssets lists the base assets whose derivatives are recorded.
+type recordedAssets map[string]bool
+
+func (r recordedAssets) Records(asset string) bool { return r[asset] }
+
+func nextNotification(t *testing.T, notifications <-chan Notification) Notification {
+	t.Helper()
+	select {
+	case notification := <-notifications:
+		return notification
+	case <-time.After(10 * time.Second):
+		t.Fatal("no alert fired")
+		return Notification{}
+	}
+}
+
+func TestDerivativesAlertsFireWhenANewReadingIsRecorded(t *testing.T) {
+	pool, _ := testsupport.NewMigratedPool(t)
+	st := store.New(pool)
+	ctx := context.Background()
+	user, err := st.Queries().CreateUser(ctx, store.NewUser{Username: "derivatives-alerts", PasswordHash: "x", Role: "user"})
+	require.NoError(t, err)
+	for _, alert := range []store.NewAlert{
+		{Symbol: "BTCUSDT", Metric: MetricOpenInterestChange1h, Condition: ConditionBelow, Price: -5, Frequency: FrequencyOnce},
+		{Symbol: "BTCUSDT", Metric: MetricFunding, Condition: ConditionCrossingUp, Price: 0.01, Frequency: FrequencyOnce},
+		// ETH is not recorded: the alert stays active and silent.
+		{Symbol: "ETHUSDT", Metric: MetricFunding, Condition: ConditionAbove, Price: -100, Frequency: FrequencyOnce},
+	} {
+		_, err := st.Queries().CreateAlert(ctx, user.ID, alert)
+		require.NoError(t, err)
+	}
+	now := time.Now().UTC().Truncate(market.DerivativesInterval)
+	save := func(at time.Time, interest, funding float64) {
+		t.Helper()
+		readings := []market.VenueReading{{Venue: market.VenueBinance, Contract: "BTCUSDT", Time: at, OpenInterest: interest, Funding: &funding}}
+		require.NoError(t, st.Queries().SaveDerivativesReadings(ctx, "BTC", readings))
+	}
+	// Positions closed within the hour; funding 0.005 % per eight hours.
+	save(now.Add(-time.Hour), 100, 0.00005)
+	save(now, 90, 0.00005)
+
+	logger := logging.New(&bytes.Buffer{}, slog.LevelDebug)
+	broker := NewBroker()
+	notifications, unsubscribe := broker.Subscribe(user.ID)
+	t.Cleanup(unsubscribe)
+	engine := NewEngine(st, market.NewHub("ws://127.0.0.1:1/unused", logger), broker, logger, time.Hour)
+	engine.WatchDerivatives(cryptoCatalog{"BTCUSDT": "BTC", "ETHUSDT": "ETH"}, recordedAssets{"BTC": true})
+	engine.figuresPollInterval = 5 * time.Millisecond
+	runEngine(t, engine)
+
+	first := nextNotification(t, notifications)
+	assert.Equal(t, MetricOpenInterestChange1h, first.Event.Metric)
+	assert.Equal(t, -5.0, first.Event.Level)
+	assert.InDelta(t, -10.0, first.Event.Price, 1e-9, "the value when it fired")
+	assert.Equal(t, StatusTriggered, first.Alert.Status)
+
+	// The first reading only sets where the funding starts; the next one crosses 0.01 %.
+	save(now.Add(market.DerivativesInterval), 90, 0.00015)
+	second := nextNotification(t, notifications)
+	assert.Equal(t, MetricFunding, second.Event.Metric)
+	assert.Equal(t, "BTCUSDT", second.Event.Symbol)
+	assert.InDelta(t, 0.015, second.Event.Price, 1e-9)
+	assert.Equal(t, MetricFunding, PushMessage(second.Event).Metric, "the phone is told what was watched")
+
+	select {
+	case notification := <-notifications:
+		t.Fatalf("an alert on an asset that is not recorded fired: %+v", notification.Event)
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
 func TestStockPricesAreNotReadWhileTheMarketIsClosed(t *testing.T) {
 	prices := &scriptedDayBars{script: []market.Candle{{Time: 1, High: 250, Low: 150, Close: 250}}}
 	saturday := time.Date(2026, time.November, 28, 16, 0, 0, 0, time.UTC)

@@ -1,6 +1,6 @@
-// Package alerts provides price alerts: their validation, the engine that checks them against
-// live prices in the backend (also while no browser is open), and the delivery of fired alerts
-// to the user's open app.
+// Package alerts provides alerts on prices and on the derivatives of a crypto pair's base asset:
+// their validation, the engine that checks them in the backend (also while no browser is open),
+// and the delivery of fired alerts to the user's open app.
 //
 // Data classification: Internal. An alert belongs to exactly one user; ownership is enforced by
 // the store, which filters every query by the authenticated user's id.
@@ -14,8 +14,20 @@ import (
 	"unicode/utf8"
 
 	"backend/internal/apierror"
+	"backend/internal/market"
 	"backend/internal/security"
 	"backend/internal/store"
+)
+
+// Metrics an alert can watch: the price, or a figure of the perpetuals of the pair's base asset
+// on all recorded venues, in percent: the funding per eight hours weighted by open interest, or how
+// much the open interest changed in the last hour, four hours or day.
+const (
+	MetricPrice                 = "price"
+	MetricFunding               = "funding"
+	MetricOpenInterestChange1h  = "openInterestChange1h"
+	MetricOpenInterestChange4h  = "openInterestChange4h"
+	MetricOpenInterestChange24h = "openInterestChange24h"
 )
 
 // Conditions an alert can watch for.
@@ -47,17 +59,54 @@ const (
 	MaxEventsPerUser  = 200
 	RetriggerCooldown = time.Minute
 	maxPrice          = 1e12
+	// Levels of derivatives figures lie strictly between -maxFigure and maxFigure percent.
+	maxFigure = 1000
 )
 
 var (
 	conditions  = map[string]bool{ConditionCrossing: true, ConditionCrossingUp: true, ConditionCrossingDown: true, ConditionAbove: true, ConditionBelow: true}
 	frequencies = map[string]bool{FrequencyOnce: true, FrequencyEveryTime: true}
+	// openInterestWindows maps the open interest metrics to their window.
+	openInterestWindows = map[string]time.Duration{
+		MetricOpenInterestChange1h:  time.Hour,
+		MetricOpenInterestChange4h:  4 * time.Hour,
+		MetricOpenInterestChange24h: 24 * time.Hour,
+	}
 )
+
+// ValidMetric reports whether metric is one an alert can watch.
+func ValidMetric(metric string) bool {
+	_, openInterest := openInterestWindows[metric]
+	return metric == MetricPrice || metric == MetricFunding || openInterest
+}
+
+// WatchesDerivatives reports whether an alert on metric watches a derivatives figure.
+func WatchesDerivatives(metric string) bool {
+	return metric != MetricPrice && ValidMetric(metric)
+}
+
+// FigureOf returns the value of a derivatives metric in figures; false when figures lack it.
+func FigureOf(figures market.DerivativesFigures, metric string) (float64, bool) {
+	if metric == MetricFunding {
+		if figures.Funding == nil {
+			return 0, false
+		}
+		return *figures.Funding, true
+	}
+	window, ok := openInterestWindows[metric]
+	if !ok {
+		return 0, false
+	}
+	change, ok := figures.OpenInterestChange[window]
+	return change, ok
+}
 
 // Alert is the JSON shape of an alert, shared with the frontend.
 type Alert struct {
-	ID              string     `json:"id"`
-	Symbol          string     `json:"symbol"`
+	ID     string `json:"id"`
+	Symbol string `json:"symbol"`
+	// Metric is what the alert watches; Price is the level in its unit.
+	Metric          string     `json:"metric"`
 	Condition       string     `json:"condition"`
 	Price           float64    `json:"price"`
 	Frequency       string     `json:"frequency"`
@@ -73,6 +122,7 @@ type Event struct {
 	ID          string    `json:"id"`
 	AlertID     *string   `json:"alertId"`
 	Symbol      string    `json:"symbol"`
+	Metric      string    `json:"metric"`
 	Condition   string    `json:"condition"`
 	Level       float64   `json:"level"`
 	Price       float64   `json:"price"`
@@ -84,7 +134,7 @@ type Event struct {
 // FromRow converts a stored alert to its JSON shape.
 func FromRow(row store.AlertRow) Alert {
 	return Alert{
-		ID: row.ID, Symbol: row.Symbol, Condition: row.Condition, Price: row.Price, Frequency: row.Frequency,
+		ID: row.ID, Symbol: row.Symbol, Metric: row.Metric, Condition: row.Condition, Price: row.Price, Frequency: row.Frequency,
 		Message: row.Message, Status: row.Status, TriggerCount: row.TriggerCount, LastTriggeredAt: row.LastTriggeredAt,
 		CreatedAt: row.CreatedAt,
 	}
@@ -93,33 +143,42 @@ func FromRow(row store.AlertRow) Alert {
 // EventFromRow converts a stored log entry to its JSON shape.
 func EventFromRow(row store.AlertEventRow) Event {
 	return Event{
-		ID: row.ID, AlertID: row.AlertID, Symbol: row.Symbol, Condition: row.Condition, Level: row.Level,
+		ID: row.ID, AlertID: row.AlertID, Symbol: row.Symbol, Metric: row.Metric, Condition: row.Condition, Level: row.Level,
 		Price: row.Price, Message: row.Message, Seen: row.Seen, TriggeredAt: row.TriggeredAt,
 	}
 }
 
 // CreateInput is the request body for a new alert.
 type CreateInput struct {
-	Symbol    string  `json:"symbol"`
+	Symbol string `json:"symbol"`
+	// Metric is optional; absent means the price.
+	Metric    string  `json:"metric"`
 	Condition string  `json:"condition"`
 	Price     float64 `json:"price"`
 	Frequency string  `json:"frequency"`
 	Message   string  `json:"message"`
 }
 
-// Normalize trims the note and upper-cases the symbol.
+// Normalize trims the note, upper-cases the symbol and makes the price the metric when none is given.
 func (in *CreateInput) Normalize() {
 	in.Symbol = strings.ToUpper(strings.TrimSpace(in.Symbol))
 	in.Message = strings.TrimSpace(in.Message)
+	if in.Metric == "" {
+		in.Metric = MetricPrice
+	}
 }
 
-// Validate returns every problem of the input; the symbol's existence is checked by the caller.
+// Validate returns every problem of the input; the symbol's existence, and for a derivatives metric
+// whether its base asset is recorded, are checked by the caller.
 func (in CreateInput) Validate() []apierror.FieldIssue {
 	var issues []apierror.FieldIssue
+	if in.Metric != "" && !ValidMetric(in.Metric) {
+		issues = append(issues, apierror.FieldIssue{Field: "metric", Code: security.IssueInvalidValue})
+	}
 	if !conditions[in.Condition] {
 		issues = append(issues, apierror.FieldIssue{Field: "condition", Code: security.IssueInvalidValue})
 	}
-	if !validPrice(in.Price) {
+	if !validLevel(in.Metric, in.Price) {
 		issues = append(issues, apierror.FieldIssue{Field: "price", Code: security.IssueInvalidValue})
 	}
 	if !frequencies[in.Frequency] {
@@ -131,7 +190,8 @@ func (in CreateInput) Validate() []apierror.FieldIssue {
 	return issues
 }
 
-// UpdateInput is the request body for changing an alert; absent fields stay unchanged.
+// UpdateInput is the request body for changing an alert; absent fields stay unchanged. What an
+// alert watches cannot change.
 type UpdateInput struct {
 	Condition *string  `json:"condition"`
 	Price     *float64 `json:"price"`
@@ -140,13 +200,13 @@ type UpdateInput struct {
 	Active    *bool    `json:"active"`
 }
 
-// Validate returns every problem of the input.
-func (in *UpdateInput) Validate() []apierror.FieldIssue {
+// Validate returns every problem of the input for an alert that watches metric.
+func (in *UpdateInput) Validate(metric string) []apierror.FieldIssue {
 	var issues []apierror.FieldIssue
 	if in.Condition != nil && !conditions[*in.Condition] {
 		issues = append(issues, apierror.FieldIssue{Field: "condition", Code: security.IssueInvalidValue})
 	}
-	if in.Price != nil && !validPrice(*in.Price) {
+	if in.Price != nil && !validLevel(metric, *in.Price) {
 		issues = append(issues, apierror.FieldIssue{Field: "price", Code: security.IssueInvalidValue})
 	}
 	if in.Frequency != nil && !frequencies[*in.Frequency] {
@@ -181,8 +241,15 @@ func (in UpdateInput) Changes() store.AlertChanges {
 	return changes
 }
 
-func validPrice(price float64) bool {
-	return !math.IsNaN(price) && !math.IsInf(price, 0) && price > 0 && price < maxPrice
+// validLevel checks a level: a price above zero, or a figure in percent that may be zero or negative.
+func validLevel(metric string, level float64) bool {
+	if math.IsNaN(level) || math.IsInf(level, 0) {
+		return false
+	}
+	if WatchesDerivatives(metric) {
+		return level > -maxFigure && level < maxFigure
+	}
+	return level > 0 && level < maxPrice
 }
 
 func messageIssue(message string) string {

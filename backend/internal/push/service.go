@@ -60,6 +60,7 @@ type Message struct {
 	Kind      string    `json:"kind"`
 	ID        string    `json:"id,omitempty"`
 	Symbol    string    `json:"symbol,omitempty"`
+	Metric    string    `json:"metric,omitempty"`
 	Condition string    `json:"condition,omitempty"`
 	Level     float64   `json:"level,omitempty"`
 	Price     float64   `json:"price,omitempty"`

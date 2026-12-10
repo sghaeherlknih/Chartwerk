@@ -32,10 +32,11 @@ const (
 	eventAlertStreamEnded   = "alerts.client_stream_ended"
 	alertStreamEventName    = "alert"
 	alertStreamConnectedMsg = ": connected\n\n"
+	fieldMetric             = "metric"
 )
 
-// AlertsHandler serves the price alerts of the signed-in user under /api/v1/alerts. Every query
-// is scoped to the user from the session (object-level authorization).
+// AlertsHandler serves the alerts of the signed-in user under /api/v1/alerts. Every query is
+// scoped to the user from the session (object-level authorization).
 type AlertsHandler struct {
 	store   *store.Store
 	market  symbolCatalog
@@ -44,6 +45,8 @@ type AlertsHandler struct {
 	logger  *logging.Logger
 	streams *streamLimiter
 	limit   int
+	// recorded tells whether a base asset's derivatives are recorded; nil: none are.
+	recorded alerts.RecordedAssets
 }
 
 // symbolCatalog checks that an alert's symbol exists (market.Markets: crypto pairs and, with
@@ -65,6 +68,13 @@ func NewAlertsHandler(st *store.Store, markets symbolCatalog, engine *alerts.Eng
 	}
 }
 
+// WithDerivatives lets users create alerts on the derivatives figures of the base assets recorded
+// reports as recorded.
+func (h *AlertsHandler) WithDerivatives(recorded alerts.RecordedAssets) *AlertsHandler {
+	h.recorded = recorded
+	return h
+}
+
 // List returns all alerts of the user, newest first.
 func (h *AlertsHandler) List(w http.ResponseWriter, r *http.Request) {
 	principal, ok := h.principal(w, r)
@@ -83,7 +93,8 @@ func (h *AlertsHandler) List(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, h.logger, http.StatusOK, map[string]any{"items": items})
 }
 
-// Create stores a new active alert on a symbol of the catalog.
+// Create stores a new active alert on a symbol of the catalog; one on a derivatives figure only for
+// a crypto pair whose base asset is recorded.
 func (h *AlertsHandler) Create(w http.ResponseWriter, r *http.Request) {
 	principal, ok := h.principal(w, r)
 	if !ok {
@@ -102,13 +113,18 @@ func (h *AlertsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		rejectFields(w, r, h.logger, issues)
 		return
 	}
-	if _, err := h.market.Symbol(r.Context(), input.Symbol); err != nil {
+	info, err := h.market.Symbol(r.Context(), input.Symbol)
+	if err != nil {
 		if errors.Is(err, market.ErrUnknownSymbol) {
 			rejectFields(w, r, h.logger, []apierror.FieldIssue{{Field: fieldSymbol, Code: security.IssueInvalidValue}})
 			return
 		}
 		logInternalError(h.logger, r, "check alert symbol", err)
 		apierror.Write(w, r, http.StatusServiceUnavailable, apierror.CodeMarketUnavailable, "Market data is temporarily unavailable.")
+		return
+	}
+	if alerts.WatchesDerivatives(input.Metric) && (info.AssetClass != market.AssetClassCrypto || h.recorded == nil || !h.recorded.Records(info.Base)) {
+		rejectFields(w, r, h.logger, []apierror.FieldIssue{{Field: fieldMetric, Code: security.IssueInvalidValue}})
 		return
 	}
 	count, err := h.store.Queries().CountAlerts(r.Context(), principal.UserID)
@@ -121,7 +137,7 @@ func (h *AlertsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	row, err := h.store.Queries().CreateAlert(r.Context(), principal.UserID, store.NewAlert{
-		Symbol: input.Symbol, Condition: input.Condition, Price: input.Price, Frequency: input.Frequency, Message: input.Message,
+		Symbol: input.Symbol, Metric: input.Metric, Condition: input.Condition, Price: input.Price, Frequency: input.Frequency, Message: input.Message,
 	})
 	if err != nil {
 		h.internalError(w, r, "create alert", err)
@@ -145,7 +161,17 @@ func (h *AlertsHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, h.logger, &input) {
 		return
 	}
-	if issues := input.Validate(); len(issues) > 0 {
+	// The level's range depends on what the alert watches, which cannot change.
+	current, err := h.store.Queries().GetAlert(r.Context(), principal.UserID, id)
+	if errors.Is(err, store.ErrNotFound) {
+		h.notFound(w, r)
+		return
+	}
+	if err != nil {
+		h.internalError(w, r, "get alert", err)
+		return
+	}
+	if issues := input.Validate(current.Metric); len(issues) > 0 {
 		rejectFields(w, r, h.logger, issues)
 		return
 	}

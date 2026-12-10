@@ -7,11 +7,13 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// AlertRow is a stored price alert.
+// AlertRow is a stored alert. Price is the level of the watched metric: a price, or a figure
+// of the pair's derivatives in percent.
 type AlertRow struct {
 	ID              string
 	UserID          string
 	Symbol          string
+	Metric          string
 	Condition       string
 	Price           float64
 	Frequency       string
@@ -25,7 +27,9 @@ type AlertRow struct {
 
 // NewAlert holds the fields of an alert to create.
 type NewAlert struct {
-	Symbol    string
+	Symbol string
+	// Metric is what the alert watches; empty means the price.
+	Metric    string
 	Condition string
 	Price     float64
 	Frequency string
@@ -46,6 +50,7 @@ type AlertEventRow struct {
 	ID          string
 	AlertID     *string
 	Symbol      string
+	Metric      string
 	Condition   string
 	Level       float64
 	Price       float64
@@ -54,21 +59,21 @@ type AlertEventRow struct {
 	TriggeredAt time.Time
 }
 
-const alertColumns = `id::text, user_id::text, symbol, condition, price, frequency, message, status,
+const alertColumns = `id::text, user_id::text, symbol, metric, condition, price, frequency, message, status,
 	trigger_count, last_triggered_at, created_at, updated_at`
 
-const alertEventColumns = `id::text, alert_id::text, symbol, condition, level, price, message, seen, triggered_at`
+const alertEventColumns = `id::text, alert_id::text, symbol, metric, condition, level, price, message, seen, triggered_at`
 
 func scanAlert(row pgx.Row) (AlertRow, error) {
 	var alert AlertRow
-	err := row.Scan(&alert.ID, &alert.UserID, &alert.Symbol, &alert.Condition, &alert.Price, &alert.Frequency,
+	err := row.Scan(&alert.ID, &alert.UserID, &alert.Symbol, &alert.Metric, &alert.Condition, &alert.Price, &alert.Frequency,
 		&alert.Message, &alert.Status, &alert.TriggerCount, &alert.LastTriggeredAt, &alert.CreatedAt, &alert.UpdatedAt)
 	return alert, err
 }
 
 func scanAlertEvent(row pgx.Row) (AlertEventRow, error) {
 	var event AlertEventRow
-	err := row.Scan(&event.ID, &event.AlertID, &event.Symbol, &event.Condition, &event.Level, &event.Price,
+	err := row.Scan(&event.ID, &event.AlertID, &event.Symbol, &event.Metric, &event.Condition, &event.Level, &event.Price,
 		&event.Message, &event.Seen, &event.TriggeredAt)
 	return event, err
 }
@@ -107,15 +112,24 @@ func (q *Queries) CountAlerts(ctx context.Context, userID string) (int, error) {
 // CreateAlert stores a new, active alert for the user.
 func (q *Queries) CreateAlert(ctx context.Context, userID string, alert NewAlert) (AlertRow, error) {
 	row := q.db.QueryRow(ctx, `
-		INSERT INTO alerts (user_id, symbol, condition, price, frequency, message)
-		VALUES ($1::uuid, $2, $3, $4, $5, $6)
+		INSERT INTO alerts (user_id, symbol, metric, condition, price, frequency, message)
+		VALUES ($1::uuid, $2, coalesce(nullif($3, ''), 'price'), $4, $5, $6, $7)
 		RETURNING `+alertColumns,
-		userID, alert.Symbol, alert.Condition, alert.Price, alert.Frequency, alert.Message)
+		userID, alert.Symbol, alert.Metric, alert.Condition, alert.Price, alert.Frequency, alert.Message)
 	created, err := scanAlert(row)
 	if err != nil {
 		return AlertRow{}, translateError(err, "create alert")
 	}
 	return created, nil
+}
+
+// GetAlert returns one of the user's alerts; ErrNotFound if the user has none with this id.
+func (q *Queries) GetAlert(ctx context.Context, userID, id string) (AlertRow, error) {
+	alert, err := scanAlert(q.db.QueryRow(ctx, `SELECT `+alertColumns+` FROM alerts WHERE id = $1::uuid AND user_id = $2::uuid`, id, userID))
+	if err != nil {
+		return AlertRow{}, translateError(err, "get alert")
+	}
+	return alert, nil
 }
 
 // UpdateAlert changes one of the user's alerts; ErrNotFound if the user has none with this id.
@@ -175,10 +189,10 @@ func (q *Queries) ActiveAlerts(ctx context.Context, limit int) ([]AlertRow, erro
 	return alerts, nil
 }
 
-// FireAlert records that an alert fired at price: a one-time alert becomes "triggered", a
-// repeating one stays active. It only fires an alert that is still active, unchanged since
-// `version` (its updated_at), owned by an enabled user and not fired within `cooldown`;
-// otherwise it returns ErrNotFound. Run it inside InTx together with PruneAlertEvents.
+// FireAlert records that an alert fired at price (the watched metric's value): a one-time alert
+// becomes "triggered", a repeating one stays active. It only fires an alert that is still active,
+// unchanged since `version` (its updated_at), owned by an enabled user and not fired within
+// `cooldown`; otherwise it returns ErrNotFound. Run it inside InTx together with PruneAlertEvents.
 func (q *Queries) FireAlert(ctx context.Context, id string, version time.Time, price float64, cooldown time.Duration) (AlertRow, AlertEventRow, error) {
 	row := q.db.QueryRow(ctx, `
 		UPDATE alerts SET
@@ -195,10 +209,10 @@ func (q *Queries) FireAlert(ctx context.Context, id string, version time.Time, p
 		return AlertRow{}, AlertEventRow{}, translateError(err, "fire alert")
 	}
 	event, err := scanAlertEvent(q.db.QueryRow(ctx, `
-		INSERT INTO alert_events (alert_id, user_id, symbol, condition, level, price, message)
-		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7)
+		INSERT INTO alert_events (alert_id, user_id, symbol, metric, condition, level, price, message)
+		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8)
 		RETURNING `+alertEventColumns,
-		alert.ID, alert.UserID, alert.Symbol, alert.Condition, alert.Price, price, alert.Message))
+		alert.ID, alert.UserID, alert.Symbol, alert.Metric, alert.Condition, alert.Price, price, alert.Message))
 	if err != nil {
 		return AlertRow{}, AlertEventRow{}, translateError(err, "log fired alert")
 	}

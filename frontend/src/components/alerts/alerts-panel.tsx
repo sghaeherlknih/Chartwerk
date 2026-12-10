@@ -10,8 +10,9 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useAlerts } from "@/features/alerts/alerts-provider";
-import { formatAlertPrice, formatAlertTime } from "@/features/alerts/format";
+import { formatAlertTime } from "@/features/alerts/format";
 import type { Alert, AlertEvent } from "@/features/alerts/types";
+import { useAlertText } from "@/features/alerts/use-alert-text";
 import { ROUTES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
@@ -81,7 +82,7 @@ function TabButton({ selected, onClick, children }: { selected: boolean; onClick
 
 function AlertList({ onEdit, onCreate }: { onEdit: (alert: Alert) => void; onCreate: () => void }) {
   const t = useTranslations("alerts");
-  const locale = useLocale();
+  const text = useAlertText();
   const { alerts, update, remove, loaded } = useAlerts();
   const [failed, setFailed] = useState<string | null>(null);
 
@@ -113,13 +114,14 @@ function AlertList({ onEdit, onCreate }: { onEdit: (alert: Alert) => void; onCre
       ) : null}
       <ul aria-label={t("listLabel")} className="divide-y">
         {alerts.map((alert) => {
-          const description = `${alert.symbol} ${t(`conditions.${alert.condition}`)} ${formatAlertPrice(alert.price, locale)}`;
+          const description = text.title(alert.symbol, alert.metric, alert.condition, alert.price);
+          const metric = text.metricName(alert.metric);
           return (
             <li key={alert.id} className={cn("grid gap-1 px-3 py-2 text-sm", alert.status !== "active" && "text-muted-foreground")}>
               <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate">
-                  <span className="font-mono font-semibold text-foreground">{alert.symbol}</span> {t(`conditions.${alert.condition}`)}{" "}
-                  <span className="font-mono">{formatAlertPrice(alert.price, locale)}</span>
+                  <span className="font-mono font-semibold text-foreground">{alert.symbol}</span> {metric ? `${metric} ` : ""}
+                  {t(`conditions.${alert.condition}`)} <span className="font-mono">{text.level(alert.metric, alert.price)}</span>
                 </span>
                 <StatusBadge status={alert.status} />
               </div>
@@ -187,17 +189,20 @@ function EventLog() {
 
 function EventItem({ event, locale }: { event: AlertEvent; locale: string }) {
   const t = useTranslations("alerts");
+  const text = useAlertText();
+  const metric = text.metricName(event.metric);
   return (
     <li className="grid gap-0.5 px-3 py-2 text-sm">
       <span className="flex items-center gap-2">
         {!event.seen ? <span aria-label={t("unseen")} className="size-1.5 shrink-0 bg-primary" /> : null}
         <span className="font-mono font-semibold">{event.symbol}</span>
         <span className="truncate">
-          {t(`conditions.${event.condition}`)} <span className="font-mono">{formatAlertPrice(event.level, locale)}</span>
+          {metric ? `${metric} ` : ""}
+          {t(`conditions.${event.condition}`)} <span className="font-mono">{text.level(event.metric, event.level)}</span>
         </span>
       </span>
       <span className="font-mono text-xs text-muted-foreground">
-        {formatAlertTime(event.triggeredAt, locale)} · {t("toastPrice", { price: formatAlertPrice(event.price, locale) })}
+        {formatAlertTime(event.triggeredAt, locale)} · {text.value(event.metric, event.price)}
       </span>
       {event.message ? <span className="text-xs break-words">{event.message}</span> : null}
     </li>

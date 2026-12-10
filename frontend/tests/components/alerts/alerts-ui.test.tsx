@@ -6,7 +6,7 @@ import { AlertDialog } from "@/components/alerts/alert-dialog";
 import { AlertToasts, TOAST_DURATION } from "@/components/alerts/alert-toasts";
 import { AlertsPanel } from "@/components/alerts/alerts-panel";
 import { AlertsProvider } from "@/features/alerts/alerts-provider";
-import { formatAlertPrice } from "@/features/alerts/format";
+import { formatAlertLevel, formatAlertPrice } from "@/features/alerts/format";
 import { FakeEventSource } from "../../support/event-source";
 import { errorResponse, mockFetchWith, renderWithIntl } from "../../support/render";
 import { ALERT, alertBackend, EVENT } from "../../support/alerts";
@@ -35,6 +35,13 @@ describe("alerts UI", () => {
   it("formats prices of any precision", () => {
     expect(formatAlertPrice(106000, "de")).toBe("106.000,00");
     expect(formatAlertPrice(0.00001234, "de")).toBe("0,00001234");
+  });
+
+  it("formats the level of a figure in percent and that of a price as a price", () => {
+    expect(formatAlertLevel(0.0125, "funding", "de")).toBe("0,0125 %");
+    expect(formatAlertLevel(-5, "openInterestChange1h", "en")).toBe("-5.00 %");
+    expect(formatAlertLevel(106000, "price", "de")).toBe("106.000,00");
+    expect(formatAlertLevel(106000, undefined, "de"), "alerts without a metric watch the price").toBe("106.000,00");
   });
 
   it("shows a toast for a fired alert that closes after a while", async () => {
@@ -75,11 +82,118 @@ describe("alerts UI", () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({
       symbol: "BTCUSDT",
+      metric: "price",
       condition: "crossingDown",
       price: 61234.57,
       frequency: "once",
       message: "Unterstützung",
     });
+  });
+
+  it("creates an alert on a derivatives figure, with a level in percent that may be negative", async () => {
+    const calls = alertBackend([]);
+    const onOpenChange = vi.fn();
+    renderWithIntl(
+      <AlertsProvider>
+        <AlertDialog open onOpenChange={onOpenChange} defaults={{ symbol: "BTCUSDT", price: 61234.567, precision: 2 }} />
+      </AlertsProvider>,
+    );
+    const user = userEvent.setup();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: de.alerts.metric }), de.alerts.metrics.funding);
+    expect(screen.getByRole("textbox", { name: de.alerts.level }), "a usual level to start from").toHaveValue("0.05");
+    expect(screen.getByText(de.alerts.metricHint)).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox", { name: de.alerts.metric }), de.alerts.metrics.openInterestChange4h);
+    await user.selectOptions(screen.getByRole("combobox", { name: de.alerts.condition }), de.alerts.conditions.below);
+    await user.clear(screen.getByRole("textbox", { name: de.alerts.level }));
+    await user.type(screen.getByRole("textbox", { name: de.alerts.level }), "-7,5");
+    await user.click(screen.getByRole("button", { name: de.alerts.create }));
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(calls.find((call) => call.method === "POST")?.body).toEqual({
+      symbol: "BTCUSDT",
+      metric: "openInterestChange4h",
+      condition: "below",
+      price: -7.5,
+      frequency: "once",
+      message: "",
+    });
+  });
+
+  it("goes back to the chart's price when the price is chosen again", async () => {
+    alertBackend([]);
+    renderWithIntl(
+      <AlertsProvider>
+        <AlertDialog open onOpenChange={vi.fn()} defaults={{ symbol: "BTCUSDT", price: 61234.567, precision: 2 }} />
+      </AlertsProvider>,
+    );
+    const user = userEvent.setup();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: de.alerts.metric }), de.alerts.metrics.funding);
+    await user.selectOptions(screen.getByRole("combobox", { name: de.alerts.metric }), de.alerts.metrics.price);
+
+    expect(screen.getByRole("textbox", { name: de.alerts.price })).toHaveValue("61234.57");
+  });
+
+  it("says when the pair's derivatives are not recorded", async () => {
+    mockFetchWith((call) =>
+      call.method === "POST" ? errorResponse(400, "request.validation_failed", [{ field: "metric", code: "invalid_value" }]) : new Response(JSON.stringify({ items: [], unseen: 0 }), { status: 200, headers: { "Content-Type": "application/json" } }),
+    );
+    renderWithIntl(
+      <AlertsProvider>
+        <AlertDialog open onOpenChange={vi.fn()} defaults={{ symbol: "SOLUSDT", price: 150 }} />
+      </AlertsProvider>,
+    );
+    const user = userEvent.setup();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: de.alerts.metric }), de.alerts.metrics.funding);
+    await user.click(screen.getByRole("button", { name: de.alerts.create }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(de.alerts.metricUnavailable);
+  });
+
+  it("edits an alert on a figure without changing what it watches", async () => {
+    const figure = { ...ALERT, metric: "funding" as const, condition: "above" as const, price: 0.05 };
+    const calls = alertBackend([figure]);
+    renderWithIntl(
+      <AlertsProvider>
+        <AlertDialog open onOpenChange={vi.fn()} alert={figure} />
+      </AlertsProvider>,
+    );
+    const user = userEvent.setup();
+
+    expect(screen.getByRole("combobox", { name: de.alerts.metric })).toBeDisabled();
+    await user.clear(screen.getByRole("textbox", { name: de.alerts.level }));
+    await user.type(screen.getByRole("textbox", { name: de.alerts.level }), "-0,01");
+    await user.click(screen.getByRole("button", { name: de.alerts.save }));
+
+    await waitFor(() => expect(calls.some((call) => call.method === "PATCH")).toBe(true));
+    expect(calls.find((call) => call.method === "PATCH")?.body).toEqual({ condition: "above", price: -0.01, frequency: "once", message: "Ausbruch" });
+  });
+
+  it("shows alerts on figures in percent in the list, the log and the toast", async () => {
+    const figure = { ...ALERT, metric: "funding" as const, condition: "above" as const, price: 0.05 };
+    const fired = { ...EVENT, metric: "funding" as const, condition: "above" as const, level: 0.05, price: 0.0612 };
+    alertBackend([figure], [fired]);
+    renderWithIntl(
+      <AlertsProvider>
+        <AlertsPanel onClose={vi.fn()} onCreate={vi.fn()} onEdit={vi.fn()} />
+        <AlertToasts />
+      </AlertsProvider>,
+    );
+    const user = userEvent.setup();
+
+    const list = await screen.findByRole("list", { name: de.alerts.listLabel });
+    expect(list).toHaveTextContent("BTCUSDT Funding über 0,05 %");
+    expect(within(list).getByRole("button", { name: "BTCUSDT Funding über 0,05 % pausieren" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /Protokoll/ }));
+    expect(screen.getByRole("list", { name: de.alerts.tabLog })).toHaveTextContent("Wert 0,0612 %");
+
+    act(() => alertStream().emit("alert", { event: fired, alert: figure }));
+
+    const toast = screen.getAllByRole("alert").find((element) => element.textContent?.includes("Funding"))!;
+    expect(toast).toHaveTextContent("BTCUSDT Funding über 0,05 %");
+    expect(toast).toHaveTextContent("Wert 0,0612 %");
   });
 
   it("shows field errors from the backend", async () => {

@@ -12,12 +12,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"backend/internal/config"
+	"backend/internal/testsupport/fakemarket"
 	"backend/internal/testsupport/testserver"
 )
 
 type alertJSON struct {
 	ID           string  `json:"id"`
 	Symbol       string  `json:"symbol"`
+	Metric       string  `json:"metric"`
 	Condition    string  `json:"condition"`
 	Price        float64 `json:"price"`
 	Frequency    string  `json:"frequency"`
@@ -54,7 +57,7 @@ func TestAlertsCanBeCreatedPausedResumedAndDeleted(t *testing.T) {
 	_, admin, _ := marketServer(t)
 
 	alert := createAlert(t, admin, newAlertBody(106))
-	assert.Equal(t, alertJSON{ID: alert.ID, Symbol: "BTCUSDT", Condition: "crossingUp", Price: 106, Frequency: "once", Message: "Ausbruch", Status: "active"}, alert)
+	assert.Equal(t, alertJSON{ID: alert.ID, Symbol: "BTCUSDT", Metric: "price", Condition: "crossingUp", Price: 106, Frequency: "once", Message: "Ausbruch", Status: "active"}, alert)
 	assert.Equal(t, []alertJSON{alert}, listAlerts(t, admin))
 
 	paused := admin.Do(http.MethodPatch, "/api/v1/alerts/"+alert.ID, map[string]any{"active": false})
@@ -91,6 +94,50 @@ func TestAlertInputIsValidated(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, unknown.Status, "unknown fields are refused")
 	badID := admin.Do(http.MethodPatch, "/api/v1/alerts/not-a-uuid", map[string]any{"active": true})
 	assert.Equal(t, http.StatusNotFound, badID.Status)
+}
+
+func TestAlertsOnDerivativesFiguresNeedARecordedBaseAsset(t *testing.T) {
+	provider := fakemarket.New(t)
+	server := testserver.NewServerWith(t, func(cfg *config.Config) {
+		cfg.Market.RESTURL = provider.REST.URL
+		cfg.Market.StreamURL = provider.StreamURL()
+		cfg.Market.DerivativesAssets = []string{"BTC"}
+	})
+	admin := server.AdminClient()
+
+	funding := createAlert(t, admin, map[string]any{"symbol": "BTCUSDT", "metric": "funding", "condition": "crossingUp", "price": 0.01, "frequency": "once"})
+	assert.Equal(t, "funding", funding.Metric)
+	falling := createAlert(t, admin, map[string]any{"symbol": "BTCUSDT", "metric": "openInterestChange1h", "condition": "below", "price": -5, "frequency": "everyTime"})
+	assert.Equal(t, -5.0, falling.Price, "a figure's level may be negative")
+
+	cases := map[string]map[string]any{
+		"an asset that is not recorded": {"symbol": "ETHUSDT", "metric": "funding", "condition": "above", "price": 0.01, "frequency": "once"},
+		"an unknown metric":             {"symbol": "BTCUSDT", "metric": "volume", "condition": "above", "price": 1, "frequency": "once"},
+	}
+	for name, body := range cases {
+		response := admin.Do(http.MethodPost, "/api/v1/alerts", body)
+		assert.Equal(t, http.StatusBadRequest, response.Status, name)
+		assert.Contains(t, string(response.Body), `"field":"metric"`, name)
+	}
+	tooHigh := admin.Do(http.MethodPost, "/api/v1/alerts", map[string]any{"symbol": "BTCUSDT", "metric": "funding", "condition": "above", "price": 1000, "frequency": "once"})
+	assert.Contains(t, string(tooHigh.Body), `"field":"price"`)
+
+	moved := admin.Do(http.MethodPatch, "/api/v1/alerts/"+funding.ID, map[string]any{"price": -0.02})
+	require.Equal(t, http.StatusOK, moved.Status, string(moved.Body))
+	assert.Contains(t, string(moved.Body), `"price":-0.02`)
+	price := createAlert(t, admin, newAlertBody(106))
+	negative := admin.Do(http.MethodPatch, "/api/v1/alerts/"+price.ID, map[string]any{"price": -0.02})
+	assert.Equal(t, http.StatusBadRequest, negative.Status, "a price stays above zero")
+	assert.Contains(t, string(negative.Body), `"field":"price"`)
+}
+
+func TestAlertsOnDerivativesFiguresAreRefusedWhileNothingIsRecorded(t *testing.T) {
+	_, admin, _ := marketServer(t)
+
+	response := admin.Do(http.MethodPost, "/api/v1/alerts", map[string]any{"symbol": "BTCUSDT", "metric": "funding", "condition": "above", "price": 0.01, "frequency": "once"})
+
+	assert.Equal(t, http.StatusBadRequest, response.Status)
+	assert.Contains(t, string(response.Body), `"field":"metric"`)
 }
 
 func TestOtherUsersCanNeitherSeeNorChangeAnAlert(t *testing.T) {

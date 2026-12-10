@@ -8,6 +8,8 @@ const TEXT_KEYS = [
   "appName",
   "alertTitle",
   "alertBody",
+  "metricAlertTitle",
+  "metricAlertBody",
   "fillTitle",
   "fillBody",
   "fillResult",
@@ -48,6 +50,7 @@ export function workerMessages(messages: Messages): ServiceWorkerMessages {
     ...picked,
     sides: texts(messages, ["push", "sw", "sides"]),
     conditions: texts(messages, ["alerts", "conditions"]),
+    metrics: texts(messages, ["alerts", "metricNames"]),
     reasons: texts(messages, ["paper", "reasons"]),
     types: texts(messages, ["paper", "types"]),
   };

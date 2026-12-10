@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -46,6 +47,49 @@ func TestCreateInputRejectsInvalidValues(t *testing.T) {
 	assert.Equal(t, "invalid_value", fields(CreateInput{Condition: ConditionAbove, Price: 1, Frequency: FrequencyOnce, Message: "a\nb"}.Validate())["message"])
 }
 
+func TestCreateInputTakesTheLevelOfADerivativesFigureInPercent(t *testing.T) {
+	input := CreateInput{Symbol: "btcusdt", Condition: ConditionBelow, Price: -0.01, Frequency: FrequencyOnce}
+	input.Normalize()
+	assert.Equal(t, MetricPrice, input.Metric, "absent means the price")
+	assert.Contains(t, fields(input.Validate()), "price", "a price is above zero")
+
+	for _, metric := range []string{MetricFunding, MetricOpenInterestChange1h, MetricOpenInterestChange4h, MetricOpenInterestChange24h} {
+		for _, level := range []float64{-0.01, 0, 999.9, -999.9} {
+			assert.Empty(t, CreateInput{Metric: metric, Condition: ConditionAbove, Price: level, Frequency: FrequencyOnce}.Validate(), metric, level)
+		}
+		for _, level := range []float64{1000, -1000, math.NaN(), math.Inf(-1)} {
+			assert.Contains(t, fields(CreateInput{Metric: metric, Condition: ConditionAbove, Price: level, Frequency: FrequencyOnce}.Validate()), "price", metric, level)
+		}
+	}
+	assert.Equal(t, "invalid_value", fields(CreateInput{Metric: "volume", Condition: ConditionAbove, Price: 1, Frequency: FrequencyOnce}.Validate())["metric"])
+}
+
+func TestUpdateInputChecksTheLevelForWhatTheAlertWatches(t *testing.T) {
+	level := -5.0
+	input := UpdateInput{Price: &level}
+
+	assert.Empty(t, input.Validate(MetricOpenInterestChange1h))
+	assert.Equal(t, "invalid_value", fields(input.Validate(MetricPrice))["price"])
+}
+
+func TestFigureOfReadsTheWatchedFigure(t *testing.T) {
+	funding := 0.0125
+	figures := market.DerivativesFigures{Funding: &funding, OpenInterestChange: map[time.Duration]float64{time.Hour: -5.5}}
+
+	value, ok := FigureOf(figures, MetricFunding)
+	assert.True(t, ok)
+	assert.Equal(t, 0.0125, value)
+	value, ok = FigureOf(figures, MetricOpenInterestChange1h)
+	assert.True(t, ok)
+	assert.Equal(t, -5.5, value)
+	_, ok = FigureOf(figures, MetricOpenInterestChange24h)
+	assert.False(t, ok, "no reading a day back")
+	_, ok = FigureOf(market.DerivativesFigures{}, MetricFunding)
+	assert.False(t, ok, "no venue reports funding")
+	_, ok = FigureOf(figures, MetricPrice)
+	assert.False(t, ok)
+}
+
 func TestUpdateInputChangesStatusLikeEditingAnAlert(t *testing.T) {
 	yes, no := true, false
 	price := 70000.0
@@ -55,7 +99,7 @@ func TestUpdateInputChangesStatusLikeEditingAnAlert(t *testing.T) {
 	resumed := UpdateInput{Active: &yes}
 	repriced := UpdateInput{Price: &price}
 	renamed := UpdateInput{Message: &message}
-	require.Empty(t, renamed.Validate())
+	require.Empty(t, renamed.Validate(MetricPrice))
 
 	assert.Equal(t, StatusPaused, *paused.Changes().Status)
 	assert.Equal(t, StatusActive, *resumed.Changes().Status)
