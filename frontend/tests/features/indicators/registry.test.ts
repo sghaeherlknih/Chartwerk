@@ -54,6 +54,14 @@ describe("sanitizeIndicatorConfig", () => {
     expect(config?.plots.value).toEqual({ color: "#a78bfa", width: 2 });
   });
 
+  it("keeps a choice only among its options", () => {
+    const unit = (value: unknown) => sanitizeIndicatorConfig({ id: "abc", type: "openInterestAll", inputs: { unit: value } })?.inputs.unit;
+
+    expect(unit("quote")).toBe("quote");
+    expect(unit("usd")).toBe("base");
+    expect(unit(1)).toBe("base");
+  });
+
   it("keeps a valid pane choice of indicators below the chart only", () => {
     const pane = (type: string, value: unknown) => sanitizeIndicatorConfig({ id: "abc", type, pane: value })?.pane;
 
@@ -88,6 +96,12 @@ describe("computeIndicator and labels", () => {
   it("builds a short label from the inputs", () => {
     expect(indicatorLabel(createIndicatorConfig(bollinger, "abc"), "BB")).toBe("BB 20 2 close");
   });
+
+  it("leaves choices out of the label; the legend's remark names them", () => {
+    const interest = { ...createIndicatorConfig(findIndicator("openInterestAll")!, "abc"), inputs: { unit: "quote" } };
+
+    expect(indicatorLabel(interest, "OI alle Börsen")).toBe("OI alle Börsen");
+  });
 });
 
 describe("translations", () => {
@@ -96,6 +110,7 @@ describe("translations", () => {
       const block = messages.indicators as unknown as {
         types: Record<string, { short: string; name: string }>;
         inputs: Record<string, string>;
+        choices: Record<string, Record<string, string>>;
         plots: Record<string, string>;
         categories: Record<string, string>;
       };
@@ -104,6 +119,9 @@ describe("translations", () => {
         expect(block.types[definition.type]?.name, definition.type).toBeTruthy();
         expect(block.categories[definition.category], definition.category).toBeTruthy();
         definition.inputs.forEach((input) => expect(block.inputs[input.key], input.key).toBeTruthy());
+        for (const input of definition.inputs) {
+          if (input.kind === "choice") input.options.forEach((option) => expect(block.choices[input.key]?.[option], `${input.key}.${option}`).toBeTruthy());
+        }
         definition.plots.forEach((plot) => expect(block.plots[plot.key], plot.key).toBeTruthy());
       }
     });

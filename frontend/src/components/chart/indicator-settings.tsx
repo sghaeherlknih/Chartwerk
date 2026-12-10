@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SOURCES } from "@/features/indicators/math";
 import { createIndicatorConfig, findIndicator } from "@/features/indicators/registry";
-import { PANE_CHOICES, type IndicatorConfig, type InputDefinition, type PaneChoice, type PlotStyleConfig } from "@/features/indicators/types";
+import { PANE_CHOICES, type IndicatorConfig, type IndicatorInputDefinition, type PaneChoice, type PlotStyleConfig } from "@/features/indicators/types";
 
 type IndicatorSettingsProps = {
   config: IndicatorConfig | null;
@@ -60,7 +60,7 @@ function SettingsForm({ config, onClose, onSave }: { config: IndicatorConfig; on
     for (const input of definition!.inputs) {
       const parsed = parseInput(input, inputs[input.key] ?? "");
       if (parsed === null) {
-        nextErrors[input.key] = input.kind === "source" ? tFields("invalid_value") : t("range", { min: input.min, max: input.max });
+        nextErrors[input.key] = input.kind === "source" || input.kind === "choice" ? tFields("invalid_value") : t("range", { min: input.min, max: input.max });
       } else {
         nextInputs[input.key] = parsed;
       }
@@ -81,7 +81,7 @@ function SettingsForm({ config, onClose, onSave }: { config: IndicatorConfig; on
         <fieldset className="grid gap-4">
           <legend className="eyebrow mb-3">{t("inputsHeading")}</legend>
           {definition.inputs.map((input) =>
-            input.kind === "source" ? (
+            input.kind === "source" || input.kind === "choice" ? (
               <div key={input.key} className="grid gap-2">
                 <label htmlFor={`input-${input.key}`} className="eyebrow">
                   {t(`inputs.${input.key}`)}
@@ -92,9 +92,9 @@ function SettingsForm({ config, onClose, onSave }: { config: IndicatorConfig; on
                   onChange={(event) => setInputs({ ...inputs, [input.key]: event.target.value })}
                   className="h-11 border border-input bg-field px-3"
                 >
-                  {SOURCES.map((source) => (
-                    <option key={source} value={source}>
-                      {t(`sources.${source}`)}
+                  {(input.kind === "source" ? SOURCES : input.options).map((option) => (
+                    <option key={option} value={option}>
+                      {input.kind === "source" ? t(`sources.${option}`) : t(`choices.${input.key}.${option}`)}
                     </option>
                   ))}
                 </select>
@@ -189,9 +189,12 @@ function SettingsForm({ config, onClose, onSave }: { config: IndicatorConfig; on
 }
 
 /** Parses one input field; null when it is outside the definition's bounds. */
-export function parseInput(input: InputDefinition, raw: string): number | string | null {
+export function parseInput(input: IndicatorInputDefinition, raw: string): number | string | null {
   if (input.kind === "source") {
     return (SOURCES as readonly string[]).includes(raw) ? raw : null;
+  }
+  if (input.kind === "choice") {
+    return input.options.includes(raw) ? raw : null;
   }
   const value = Number(raw.replace(",", "."));
   if (raw.trim() === "" || !Number.isFinite(value) || value < input.min || value > input.max) {

@@ -29,7 +29,12 @@ const HOUR = 3600;
 const T0 = 1_800_014_400;
 const bar = (time: number): Candle => ({ time, open: 100, high: 101, low: 99, close: 100, volume: 2, buyVolume: 1 });
 const candles = Array.from({ length: 4 }, (_, i) => bar(T0 + i * HOUR));
-const context = { symbol: "BTCUSDT", interval: "1h", barSeconds: HOUR, candles, stock: false, base: "BTC" };
+const context = { symbol: "BTCUSDT", interval: "1h", barSeconds: HOUR, candles, stock: false, base: "BTC", quote: "USDT" };
+
+/** The indicator with some of its inputs changed, as the settings dialog would save it. */
+function withInputs(rendered: RenderedIndicator, inputs: Record<string, string>): RenderedIndicator {
+  return { ...rendered, config: { ...rendered.config, inputs: { ...rendered.config.inputs, ...inputs } } };
+}
 
 /** Answers like the backend for the listed perpetual (perpetual: "" means there is none). */
 function answer(call: FetchCall, perpetual = "BTCUSDT"): Response {
@@ -165,6 +170,64 @@ describe("useDerivatives", () => {
     expect(calls, "both indicators share one request").toHaveLength(1);
     const query = new URL(calls[0].url, "http://chartwerk.test").searchParams;
     expect([query.get("interval"), query.get("from")]).toEqual(["1h", String(T0)]);
+  });
+
+  it("scales funding to a year and shows open interest as its value when the settings ask for it", async () => {
+    mockFetchWith((call) => answer(call));
+    const indicators = [withInputs(indicator("funding"), { rate: "year" }), withInputs(indicator("openInterest"), { unit: "quote" }), withInputs(indicator("fundingAll"), { rate: "year" })];
+
+    const { result } = renderHook(() => useDerivatives(indicators, context), { wrapper });
+
+    await eventually(() => expect(result.current.every((rendered) => rendered.output.revision === "1")).toBe(true));
+    const [funding, interest, fundingAll] = result.current;
+    // -0.02 % per eight hours, three times a day for a year.
+    expect(funding.output.plots.value.map((value) => Number(value.toFixed(4)))).toEqual([-21.9, -21.9, -21.9, -21.9]);
+    expect(funding.note).toBe("Aufs Jahr gerechnet.");
+    // Every bar closes at 100 USDT.
+    expect(interest.output.plots.value).toEqual([100_000, 100_100, 100_200, 100_300]);
+    expect(interest.note).toBe("In USDT.");
+    expect(fundingAll.output.plots.value.map((value) => Number(value.toFixed(4)))).toEqual([NaN, -5.475, -10.95, -16.425]);
+    expect(fundingAll.note).toBe("3 Börsen, nach Open Interest gewichtet. Aufs Jahr gerechnet.");
+  });
+
+  it("shows how the open interest changed over the venues that reported on both bars", async () => {
+    // Binance moves, Bybit drops out on the last bar, OKX joins there: neither counts as a change.
+    const venues = [{ binance: 100, bybit: 30 }, { binance: 110, bybit: 30 }, { binance: 105, bybit: 33 }, { binance: 105, okx: 15 }];
+    mockFetchWith((call) => {
+      if (!call.url.startsWith("/api/v1/market/derivatives")) return answer(call);
+      const bars = candles.map((candle, i) => ({ time: candle.time, openInterest: Object.values(venues[i]).reduce((a, b) => a + b, 0), venues: venues[i], funding: null }));
+      return jsonResponse(200, { recorded: true, asset: "BTC", assets: ["BTC"], bars });
+    });
+    const indicators = [indicator("openInterestChange"), withInputs(indicator("openInterestChange"), { unit: "quote" })];
+
+    const { result } = renderHook(() => useDerivatives(indicators, context), { wrapper });
+
+    await eventually(() => expect(result.current.every((rendered) => rendered.output.revision === "1")).toBe(true));
+    const [inBase, inQuote] = result.current;
+    expect(inBase.output.plots.value).toEqual([NaN, 10, -2, 0]);
+    expect(inBase.output.colors?.value).toEqual([undefined, "#26a69a", "#ef5350", "#26a69a"]);
+    expect(inBase.note).toBe("Je Kerze, in BTC, über die Börsen, die in beiden Kerzen gemeldet haben. Bybit fehlt gerade.");
+    expect(inQuote.output.plots.value).toEqual([NaN, 1000, -200, 0]);
+  });
+
+  it("names the venues that dropped out of the newest bar", async () => {
+    mockFetchWith((call) => {
+      if (!call.url.startsWith("/api/v1/market/derivatives")) return answer(call);
+      const all = { binance: 100, bybit: 30, okx: 15 };
+      const bars = candles.map((candle, i) => {
+        const venues = i === candles.length - 1 ? { binance: 100 } : all;
+        return { time: candle.time, openInterest: Object.values(venues).reduce((a, b) => a + b, 0), venues, funding: 0.0001 };
+      });
+      return jsonResponse(200, { recorded: true, asset: "BTC", assets: ["BTC"], bars });
+    });
+    const indicators = [indicator("openInterestAll"), indicator("fundingAll")];
+
+    const { result } = renderHook(() => useDerivatives(indicators, context), { wrapper });
+
+    await eventually(() => expect(result.current.every((rendered) => rendered.output.revision === "1")).toBe(true));
+    const [interest, funding] = result.current;
+    expect(interest.note, "instead of when all were in").toBe("1 Börse, in BTC. Bybit und OKX fehlen gerade.");
+    expect(funding.note).toBe("1 Börse, nach Open Interest gewichtet. Bybit und OKX fehlen gerade.");
   });
 
   it("shows the annualised basis and the Coinbase premium in percent", async () => {

@@ -13,6 +13,11 @@ export type InputDefinition =
   | { key: string; kind: "float"; default: number; min: number; max: number; step: number }
   | { key: string; kind: "source"; default: Source };
 
+/** One of a few named options, e.g. the unit a value is shown in; offered in this order. Indicators only. */
+export type ChoiceInputDefinition = { key: string; kind: "choice"; default: string; options: readonly string[] };
+
+export type IndicatorInputDefinition = InputDefinition | ChoiceInputDefinition;
+
 export type PlotStyle = "line" | "histogram" | "dots";
 
 export type PlotDefinition = {
@@ -53,7 +58,7 @@ export type IndicatorDefinition = {
   category: IndicatorCategory;
   /** "overlay" draws on the price chart, "pane" in its own window below it. */
   placement: "overlay" | "pane";
-  inputs: InputDefinition[];
+  inputs: IndicatorInputDefinition[];
   plots: PlotDefinition[];
   bands?: BandDefinition[];
   /** Horizontal guide lines, e.g. 30 and 70 for the RSI. */

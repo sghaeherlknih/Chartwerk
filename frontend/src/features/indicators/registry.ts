@@ -89,6 +89,9 @@ function sanitizeInput(input: IndicatorDefinition["inputs"][number], value: unkn
   if (input.kind === "source") {
     return typeof value === "string" && (SOURCES as readonly string[]).includes(value) ? (value as Source) : input.default;
   }
+  if (input.kind === "choice") {
+    return typeof value === "string" && input.options.includes(value) ? value : input.default;
+  }
   const number = typeof value === "number" ? value : Number.NaN;
   if (!Number.isFinite(number) || number < input.min || number > input.max) {
     return input.default;
@@ -104,6 +107,10 @@ export function computeIndicator(config: IndicatorConfig, candles: readonly Cand
 
 /** Short legend label such as "SMA 20 close" or "MACD 12 26 9". */
 export function indicatorLabel(config: IndicatorConfig, shortName: string): string {
-  const values = Object.values(config.inputs).map(String);
+  // Choices (a unit, a period) are words of the settings, not values; the legend's remark names them.
+  const choices = new Set((findIndicator(config.type)?.inputs ?? []).filter((input) => input.kind === "choice").map((input) => input.key));
+  const values = Object.entries(config.inputs)
+    .filter(([key]) => !choices.has(key))
+    .map(([, value]) => String(value));
   return [shortName, ...values].join(" ");
 }

@@ -163,6 +163,46 @@ export function venuesPerBar(bars: readonly VenuesBar[], candles: readonly Candl
   });
 }
 
+/**
+ * The venues that reported on an earlier bar but not on the newest one, in the order of VENUES:
+ * an outage (or a contract a venue dropped), which makes the sum drop.
+ */
+export function missingVenues(rows: readonly (VenuesBar | null)[]): string[] {
+  const newest = rows.findLast((row) => row !== null);
+  if (!newest) {
+    return [];
+  }
+  const seen = new Set<string>();
+  for (const row of rows) {
+    Object.keys(row?.venues ?? {}).forEach((venue) => seen.add(venue));
+  }
+  return VENUES.filter((venue) => seen.has(venue) && !(venue in newest.venues));
+}
+
+/**
+ * How the open interest changed from the bar before, summed over the venues that reported on both:
+ * a venue joining or dropping out would otherwise look like positions opened or closed. NaN where
+ * one of the two bars has no reading; bars that share one reading change by 0.
+ */
+export function openInterestChanges(rows: readonly (VenuesBar | null)[]): number[] {
+  return rows.map((row, i) => {
+    const before = i > 0 ? rows[i - 1] : null;
+    if (!row || !before) {
+      return NaN;
+    }
+    let change = 0;
+    let shared = false;
+    for (const [venue, value] of Object.entries(row.venues)) {
+      const earlier = before.venues[venue];
+      if (earlier !== undefined) {
+        change += value - earlier;
+        shared = true;
+      }
+    }
+    return shared ? change : NaN;
+  });
+}
+
 /** Older entries followed by fresh ones; a fresh entry replaces the older one of the same time. */
 export function mergeByTime<T extends { time: number }>(older: readonly T[], fresh: readonly T[]): T[] {
   if (fresh.length === 0) {

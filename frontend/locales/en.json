@@ -628,6 +628,10 @@
         "short": "OI all venues",
         "name": "Open interest (all venues)"
       },
+      "openInterestChange": {
+        "short": "OI change all venues",
+        "name": "Open interest change (all venues)"
+      },
       "fundingAll": {
         "short": "Funding all venues",
         "name": "Funding rate (all venues, weighted by open interest)"
@@ -669,7 +673,9 @@
       "width": "Width (% of chart)",
       "days": "Lookback (days)",
       "contrast": "Contrast",
-      "minValue": "Minimum value"
+      "minValue": "Minimum value",
+      "unit": "Unit",
+      "rate": "Shown as"
     },
     "plots": {
       "value": "Value",
@@ -712,6 +718,16 @@
       "hlc3": "(H+L+C)/3",
       "ohlc4": "(O+H+L+C)/4",
       "volume": "Volume"
+    },
+    "choices": {
+      "unit": {
+        "base": "Base asset",
+        "quote": "Value in the quote currency"
+      },
+      "rate": {
+        "8h": "Per 8 hours",
+        "year": "Annualised"
+      }
     },
     "legendToggle": "Indicators ({count})"
   },
@@ -1369,9 +1385,12 @@
     "allVenues": "{count, plural, one {# venue} other {# venues}}, in {base}.",
     "weighted": "{count, plural, one {# venue} other {# venues}}, weighted by open interest.",
     "completeSince": "Complete since {since}.",
+    "missing": "{count, plural, one {{venues} is missing right now.} other {{venues} are missing right now.}}",
     "noQuarterly": "There is no quarterly contract for {symbol}.",
     "noCoinbase": "{base} is not traded on both exchanges (Coinbase against dollars, Binance against USDT).",
     "quarterly": "From the quarterly contract {pair}.",
-    "coinbaseAgainst": "Coinbase {product} against Binance {binance}."
+    "coinbaseAgainst": "Coinbase {product} against Binance {binance}.",
+    "annualized": "Annualised.",
+    "perBar": "Per bar, in {unit}, over the venues that reported on both bars."
   }
 }

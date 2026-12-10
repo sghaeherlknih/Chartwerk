@@ -361,7 +361,7 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
   const liquidityContext = { symbol: preferences.symbol, interval: preferences.interval, barSeconds, candles, stock: data.symbolInfo ? stock : null };
   const withHeatmaps = useLiquidityHeatmaps(combined, liquidityContext);
   const withMarkers = useLiquidationMarkers(withHeatmaps, liquidityContext);
-  const indicators = useDerivatives(withMarkers, { ...liquidityContext, base: data.symbolInfo?.base ?? "" });
+  const indicators = useDerivatives(withMarkers, { ...liquidityContext, base: data.symbolInfo?.base ?? "", quote: data.symbolInfo?.quote ?? "" });
   // Markers that indicators deliver, e.g. the recorded liquidations.
   const indicatorMarkers = useMemo(() => indicators.flatMap((indicator) => (indicator.config.visible ? (indicator.markers ?? []) : [])), [indicators]);
   const tester = useStrategyTester(candles, strategyOpen, scriptList);

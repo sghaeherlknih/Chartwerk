@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { Candle } from "@/features/chart/types";
-import { basisPerBar, coinbasePremiumPerBar, fundingPerBar, fundingPeriods, mergeByTime, openInterestLimit, openInterestPerBar, openInterestPeriod, premiumPerBar, venuesPerBar } from "@/features/derivatives/align";
+import {
+  basisPerBar,
+  coinbasePremiumPerBar,
+  fundingPerBar,
+  fundingPeriods,
+  mergeByTime,
+  missingVenues,
+  openInterestLimit,
+  openInterestPerBar,
+  openInterestPeriod,
+  premiumPerBar,
+  venuesPerBar,
+} from "@/features/derivatives/align";
 
 const HOUR = 3600;
 /** A full eight hours (UTC), where settlements happen. */
@@ -172,6 +184,19 @@ describe("venuesPerBar", () => {
     const rows = venuesPerBar([recorded(300, 10), recorded(600, 11)], bars(240, 60, 7));
 
     expect(rows.map((row) => row?.openInterest ?? null)).toEqual([null, 10, 10, 10, 10, 10, 11]);
+  });
+});
+
+describe("missingVenues", () => {
+  const row = (time: number, ...venues: string[]) => ({ time, openInterest: 0, venues: Object.fromEntries(venues.map((venue) => [venue, 1])), funding: null });
+
+  it("lists the venues of earlier bars that the newest bar lacks, in the indicator's order", () => {
+    expect(missingVenues([row(1, "binance", "okx", "deribit"), row(2, "binance", "bybit"), null])).toEqual(["okx", "deribit"]);
+  });
+
+  it("lists none while the newest bar has every venue seen, or there is no bar", () => {
+    expect(missingVenues([row(1, "binance"), row(2, "binance", "bybit")]), "a venue that joined later").toEqual([]);
+    expect(missingVenues([null, null])).toEqual([]);
   });
 });
 

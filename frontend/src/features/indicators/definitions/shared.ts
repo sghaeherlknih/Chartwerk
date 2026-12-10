@@ -2,7 +2,7 @@
  * Helpers shared by the indicator definitions: common inputs, colours and input access.
  */
 import type { Source } from "../math";
-import type { InputDefinition, InputValues } from "../types";
+import type { ChoiceInputDefinition, InputDefinition, InputValues } from "../types";
 
 export const MAX_LENGTH = 500;
 
@@ -31,6 +31,11 @@ export function factorInput(key: string, defaultValue: number, min: number, max:
 
 export function sourceInput(defaultValue: Source = "close"): InputDefinition {
   return { key: "source", kind: "source", default: defaultValue };
+}
+
+/** A choice among named options; the first is the default. */
+export function choiceInput(key: string, options: readonly [string, ...string[]]): ChoiceInputDefinition {
+  return { key, kind: "choice", default: options[0], options };
 }
 
 /** Reads a numeric input (already validated against its definition). */

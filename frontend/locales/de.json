@@ -628,6 +628,10 @@
         "short": "OI alle Börsen",
         "name": "Open Interest (alle Börsen)"
       },
+      "openInterestChange": {
+        "short": "OI-Veränderung alle Börsen",
+        "name": "Open-Interest-Veränderung (alle Börsen)"
+      },
       "fundingAll": {
         "short": "Funding alle Börsen",
         "name": "Funding-Rate (alle Börsen, nach Open Interest gewichtet)"
@@ -669,7 +673,9 @@
       "width": "Breite (% des Charts)",
       "days": "Zeitraum (Tage)",
       "contrast": "Kontrast",
-      "minValue": "Mindestwert"
+      "minValue": "Mindestwert",
+      "unit": "Einheit",
+      "rate": "Angabe"
     },
     "plots": {
       "value": "Wert",
@@ -712,6 +718,16 @@
       "hlc3": "(H+T+S)/3",
       "ohlc4": "(E+H+T+S)/4",
       "volume": "Volumen"
+    },
+    "choices": {
+      "unit": {
+        "base": "Basiswährung",
+        "quote": "Wert in der Kurswährung"
+      },
+      "rate": {
+        "8h": "Je 8 Stunden",
+        "year": "Aufs Jahr gerechnet"
+      }
     },
     "legendToggle": "Indikatoren ({count})"
   },
@@ -1369,9 +1385,12 @@
     "allVenues": "{count, plural, one {# Börse} other {# Börsen}}, in {base}.",
     "weighted": "{count, plural, one {# Börse} other {# Börsen}}, nach Open Interest gewichtet.",
     "completeSince": "Vollständig seit {since}.",
+    "missing": "{count, plural, one {{venues} fehlt gerade.} other {{venues} fehlen gerade.}}",
     "noQuarterly": "Für {symbol} gibt es keinen Quartalskontrakt.",
     "noCoinbase": "{base} wird nicht auf beiden Börsen gehandelt (Coinbase gegen Dollar, Binance gegen USDT).",
     "quarterly": "Aus dem Quartalskontrakt {pair}.",
-    "coinbaseAgainst": "Coinbase {product} gegen Binance {binance}."
+    "coinbaseAgainst": "Coinbase {product} gegen Binance {binance}.",
+    "annualized": "Aufs Jahr gerechnet.",
+    "perBar": "Je Kerze, in {unit}, über die Börsen, die in beiden Kerzen gemeldet haben."
   }
 }

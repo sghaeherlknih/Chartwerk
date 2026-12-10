@@ -100,6 +100,20 @@ describe("IndicatorSettings", () => {
     expect(onSave.mock.lastCall?.[0].pane).toBeUndefined();
   });
 
+  it("offers the named options of a choice and saves the picked one", async () => {
+    const onSave = vi.fn();
+    const funding = createIndicatorConfig(findIndicator("funding")!, "funding-1");
+    renderWithIntl(<IndicatorSettings config={funding} onClose={() => {}} onSave={onSave} />);
+    const user = userEvent.setup();
+    const rate = screen.getByLabelText(de.indicators.inputs.rate);
+
+    expect(within(rate).getAllByRole("option").map((option) => option.textContent)).toEqual([de.indicators.choices.rate["8h"], de.indicators.choices.rate.year]);
+    await user.selectOptions(rate, de.indicators.choices.rate.year);
+    await user.click(screen.getByRole("button", { name: de.indicators.save }));
+
+    expect(onSave).toHaveBeenCalledWith({ ...funding, inputs: { rate: "year" } });
+  });
+
   it("offers no pane choice for indicators on the price chart", () => {
     renderWithIntl(<IndicatorSettings config={createIndicatorConfig(findIndicator("sma")!, "sma-1")} onClose={() => {}} onSave={() => {}} />);
 

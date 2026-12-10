@@ -2,7 +2,8 @@
 
 /**
  * Loads the data of the derivatives indicators (funding, premium, open interest of the perpetual
- * behind a crypto pair, and what all recorded venues held) and puts it on the chart's bars. Data is read only while such an indicator
+ * behind a crypto pair, and what all recorded venues held) and puts it on the chart's bars, in the
+ * unit and rate each indicator's settings ask for. Data is read only while such an indicator
  * is visible: first for the loaded bars, then every minute from the newest value on, and again
  * when older bars are loaded. Stocks have no
  * perpetual and no split of their volume, so the volume delta and CVD say so too.
@@ -15,7 +16,20 @@ import type { IndicatorOutput, RenderedIndicator } from "@/features/indicators/t
 import type { OpenInterestPoint, OpenInterestResponse } from "@/features/liquidity/types";
 import { LIQUIDITY_REFRESH_MS } from "@/features/liquidity/use-liquidity";
 import { apiRequest } from "@/lib/api";
-import { basisPerBar, coinbasePremiumPerBar, fundingPerBar, mergeByTime, openInterestLimit, openInterestPerBar, openInterestPeriod, premiumPerBar, VENUES, venuesPerBar } from "./align";
+import {
+  basisPerBar,
+  coinbasePremiumPerBar,
+  fundingPerBar,
+  mergeByTime,
+  missingVenues,
+  openInterestChanges,
+  openInterestLimit,
+  openInterestPerBar,
+  openInterestPeriod,
+  premiumPerBar,
+  VENUES,
+  venuesPerBar,
+} from "./align";
 import type {
   BasisPoint,
   BasisResponse,
@@ -36,8 +50,11 @@ export const OPEN_INTEREST = "openInterest";
 export const BASIS = "basis";
 export const COINBASE_PREMIUM = "coinbasePremium";
 export const OPEN_INTEREST_ALL = "openInterestAll";
+export const OPEN_INTEREST_CHANGE = "openInterestChange";
 export const FUNDING_ALL = "fundingAll";
-const DERIVATIVES = new Set([FUNDING, PREMIUM, OPEN_INTEREST, BASIS, COINBASE_PREMIUM, OPEN_INTEREST_ALL, FUNDING_ALL]);
+const DERIVATIVES = new Set([FUNDING, PREMIUM, OPEN_INTEREST, BASIS, COINBASE_PREMIUM, OPEN_INTEREST_ALL, OPEN_INTEREST_CHANGE, FUNDING_ALL]);
+/** Funding rates are per eight hours: three settlements a day. */
+const FUNDINGS_PER_YEAR = 3 * 365;
 /** Computed from the bars, but only crypto bars carry the split of their volume. */
 const VOLUME_SPLIT = new Set(["volumeDelta", "cvd"]);
 const MARKET_PATH = "/api/v1/market";
@@ -127,13 +144,16 @@ type ChartContext = {
   stock: boolean | null;
   /** The pair's base asset, the unit of the open interest. */
   base: string;
+  /** The pair's quote asset, the unit of the open interest's value. */
+  quote: string;
 };
 
 /** The indicators with their derivatives data attached, or the reason they show nothing. */
-export function useDerivatives(indicators: RenderedIndicator[], { symbol, interval, barSeconds, candles, stock, base }: ChartContext): RenderedIndicator[] {
+export function useDerivatives(indicators: RenderedIndicator[], { symbol, interval, barSeconds, candles, stock, base, quote }: ChartContext): RenderedIndicator[] {
   const t = useTranslations("derivatives");
+  const tIndicators = useTranslations("indicators");
   const format = useFormatter();
-  const shown = (type: string) => indicators.some((indicator) => indicator.config.type === type && indicator.config.visible);
+  const shown =(type: string) => indicators.some((indicator) => indicator.config.type === type && indicator.config.visible);
   const crypto = stock === false && candles.length > 0;
   const first = candles[0]?.time ?? 0;
   const { period, seconds: periodSeconds } = openInterestPeriod(barSeconds);
@@ -167,7 +187,7 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
     const data = { points: mergeByTime(previous?.points ?? [], answer.points), binance: answer.binance };
     return { data, perpetual: answer.product, problem: answer.product === "" ? "noCoinbase" : undefined };
   });
-  const allVenues = shown(OPEN_INTEREST_ALL) || shown(FUNDING_ALL);
+  const allVenues = shown(OPEN_INTEREST_ALL) || shown(OPEN_INTEREST_CHANGE) || shown(FUNDING_ALL);
   const venues = usePolled<Venues>(allVenues && crypto ? `${symbol}|${interval}` : null, first, async (previous, oldest) => {
     const from = previous?.bars.at(-1)?.time ?? oldest;
     const answer = await apiRequest<VenuesResponse>("GET", `${MARKET_PATH}/derivatives?${new URLSearchParams({ symbol, interval, from: String(from) })}`);
@@ -213,7 +233,17 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
           return t(problem);
       }
     };
-    /** The open interest of all venues and of each one, or their funding weighted by open interest. */
+    const yearly = (indicator: RenderedIndicator) => indicator.config.inputs.rate === "year";
+    const inQuote = (indicator: RenderedIndicator) => indicator.config.inputs.unit === "quote" && quote !== "";
+    const unitOf = (indicator: RenderedIndicator) => (inQuote(indicator) ? quote : base);
+    /** Amounts in the base asset as the indicator shows them: unchanged, or their value at each bar's close. */
+    const amounts = (indicator: RenderedIndicator, values: readonly number[]): number[] =>
+      inQuote(indicator) ? values.map((value, i) => value * (candles[i]?.close ?? NaN)) : [...values];
+    const signColors = (indicator: RenderedIndicator, values: readonly number[]) => {
+      const positive = indicator.config.plots.value?.color ?? COLORS.up;
+      return values.map((value) => (Number.isNaN(value) ? undefined : value >= 0 ? positive : COLORS.down));
+    };
+    /** The open interest of all venues and of each one, its change, or their funding weighted by open interest. */
     const attachVenues = (indicator: RenderedIndicator): RenderedIndicator => {
       if (!venues) {
         return indicator;
@@ -224,20 +254,30 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
       const revision = String(venues.revision);
       const venueCount = (row: VenuesBar | null) => Object.keys(row?.venues ?? {}).length;
       const count = venueCount(venueRows.findLast((row) => row !== null) ?? null);
+      // A venue that drops out lowers the sum; the legend names it instead of only counting fewer.
+      const missing = missingVenues(venueRows);
+      const missingNote = missing.length > 0 ? t("missing", { count: missing.length, venues: format.list(missing.map((venue) => tIndicators(`plots.${venue}`))) }) : "";
+      const withMissing = (...notes: string[]) => [...notes, missingNote].filter(Boolean).join(" ");
       if (indicator.config.type === FUNDING_ALL) {
-        const value = venueRows.map((row) => (row?.funding == null ? NaN : row.funding * 100));
-        const positive = indicator.config.plots.value?.color ?? COLORS.up;
-        const colors = { value: value.map((v) => (Number.isNaN(v) ? undefined : v >= 0 ? positive : COLORS.down)) };
-        return { ...indicator, output: { plots: { value }, colors, revision }, note: t("weighted", { count }) };
+        const scale = yearly(indicator) ? 100 * FUNDINGS_PER_YEAR : 100;
+        const value = venueRows.map((row) => (row?.funding == null ? NaN : row.funding * scale));
+        const note = withMissing(t("weighted", { count }), yearly(indicator) ? t("annualized") : "");
+        return { ...indicator, output: { plots: { value }, colors: { value: signColors(indicator, value) }, revision }, note };
       }
-      const plots: Record<string, number[]> = { total: venueRows.map((row) => row?.openInterest ?? NaN) };
+      if (indicator.config.type === OPEN_INTEREST_CHANGE) {
+        const value = amounts(indicator, openInterestChanges(venueRows));
+        return { ...indicator, output: { plots: { value }, colors: { value: signColors(indicator, value) }, revision }, note: withMissing(t("perBar", { unit: unitOf(indicator) })) };
+      }
+      const plots: Record<string, number[]> = { total: amounts(indicator, venueRows.map((row) => row?.openInterest ?? NaN)) };
       for (const venue of VENUES) {
-        plots[venue] = venueRows.map((row) => row?.venues[venue] ?? NaN);
+        plots[venue] = amounts(indicator, venueRows.map((row) => row?.venues[venue] ?? NaN));
       }
+      const notes = [t("allVenues", { base: unitOf(indicator), count })];
       // Venues without a history join with the installation, which looks like a jump of the sum.
-      const notes = [t("allVenues", { base, count })];
       const complete = venueRows.find((row) => row !== null && venueCount(row) >= count);
-      if (complete && complete !== venueRows.find((row) => row !== null)) {
+      if (missingNote) {
+        notes.push(missingNote);
+      } else if (complete && complete !== venueRows.find((row) => row !== null)) {
         notes.push(t("completeSince", { since: format.dateTime(new Date(complete.time * 1000), { dateStyle: "medium", timeStyle: "short" }) }));
       }
       return { ...indicator, output: { plots, revision }, note: notes.join(" ") };
@@ -265,7 +305,10 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
         notes.push(t("fromPerpetual", { perpetual: state.perpetual }));
       }
       if (indicator.config.type === OPEN_INTEREST) {
-        notes.push(t("inBase", { base }));
+        notes.push(t("inBase", { base: unitOf(indicator) }));
+      }
+      if (yearly(indicator)) {
+        notes.push(t("annualized"));
       }
       return { ...indicator, output, note: notes.length > 0 ? notes.join(" ") : undefined };
     };
@@ -284,12 +327,13 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
       switch (type) {
         case FUNDING: {
           const positive = indicator.config.plots.value?.color ?? COLORS.up;
-          return attach(indicator, funding, fundingValues, (value) => (value >= 0 ? positive : COLORS.down));
+          const values = fundingValues && yearly(indicator) ? fundingValues.map((value) => value * FUNDINGS_PER_YEAR) : fundingValues;
+          return attach(indicator, funding, values, (value) => (value >= 0 ? positive : COLORS.down));
         }
         case PREMIUM:
           return premiumOffered ? attach(indicator, premium, premiumValues) : { ...indicator, error: t("noSecondBars") };
         case OPEN_INTEREST:
-          return attach(indicator, interest, interestValues);
+          return attach(indicator, interest, interestValues && amounts(indicator, interestValues));
         case BASIS:
           // The remarks say only what the name does not: another pair's contract, other markets.
           return attach(indicator, basis, basisValues, undefined, basis && basis.perpetual !== symbol ? t("quarterly", { pair: basis.perpetual }) : "");
@@ -303,11 +347,12 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
           return attach(indicator, coinbase, coinbaseValues, (value) => (value >= 0 ? positive : COLORS.down), against);
         }
         case OPEN_INTEREST_ALL:
+        case OPEN_INTEREST_CHANGE:
         case FUNDING_ALL:
           return attachVenues(indicator);
         default:
           return indicator;
       }
     });
-  }, [indicators, stock, funding, fundingValues, premium, premiumValues, premiumOffered, interest, interestValues, basis, basisValues, coinbase, coinbaseValues, venues, venueRows, symbol, base, t, format]);
+  }, [indicators, stock, candles, funding, fundingValues, premium, premiumValues, premiumOffered, interest, interestValues, basis, basisValues, coinbase, coinbaseValues, venues, venueRows, symbol, base, quote, t, tIndicators, format]);
 }
