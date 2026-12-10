@@ -61,7 +61,7 @@ export function IndicatorLegend({ indicators, index, pricePrecision, onToggle, o
         aria-expanded={expanded}
         aria-controls="indicator-legend"
         onClick={() => setExpanded((open) => !open)}
-        className="pointer-events-auto flex items-center gap-1 text-muted-foreground hover:text-foreground"
+        className="pointer-events-auto flex items-center gap-1 text-muted-foreground pointer-coarse:min-h-11 pointer-coarse:pr-3 hover:text-foreground"
       >
         <ChevronDown aria-hidden="true" className={cn("size-3.5 transition-transform", !expanded && "-rotate-90")} />
         {t("legendToggle", { count: indicators.length })}
@@ -133,7 +133,7 @@ function LegendButton({ label, onClick, children }: { label: string; onClick: ()
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="pointer-events-auto grid size-6 place-items-center text-muted-foreground pointer-coarse:size-9 hover:bg-accent hover:text-foreground focus-visible:text-foreground [&_svg]:size-3.5"
+      className="pointer-events-auto grid size-6 place-items-center text-muted-foreground pointer-coarse:size-11 hover:bg-accent hover:text-foreground focus-visible:text-foreground [&_svg]:size-3.5"
     >
       {children}
     </button>

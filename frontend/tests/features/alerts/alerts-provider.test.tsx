@@ -6,6 +6,7 @@ import de from "../../../locales/de.json";
 import { AlertsProvider, useAlerts, useOptionalAlerts } from "@/features/alerts/alerts-provider";
 import { FakeEventSource } from "../../support/event-source";
 import { ALERT, alertBackend, EVENT } from "../../support/alerts";
+import { jsonResponse, mockFetchWith } from "../../support/render";
 
 const notify = vi.hoisted(() => ({ tone: vi.fn(), desktop: vi.fn(), permission: vi.fn(() => "default"), request: vi.fn(async () => "granted") }));
 vi.mock("@/features/alerts/notify", () => ({
@@ -82,6 +83,32 @@ describe("AlertsProvider", () => {
     const writes = calls.filter((call) => call.method !== "GET").map((call) => `${call.method} ${call.url}`);
     expect(writes).toEqual(["POST /api/v1/alerts", `PATCH /api/v1/alerts/${ALERT.id}`, `DELETE /api/v1/alerts/${ALERT.id}`]);
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({ symbol: "ETHUSDT", condition: "below", price: 3000, frequency: "everyTime", message: "" });
+  });
+
+  it("keeps the fired state of an alert that fired before the answer that created it arrived", async () => {
+    const created = { ...ALERT, id: "22222222-3333-4444-8555-666666666666", metric: "funding" as const, condition: "above" as const, price: -1 };
+    let answer: (response: Response) => void = () => undefined;
+    mockFetchWith((call) => {
+      if (call.method === "POST") return new Promise<Response>((resolve) => (answer = resolve));
+      if (call.url.startsWith("/api/v1/alerts/events")) return jsonResponse(200, { items: [], unseen: 0 });
+      return jsonResponse(200, { items: [] });
+    });
+    const { result } = renderHook(() => useAlerts(), { wrapper });
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    let creating: Promise<unknown> = Promise.resolve();
+    act(() => {
+      creating = result.current.create({ symbol: "BTCUSDT", metric: "funding", condition: "above", price: -1, frequency: "once", message: "" });
+    });
+    // The engine checks a new alert at once: the stream reports it fired before the POST answer is in.
+    act(() => alertStream().emit("alert", { event: { ...EVENT, alertId: created.id }, alert: { ...created, status: "triggered", triggerCount: 1 } }));
+    await act(async () => {
+      answer(jsonResponse(201, created));
+      await creating;
+    });
+
+    expect(result.current.alerts).toHaveLength(1);
+    expect(result.current.alerts[0].status).toBe("triggered");
   });
 
   it("marks the log seen once and clears it", async () => {

@@ -97,6 +97,13 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
 
   // The notification handler reads the latest settings and texts without re-opening the stream.
   const notifyRef = useRef<(notification: AlertNotification) => void>(() => undefined);
+  // An alert can fire before the answer that created it is in (the engine checks a new alert at
+  // once); its fired state waits here for that answer.
+  const alertsRef = useRef(alerts);
+  const firedBeforeListed = useRef(new Map<string, Alert>());
+  useEffect(() => {
+    alertsRef.current = alerts;
+  });
   useEffect(() => {
     notifyRef.current = ({ event }) => {
       if (settings.sound) {
@@ -135,6 +142,9 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
     });
     source.addEventListener("alert", (message) => {
       const notification = JSON.parse((message as MessageEvent<string>).data) as AlertNotification;
+      if (!alertsRef.current.some((alert) => alert.id === notification.alert.id)) {
+        firedBeforeListed.current.set(notification.alert.id, notification.alert);
+      }
       setAlerts((current) => current.map((alert) => (alert.id === notification.alert.id ? notification.alert : alert)));
       setEvents((current) => [notification.event, ...current.filter((event) => event.id !== notification.event.id)].slice(0, MAX_EVENTS));
       setUnseen((count) => count + 1);
@@ -150,8 +160,10 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
   const dismissToast = useCallback((id: string) => setToasts((current) => current.filter((toast) => toast.id !== id)), []);
 
   const create = useCallback(async (input: AlertInput) => {
-    const alert = await apiRequest<Alert>("POST", ALERTS_PATH, input);
-    setAlerts((current) => [alert, ...current]);
+    const created = await apiRequest<Alert>("POST", ALERTS_PATH, input);
+    const alert = firedBeforeListed.current.get(created.id) ?? created;
+    firedBeforeListed.current.delete(created.id);
+    setAlerts((current) => [alert, ...current.filter((entry) => entry.id !== alert.id)]);
     return alert;
   }, []);
 

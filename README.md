@@ -421,6 +421,9 @@ löschen: Der ältere Stand kennt sie nicht und würde ihren Wert (z. B. 0,05) a
 
 ## Grenzen
 
+- Das Vierer-Layout braucht HTTPS (HTTP/2), wie auf dem Server hinter Traefik. Über unverschlüsseltes HTTP
+  (etwa den lokalen Test-Stack) belegen die Live-Streams der vier Charts alle sechs Verbindungen, die ein
+  Browser je Server öffnet, und weitere Anfragen bleiben hängen.
 - Aktien nur mit Alpaca-Schlüsseln, nur an US-Börsen gelistete Werte (keine OTC-Aktien), Historie ab 2016
   oder ab dem Börsengang. Mehr als 30 Aktien je Schlüssel gleichzeitig aktualisieren sich alle 20 Sekunden
   statt live.

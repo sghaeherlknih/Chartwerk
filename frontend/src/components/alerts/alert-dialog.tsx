@@ -176,11 +176,18 @@ type SelectFieldProps = { id: string; label: string; value: string; disabled?: b
 
 function SelectField({ id, label, value, disabled, onChange, children }: SelectFieldProps) {
   return (
-    <div className="grid gap-2">
+    // A select is as wide as its longest option unless told otherwise; on a phone that is wider than the dialog.
+    <div className="grid min-w-0 gap-2">
       <label htmlFor={id} className="eyebrow">
         {label}
       </label>
-      <select id={id} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className="h-12 border border-input bg-field px-3 text-base disabled:opacity-70">
+      <select
+        id={id}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        className="h-12 w-full min-w-0 border border-input bg-field px-3 text-base disabled:opacity-70"
+      >
         {children}
       </select>
     </div>

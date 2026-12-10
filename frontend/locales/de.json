@@ -879,9 +879,9 @@
     "metrics": {
       "price": "Preis",
       "funding": "Funding aller Börsen (% je 8 Std.)",
-      "openInterestChange1h": "Open-Interest-Veränderung in 1 Std. (%)",
-      "openInterestChange4h": "Open-Interest-Veränderung in 4 Std. (%)",
-      "openInterestChange24h": "Open-Interest-Veränderung in 24 Std. (%)"
+      "openInterestChange1h": "OI-Veränderung in 1 Std. (%)",
+      "openInterestChange4h": "OI-Veränderung in 4 Std. (%)",
+      "openInterestChange24h": "OI-Veränderung in 24 Std. (%)"
     },
     "metricNames": {
       "funding": "Funding",

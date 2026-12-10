@@ -879,9 +879,9 @@
     "metrics": {
       "price": "Price",
       "funding": "Funding of all venues (% per 8 h)",
-      "openInterestChange1h": "Open interest change in 1 h (%)",
-      "openInterestChange4h": "Open interest change in 4 h (%)",
-      "openInterestChange24h": "Open interest change in 24 h (%)"
+      "openInterestChange1h": "OI change in 1 h (%)",
+      "openInterestChange4h": "OI change in 4 h (%)",
+      "openInterestChange24h": "OI change in 24 h (%)"
     },
     "metricNames": {
       "funding": "funding",
