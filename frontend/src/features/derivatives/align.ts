@@ -71,8 +71,7 @@ export function fundingPerBar(points: readonly FundingPoint[], estimate: Funding
 
 /** The premium of each bar at its close, in percent of the index price. */
 export function premiumPerBar(bars: readonly PremiumBar[], candles: readonly Candle[]): number[] {
-  const byTime = new Map(bars.map((bar) => [bar.time, bar.close * 100]));
-  return candles.map((candle) => byTime.get(candle.time) ?? NaN);
+  return onBars(new Map(bars.map((bar) => [bar.time, bar.close * 100])), candles);
 }
 
 /** The period of the open interest readings for bars of barSeconds: the longest one not above it. */
@@ -107,8 +106,21 @@ export function basisPerBar(points: readonly BasisPoint[], candles: readonly Can
 
 /** How far Coinbase closed above (positive) or below Binance on each bar, in percent of Binance's close. */
 export function coinbasePremiumPerBar(points: readonly SpotPremiumPoint[], candles: readonly Candle[]): number[] {
-  const byTime = new Map(points.map((point) => [point.time, ((point.coinbase - point.binance) / point.binance) * 100]));
-  return candles.map((candle) => byTime.get(candle.time) ?? NaN);
+  return onBars(new Map(points.map((point) => [point.time, ((point.coinbase - point.binance) / point.binance) * 100])), candles);
+}
+
+/**
+ * The value of each bar by its open time. The newest bar takes the value of the bar before it
+ * until its own arrives: the data is read once a minute, so on short timeframes a new bar would
+ * otherwise start empty.
+ */
+function onBars(byTime: ReadonlyMap<number, number>, candles: readonly Candle[]): number[] {
+  const values = candles.map((candle) => byTime.get(candle.time) ?? NaN);
+  const last = values.length - 1;
+  if (last > 0 && Number.isNaN(values[last])) {
+    values[last] = values[last - 1];
+  }
+  return values;
 }
 
 /**

@@ -1359,12 +1359,12 @@
     "notRecorded": "Für {asset} werden die Börsen nicht aufgezeichnet (aufgezeichnet: {assets}).",
     "nothingRecorded": "Die Börsen werden nicht aufgezeichnet.",
     "noRecordingYet": "Für diesen Zeitraum gibt es noch keine Aufzeichnung.",
-    "allVenues": "In {base}, eine Seite, {count, plural, one {# Börse} other {# Börsen}}.",
-    "weighted": "Je 8 Stunden, nach Open Interest gewichtet, {count, plural, one {# Börse} other {# Börsen}}.",
-    "completeSince": "Alle Börsen seit {since}; davor fehlen die ohne Historie.",
+    "allVenues": "{count, plural, one {# Börse} other {# Börsen}}, in {base}.",
+    "weighted": "{count, plural, one {# Börse} other {# Börsen}}, nach Open Interest gewichtet.",
+    "completeSince": "Vollständig seit {since}.",
     "noQuarterly": "Für {symbol} gibt es keinen Quartalskontrakt.",
     "noCoinbase": "{base} wird nicht auf beiden Börsen gehandelt (Coinbase gegen Dollar, Binance gegen USDT).",
-    "quarterly": "Quartalskontrakt {pair}, aufs Jahr gerechnet.",
+    "quarterly": "Aus dem Quartalskontrakt {pair}.",
     "coinbaseAgainst": "Coinbase {product} gegen Binance {binance}."
   }
 }

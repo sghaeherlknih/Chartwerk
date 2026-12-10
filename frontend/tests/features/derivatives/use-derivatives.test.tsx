@@ -157,11 +157,11 @@ describe("useDerivatives", () => {
     expect(interest.output.plots.okx).toEqual([NaN, NaN, NaN, 15]);
     expect(interest.output.plots.deribit.every(Number.isNaN)).toBe(true);
     // The third venue joined on the last bar (15.01.2027, 16:00 in Berlin).
-    expect(interest.note).toBe("In BTC, eine Seite, 3 Börsen. Alle Börsen seit 15.01.2027, 16:00; davor fehlen die ohne Historie.");
+    expect(interest.note).toBe("3 Börsen, in BTC. Vollständig seit 15.01.2027, 16:00.");
     // Funding in percent per eight hours; the first bar comes from a history without funding.
     expect(funding.output.plots.value.map((value) => Number(value.toFixed(6)))).toEqual([NaN, -0.005, -0.01, -0.015]);
     expect(funding.output.colors?.value).toEqual([undefined, "#ef5350", "#ef5350", "#ef5350"]);
-    expect(funding.note).toBe("Je 8 Stunden, nach Open Interest gewichtet, 3 Börsen.");
+    expect(funding.note).toBe("3 Börsen, nach Open Interest gewichtet.");
     expect(calls, "both indicators share one request").toHaveLength(1);
     const query = new URL(calls[0].url, "http://chartwerk.test").searchParams;
     expect([query.get("interval"), query.get("from")]).toEqual(["1h", String(T0)]);
@@ -176,10 +176,19 @@ describe("useDerivatives", () => {
     await eventually(() => expect(result.current.every((rendered) => rendered.output.revision === "1")).toBe(true));
     const [basis, coinbase] = result.current;
     expect(basis.output.plots.value.map((value) => Number(value.toFixed(6)))).toEqual([1, 2, 3, 4]);
-    expect(basis.note).toBe("Quartalskontrakt BTCUSDT, aufs Jahr gerechnet.");
+    expect(basis.note, "the chart's own pair needs no remark").toBeUndefined();
     expect(coinbase.output.plots.value.map((value) => Number(value.toFixed(6)))).toEqual([-0.1, 0.2, 0.3, 0.4]);
     expect(coinbase.output.colors?.value).toEqual(["#ef5350", "#26a69a", "#26a69a", "#26a69a"]);
-    expect(coinbase.note).toBe("Coinbase BTC-USD gegen Binance BTCUSDT.");
+    expect(coinbase.note).toBeUndefined();
+  });
+
+  it("names the contract and the markets when they are not the chart's pair", async () => {
+    mockFetchWith((call) => answer(call));
+    const indicators = [indicator("basis"), indicator("coinbasePremium")];
+
+    const { result } = renderHook(() => useDerivatives(indicators, { ...context, symbol: "BTCEUR" }), { wrapper });
+
+    await eventually(() => expect(result.current.map((rendered) => rendered.note)).toEqual(["Aus dem Quartalskontrakt BTCUSDT.", "Coinbase BTC-USD gegen Binance BTCUSDT."]));
   });
 
   it("says when a pair has no quarterly contract or no market on Coinbase", async () => {
@@ -248,6 +257,37 @@ describe("useDerivatives", () => {
 
     expect(calls).toHaveLength(0);
     expect(result.current[0].error).toBe("Nicht für Sekunden-Kerzen.");
+  });
+
+  it("keeps the values shown while older bars are loaded, then reads from the new first bar", async () => {
+    const calls = mockFetchWith((call) => answer(call));
+    const indicators = [indicator("premium")];
+    const older = [bar(T0 - HOUR), ...candles];
+
+    const { result, rerender } = renderHook(({ bars }) => useDerivatives(indicators, { ...context, candles: bars }), { wrapper, initialProps: { bars: candles } });
+    await eventually(() => expect(result.current[0].output.revision).toBe("1"));
+    rerender({ bars: older });
+
+    // Not a moment without values: the answer read before is put on the new bars at once.
+    expect(result.current[0].error).toBeUndefined();
+    expect(result.current[0].output.plots.value.map((value) => Number(value.toFixed(6)))).toEqual([NaN, 0.1, 0.2, 0.3, 0.4]);
+    await eventually(() => expect(result.current[0].output.revision).toBe("2"));
+    expect(new URL(calls[1].url, "http://chartwerk.test").searchParams.get("from")).toBe(String(T0 - HOUR));
+  });
+
+  it("reads nothing again when the chart only drops its oldest bar", async () => {
+    const calls = mockFetchWith((call) => answer(call));
+    const indicators = [indicator("premium"), indicator("funding"), indicator("openInterest"), indicator("openInterestAll")];
+    const moved = [...candles.slice(1), bar(T0 + 4 * HOUR)];
+
+    const { result, rerender } = renderHook(({ bars }) => useDerivatives(indicators, { ...context, candles: bars }), { wrapper, initialProps: { bars: candles } });
+    await eventually(() => expect(result.current.every((rendered) => rendered.output.revision === "1")).toBe(true));
+    rerender({ bars: moved });
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 80)));
+
+    // A full window moves on with every new bar; the next reading comes with the minute's refresh.
+    expect(calls).toHaveLength(4);
+    expect(result.current.every((rendered) => rendered.output.revision === "1")).toBe(true);
   });
 
   it("reads again every minute from the newest value on and redraws", async () => {

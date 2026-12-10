@@ -536,7 +536,7 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
             onClearAll={() => setClearOpen(true)}
           />
         )}
-        <section aria-label={t("chartRegion", { symbol: preferences.symbol })} className="relative min-h-0 min-w-0 flex-1">
+        <section aria-label={t("chartRegion", { symbol: preferences.symbol })} className="relative isolate min-h-0 min-w-0 flex-1">
           <ChartLegend symbolInfo={data.symbolInfo} intervalLabel={timeframe?.label ?? preferences.interval} candle={legendCandle} ticker={data.ticker}>
             <IndicatorLegend
               indicators={indicators}

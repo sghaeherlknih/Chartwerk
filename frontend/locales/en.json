@@ -1359,12 +1359,12 @@
     "notRecorded": "The venues are not recorded for {asset} (recorded: {assets}).",
     "nothingRecorded": "The venues are not recorded.",
     "noRecordingYet": "There is no recording for this period yet.",
-    "allVenues": "In {base}, one side, {count, plural, one {# venue} other {# venues}}.",
-    "weighted": "Per 8 hours, weighted by open interest, {count, plural, one {# venue} other {# venues}}.",
-    "completeSince": "All venues since {since}; those without a history are missing before.",
+    "allVenues": "{count, plural, one {# venue} other {# venues}}, in {base}.",
+    "weighted": "{count, plural, one {# venue} other {# venues}}, weighted by open interest.",
+    "completeSince": "Complete since {since}.",
     "noQuarterly": "There is no quarterly contract for {symbol}.",
     "noCoinbase": "{base} is not traded on both exchanges (Coinbase against dollars, Binance against USDT).",
-    "quarterly": "Quarterly contract {pair}, annualised.",
+    "quarterly": "From the quarterly contract {pair}.",
     "coinbaseAgainst": "Coinbase {product} against Binance {binance}."
   }
 }

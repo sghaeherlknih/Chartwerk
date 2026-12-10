@@ -456,11 +456,11 @@ sind, müssen erhalten bleiben.
   `DERIVATIVES_ASSETS`.
 - Die Basis gibt es nur für Paare mit Quartalskontrakt bei Binance (BTC, ETH und wenige andere), höchstens die
   letzten 1000 Werte. Am Quartalsende wechselt Binance auf den nächsten Kontrakt; dort springt die Linie, weil der neue
-  Kontrakt drei Monate länger läuft. Binance rundet die Jahresrate auf 0,01 % und lässt an einzelnen Tagen einen Wert aus. Jede Kerze zeigt den letzten Wert, den Binance bis zu ihrem Ende gemeldet hat; bei Tageskerzen ist das der Stand von 00:00 UTC.
+  Kontrakt drei Monate länger läuft. Binance rundet die Jahresrate auf 0,01 % und lässt an einzelnen Tagen einen Wert aus. Jede Kerze zeigt den letzten Wert, den Binance bis zu ihrem Ende gemeldet hat; bei Tageskerzen ist das der Stand von 00:00 UTC. Die Jahresrate schwankt von Wert zu Wert deutlich, vor allem in den Wochen vor dem Verfall: Dann wird ein kleiner Kursunterschied auf ein ganzes Jahr hochgerechnet.
 - Die Coinbase Premium vergleicht Dollar mit USDT: Weicht USDT vom Dollar ab, steckt das mit drin. Coinbase liefert
   Kerzen nur in sechs Längen (1, 5, 15 Minuten, 1, 6 Stunden, 1 Tag) und höchstens 300 je Anfrage; andere Zeitrahmen
   nehmen den Schluss ihrer letzten kleineren Kerze, und je Chart werden höchstens 3000 solcher Kerzen gelesen (bei 4h
-  die letzten 750 Kerzen, bei Wochenkerzen gut acht Jahre). Die laufende Kerze kann bis zu einer Minute alt sein.
+  die letzten 750 Kerzen, bei Wochenkerzen gut acht Jahre). Die laufende Kerze kann bis zu einer Minute alt sein; auf kurzen Zeitrahmen zeigt eine neue Kerze bei Premium und Coinbase Premium den Wert der Kerze davor, bis ihr eigener da ist.
 - Funding-Rate, Premium und Open Interest ohne den Zusatz „alle Börsen“ zeigen nur Binance. Funding und Premium kommen
   bei jedem Neuladen und dann jede Minute frisch von Binance; frühere Schätzungen der laufenden Funding-Rate
   werden nicht aufbewahrt, vergangene Kerzen zeigen die tatsächlich abgerechnete Rate. Höchstens die letzten

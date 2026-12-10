@@ -31,7 +31,10 @@ export function ChartLegend({ symbolInfo, intervalLabel, candle, ticker, childre
   const rising = (value: number) => (value >= 0 ? "text-market-up" : "text-market-down");
 
   return (
-    <div className="pointer-events-none absolute top-2 left-3 z-10 grid gap-1 font-mono text-xs">
+    // Above the chart's pane separators (z-index 50 inside the chart region): their invisible drag
+    // handles would otherwise swallow taps on legend buttons that lie on a separator. Never taller
+    // than the chart, so a long indicator list scrolls instead of running off the screen.
+    <div className="pointer-events-none absolute top-2 left-3 z-[60] flex max-h-[calc(100%-3rem)] flex-col gap-1 font-mono text-xs">
       <div className="flex flex-wrap items-baseline gap-x-3">
         <span className="text-sm font-semibold text-foreground">
           {isStock(symbolInfo) ? symbolInfo.symbol : `${symbolInfo.base}/${symbolInfo.quote}`}

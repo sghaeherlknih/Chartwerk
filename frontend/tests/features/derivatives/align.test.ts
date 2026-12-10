@@ -83,6 +83,16 @@ describe("premiumPerBar", () => {
     expect(values[0]).toBeNaN();
     expect(values[1]).toBeCloseTo(0.15, 12);
   });
+
+  it("shows the value of the bar before on a new bar whose own has not arrived yet", () => {
+    const premium = [{ time: 60, open: 0, high: 0, low: 0, close: 0.0015 }];
+
+    const values = premiumPerBar(premium, [bar(0), bar(60), bar(120)]);
+
+    expect(values[2]).toBeCloseTo(0.15, 12);
+    // Only the newest bar: older gaps stay gaps.
+    expect(premiumPerBar(premium, [bar(0), bar(60), bar(120), bar(180)]).slice(2)).toEqual([NaN, NaN]);
+  });
 });
 
 describe("open interest on the bars", () => {

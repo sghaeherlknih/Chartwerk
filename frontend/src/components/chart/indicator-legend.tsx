@@ -6,7 +6,7 @@
  */
 import { ChevronDown, Eye, EyeOff, Settings2, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatVolume, priceFormatter } from "@/features/chart/format";
 import { indicatorLabel } from "@/features/indicators/registry";
 import type { RenderedIndicator, ValueFormat } from "@/features/indicators/types";
@@ -26,6 +26,21 @@ export function IndicatorLegend({ indicators, index, pricePrecision, onToggle, o
   const locale = useLocale();
   // On phones the list starts collapsed so it does not cover the chart.
   const [expanded, setExpanded] = useState(startExpanded);
+  // A list taller than the chart scrolls and then takes touches; a list that fits lets them through
+  // to the chart, so dragging across a row pans the chart like anywhere else.
+  const listRef = useRef<HTMLUListElement>(null);
+  const [overflowing, setOverflowing] = useState(false);
+  const listed = expanded && indicators.length > 0;
+  useEffect(() => {
+    const list = listRef.current;
+    if (!listed || !list || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    // Fires once at the start and whenever the list's box changes (it stops growing at the chart's height).
+    const observer = new ResizeObserver(() => setOverflowing(list.scrollHeight > list.clientHeight + 1));
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [listed]);
   if (indicators.length === 0) {
     return null;
   }
@@ -38,7 +53,7 @@ export function IndicatorLegend({ indicators, index, pricePrecision, onToggle, o
   };
 
   return (
-    <div className="grid justify-items-start gap-0.5">
+    <div className="flex min-h-0 flex-col items-start gap-0.5">
       <button
         type="button"
         aria-expanded={expanded}
@@ -50,13 +65,18 @@ export function IndicatorLegend({ indicators, index, pricePrecision, onToggle, o
         {t("legendToggle", { count: indicators.length })}
       </button>
       {expanded ? (
-        <ul id="indicator-legend" aria-label={t("legend")} className="grid gap-0.5">
+        <ul
+          ref={listRef}
+          id="indicator-legend"
+          aria-label={t("legend")}
+          className={cn("grid min-h-0 gap-0.5 overflow-y-auto overscroll-contain", overflowing && "pointer-events-auto touch-pan-y")}
+        >
           {indicators.map(({ config, definition, output, label: customLabel, error, note }) => {
             const name = customLabel ?? t(`types.${config.type}.short`);
             const label = customLabel ?? indicatorLabel(config, name);
             return (
               // On a phone the remark gets a line of its own below, instead of a narrow column.
-              <li key={config.id} className={cn("group pointer-events-auto flex flex-wrap items-center gap-x-2 gap-y-0.5", !config.visible && "opacity-50")}>
+              <li key={config.id} className={cn("flex flex-wrap items-center gap-x-2 gap-y-0.5", !config.visible && "opacity-50")}>
                 <span className="text-foreground">{label}</span>
                 {error ? (
                   <span role="alert" className="max-w-72 min-w-0 leading-tight text-destructive max-sm:order-last max-sm:basis-full">
@@ -111,7 +131,7 @@ function LegendButton({ label, onClick, children }: { label: string; onClick: ()
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="grid size-6 place-items-center text-muted-foreground pointer-coarse:size-9 hover:bg-accent hover:text-foreground focus-visible:text-foreground [&_svg]:size-3.5"
+      className="pointer-events-auto grid size-6 place-items-center text-muted-foreground pointer-coarse:size-9 hover:bg-accent hover:text-foreground focus-visible:text-foreground [&_svg]:size-3.5"
     >
       {children}
     </button>
