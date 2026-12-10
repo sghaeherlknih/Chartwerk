@@ -33,7 +33,7 @@ import {
 import { useLocale } from "next-intl";
 import { useEffect, useRef } from "react";
 import { heikinAshi } from "@/features/chart/candles";
-import { axisPriceFormatter, axisTickmarksFormatter, formatCrosshairTime, formatTickMark, priceFormatter } from "@/features/chart/format";
+import { formatCrosshairTime, formatTickMark, priceFormatter } from "@/features/chart/format";
 import type { Candle, ChartType, ScaleMode } from "@/features/chart/types";
 import type { RenderLabels } from "@/features/drawings/render";
 import type { Drawing, DrawingKind } from "@/features/drawings/types";
@@ -42,7 +42,7 @@ import { attachAxisWheel } from "./axis-wheel";
 import { attachPriceDrag } from "./price-drag";
 import { DrawingLayer } from "./drawing-layer";
 import { HeatmapLayer } from "./heatmap-layer";
-import { IndicatorLayer, type RenderedIndicator } from "./indicator-layer";
+import { axisPriceFormat, IndicatorLayer, type RenderedIndicator } from "./indicator-layer";
 import { VolumeProfileLayer } from "./volume-profile-layer";
 
 /** Logical index below which older history is requested while scrolling left. */
@@ -228,7 +228,8 @@ export function PriceChart(props: PriceChartProps) {
     chart.timeScale().subscribeVisibleLogicalRangeChange(handleRange);
     chartRef.current = chart;
     volumeRef.current = volume;
-    indicatorLayerRef.current = new IndicatorLayer(chart, 2);
+    // Locale and precision are set before every sync (setNumberFormat in the data effect).
+    indicatorLayerRef.current = new IndicatorLayer(chart, "en", 2);
     profileLayerRef.current = new VolumeProfileLayer(chart);
     heatmapLayerRef.current = new HeatmapLayer(chart);
     drawingLayerRef.current = new DrawingLayer(
@@ -267,13 +268,13 @@ export function PriceChart(props: PriceChartProps) {
     };
   }, []);
 
-  // Locale-dependent formatting and time axis details.
+  // Locale-dependent formatting and time axis details. Price labels are formatted per series
+  // (axisPriceFormat): the main series here, indicators in the indicator layer.
   useEffect(() => {
+    mainRef.current?.applyOptions({ priceFormat: axisPriceFormat("price", locale, pricePrecision) });
     chartRef.current?.applyOptions({
       localization: {
         locale,
-        priceFormatter: axisPriceFormatter(locale, pricePrecision),
-        tickmarksPriceFormatter: axisTickmarksFormatter(locale, pricePrecision),
         timeFormatter: (time: Time) => formatCrosshairTime(Number(time), showSeconds, locale),
       },
       timeScale: {
@@ -322,7 +323,7 @@ export function PriceChart(props: PriceChartProps) {
         heatmapLayerRef.current?.detach();
         chart.removeSeries(mainRef.current);
       }
-      mainRef.current = addMainSeries(chart, chartType, colors, pricePrecision);
+      mainRef.current = addMainSeries(chart, chartType, colors, axisPriceFormat("price", locale, pricePrecision));
       profileLayerRef.current?.attachTo(mainRef.current);
       heatmapLayerRef.current?.attachTo(mainRef.current);
       drawingLayerRef.current?.attachTo(mainRef.current);
@@ -370,11 +371,11 @@ export function PriceChart(props: PriceChartProps) {
     renderedRef.current = { chartType, first, last, length: candles.length };
     const layer = indicatorLayerRef.current;
     if (layer) {
-      layer.setPricePrecision(pricePrecision);
+      layer.setNumberFormat(locale, pricePrecision);
       layer.sync(indicators, candles, isLiveTick);
     }
     profileLayerRef.current?.update(indicators, candles);
-  }, [candles, indicators, chartType, pricePrecision]);
+  }, [candles, indicators, chartType, pricePrecision, locale]);
 
   // Price levels: lines on the main series, recreated when the series is replaced.
   useEffect(() => {
@@ -445,8 +446,7 @@ export function PriceChart(props: PriceChartProps) {
   return <div ref={containerRef} className="h-full w-full" />;
 }
 
-function addMainSeries(chart: IChartApi, chartType: ChartType, colors: ThemeColors, precision: number): ISeriesApi<SeriesType> {
-  const priceFormat = { type: "price" as const, precision, minMove: 1 / 10 ** precision };
+function addMainSeries(chart: IChartApi, chartType: ChartType, colors: ThemeColors, priceFormat: ReturnType<typeof axisPriceFormat>): ISeriesApi<SeriesType> {
   const candleColors = { upColor: colors.up, downColor: colors.down, borderUpColor: colors.up, borderDownColor: colors.down, wickUpColor: colors.up, wickDownColor: colors.down };
   switch (chartType) {
     case "hollow":

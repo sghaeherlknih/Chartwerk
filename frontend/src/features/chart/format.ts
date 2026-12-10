@@ -54,8 +54,8 @@ function axisDecimals(value: number, precision: number): number {
 }
 
 /**
- * Formats single axis labels (last value, crosshair) of every pane. The chart applies one formatter
- * to all panes, so small indicator values get more decimals than the symbol's prices.
+ * Formats single axis labels (last value, crosshair) with at least `precision` decimals, more for
+ * small values: a funding rate of 0.0003 % is not "0.00".
  */
 export function axisPriceFormatter(locale: string, precision: number): (price: number) => string {
   const formats = formattersByDecimals(locale);
@@ -66,16 +66,49 @@ export function axisPriceFormatter(locale: string, precision: number): (price: n
 export function axisTickmarksFormatter(locale: string, precision: number): (prices: readonly number[]) => string[] {
   const formats = formattersByDecimals(locale);
   return (prices: readonly number[]) => {
-    let step = Infinity;
-    for (let i = 1; i < prices.length; i++) {
-      const gap = Math.abs(prices[i] - prices[i - 1]);
-      if (gap > 0) step = Math.min(step, gap);
-    }
+    const step = smallestGap(prices);
     return prices.map(formats(Number.isFinite(step) ? stepDecimals(step, precision) : precision));
   };
 }
 
-/** The fewest decimals, at least the symbol's precision, that show a tick spacing exactly. */
+/** Compact labels never show more decimals than this ("12,512 Mrd."). */
+const MAX_COMPACT_DECIMALS = 3;
+
+/** Formats single axis labels of amounts compactly, as the legend does ("12,51 Mrd."). */
+export function axisVolumeFormatter(locale: string): (value: number) => string {
+  const format = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 2 });
+  return (value: number) => format.format(value);
+}
+
+/** Formats the tick marks of an amount scale compactly, with enough decimals to tell neighbours apart. */
+export function axisVolumeTickmarksFormatter(locale: string): (values: readonly number[]) => string[] {
+  const made = new Map<number, Intl.NumberFormat>();
+  return (values: readonly number[]) => {
+    const step = smallestGap(values);
+    const largest = Math.max(0, ...values.map(Math.abs));
+    // Compact notation groups by thousands (Mio., Mrd.); the decimals follow the largest tick's group.
+    const group = largest >= 1000 ? 10 ** (3 * Math.floor(Math.log10(largest) / 3)) : 1;
+    const decimals = Number.isFinite(step) ? Math.min(MAX_COMPACT_DECIMALS, stepDecimals(step / group, 0)) : 0;
+    let format = made.get(decimals);
+    if (!format) {
+      format = new Intl.NumberFormat(locale, { notation: "compact", minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+      made.set(decimals, format);
+    }
+    return values.map((value) => format.format(value));
+  };
+}
+
+/** The smallest distance between neighbouring tick marks; Infinity for fewer than two. */
+function smallestGap(values: readonly number[]): number {
+  let step = Infinity;
+  for (let i = 1; i < values.length; i++) {
+    const gap = Math.abs(values[i] - values[i - 1]);
+    if (gap > 0) step = Math.min(step, gap);
+  }
+  return step;
+}
+
+/** The fewest decimals, at least `precision`, that show a tick spacing exactly. */
 function stepDecimals(step: number, precision: number): number {
   for (let decimals = precision; decimals < MAX_AXIS_DECIMALS; decimals++) {
     const scaled = step * 10 ** decimals;

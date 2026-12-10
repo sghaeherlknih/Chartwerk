@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { axisPriceFormatter, axisTickmarksFormatter, formatCrosshairTime, formatDuration, formatPercent, formatTickMark, formatVolume, priceFormatter, TICK_MARK } from "@/features/chart/format";
+import {
+  axisPriceFormatter,
+  axisTickmarksFormatter,
+  axisVolumeFormatter,
+  axisVolumeTickmarksFormatter,
+  formatCrosshairTime,
+  formatDuration,
+  formatPercent,
+  formatTickMark,
+  formatVolume,
+  priceFormatter,
+  TICK_MARK,
+} from "@/features/chart/format";
 
 // 2026-12-01 14:05:09 UTC = 15:05:09 in Berlin (CET).
 const TIME = Date.UTC(2026, 11, 1, 14, 5, 9) / 1000;
@@ -44,6 +56,16 @@ describe("number formats", () => {
     expect(axisTickmarksFormatter("de", 2)([0.01, 0.005, 0, -0.005])).toEqual(["0,010", "0,005", "0,000", "-0,005"]);
     expect(axisTickmarksFormatter("de", 2)([52000, 51600])).toEqual(["52.000,00", "51.600,00"]);
     expect(axisTickmarksFormatter("en", 2)([1])).toEqual(["1.00"]);
+  });
+
+  it("writes amounts on an axis compactly, with the decimals the tick spacing needs", () => {
+    expect(axisVolumeFormatter("de")(12_512_323_346.78)).toBe("12,51\u00a0Mrd.");
+    expect(axisVolumeFormatter("en")(751_180_000)).toBe("751.18M");
+    const ticks = axisVolumeTickmarksFormatter("de");
+    expect(ticks([12_500_000_000, 12_502_000_000]), "a narrow range").toEqual(["12,500\u00a0Mrd.", "12,502\u00a0Mrd."]);
+    expect(ticks([800_000_000, 1_000_000_000, 1_200_000_000]), "across Mio. and Mrd.").toEqual(["800,0\u00a0Mio.", "1,0\u00a0Mrd.", "1,2\u00a0Mrd."]);
+    expect(axisVolumeTickmarksFormatter("en")([200_000, 250_000])).toEqual(["200K", "250K"]);
+    expect(ticks([5]), "a single tick").toEqual(["5"]);
   });
 
   it("formats signed percentages", () => {

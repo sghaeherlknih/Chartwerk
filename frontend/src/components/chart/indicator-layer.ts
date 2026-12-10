@@ -14,6 +14,7 @@ import {
   type SeriesType,
   type UTCTimestamp,
 } from "lightweight-charts";
+import { axisPriceFormatter, axisTickmarksFormatter, axisVolumeFormatter, axisVolumeTickmarksFormatter } from "@/features/chart/format";
 import type { Candle } from "@/features/chart/types";
 import { BandFill, type BandPoint } from "@/features/indicators/band-fill";
 import type { IndicatorConfig, IndicatorDefinition, PlotDefinition, RenderedIndicator, ValueFormat } from "@/features/indicators/types";
@@ -47,11 +48,14 @@ export class IndicatorLayer {
 
   constructor(
     private readonly chart: IChartApi,
+    private locale: string,
     private pricePrecision: number,
   ) {}
 
-  setPricePrecision(precision: number): void {
-    if (precision !== this.pricePrecision) {
+  /** The locale and the symbol's precision the axis labels are written in. */
+  setNumberFormat(locale: string, precision: number): void {
+    if (locale !== this.locale || precision !== this.pricePrecision) {
+      this.locale = locale;
       this.pricePrecision = precision;
       this.structureKey = "";
     }
@@ -169,7 +173,7 @@ export class IndicatorLayer {
     // legend alone shows the values.
     const ownScale = config.pane === "aboveOwnScale" && paneIndex > 0;
     const common = {
-      priceFormat: priceFormatFor(definition.format, this.pricePrecision),
+      priceFormat: axisPriceFormat(definition.format, this.locale, this.pricePrecision),
       priceLineVisible: false,
       lastValueVisible: definition.placement === "pane" && !ownScale,
       ...(ownScale ? { priceScaleId: config.id } : {}),
@@ -245,11 +249,22 @@ function bandPoints(times: readonly number[], upper: readonly number[], lower: r
   return points;
 }
 
-function priceFormatFor(format: ValueFormat, precision: number) {
+/**
+ * How a series labels its price axis. Every series formats its own axis, because the chart's one
+ * global formatter would apply to every pane alike: prices in the symbol's precision, percentages
+ * and other numbers with two decimals (both with more for small values), amounts compactly. The
+ * step lets the scale place fine ticks.
+ */
+export function axisPriceFormat(format: ValueFormat, locale: string, precision: number) {
   if (format === "volume") {
-    return { type: "volume" as const };
+    return { type: "custom" as const, formatter: axisVolumeFormatter(locale), tickmarksFormatter: axisVolumeTickmarksFormatter(locale), minMove: 0.01 };
   }
-  // The chart's own axis formatter writes the labels; the step lets the scale place fine ticks.
-  const decimals = format === "price" ? precision : format === "percent" ? PERCENT_DECIMALS : 2;
-  return { type: "price" as const, precision: decimals, minMove: 1 / 10 ** decimals };
+  const labelDecimals = format === "price" ? precision : 2;
+  const step = format === "price" ? precision : format === "percent" ? PERCENT_DECIMALS : 2;
+  return {
+    type: "custom" as const,
+    formatter: axisPriceFormatter(locale, labelDecimals),
+    tickmarksFormatter: axisTickmarksFormatter(locale, labelDecimals),
+    minMove: 1 / 10 ** step,
+  };
 }

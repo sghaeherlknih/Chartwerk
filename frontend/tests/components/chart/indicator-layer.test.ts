@@ -81,7 +81,7 @@ describe("IndicatorLayer", () => {
 
   beforeEach(() => {
     fake = fakeChart();
-    layer = new IndicatorLayer(fake.chart as never, 2);
+    layer = new IndicatorLayer(fake.chart as never, "de", 2);
   });
 
   it("draws overlays on the price pane and each oscillator in its own pane", () => {
@@ -212,11 +212,37 @@ describe("IndicatorLayer", () => {
     expect((series.setData.mock.calls[1][0] as { value: number }[])[0].value).toBe(0.02);
   });
 
-  it("gives funding and premium a price scale with steps of 0.0001 %", () => {
+  it("gives funding and premium a price scale with steps of 0.0001 % and labels with two significant digits", () => {
     const candles = bars(5);
     layer.sync([rendered("funding", candles)], candles, false);
 
-    expect(fake.series[0].options.priceFormat).toEqual({ type: "price", precision: 4, minMove: 0.0001 });
+    const format = fake.series[0].options.priceFormat as { minMove: number; formatter: (value: number) => string; tickmarksFormatter: (values: number[]) => string[] };
+    expect(format.minMove).toBe(0.0001);
+    expect(format.formatter(0.0031)).toBe("0,0031");
+    expect(format.formatter(4.648)).toBe("4,65");
+    expect(format.tickmarksFormatter([0.01, 0.005, 0])).toEqual(["0,010", "0,005", "0,000"]);
+  });
+
+  it("labels the axis of amounts compactly, so values in dollars keep the axis narrow", () => {
+    const candles = bars(5);
+    layer.sync([rendered("openInterestAll", candles)], candles, false);
+
+    const format = fake.series[0].options.priceFormat as { formatter: (value: number) => string; tickmarksFormatter: (values: number[]) => string[] };
+    expect(format.formatter(12_512_323_346.78)).toBe("12,51\u00a0Mrd.");
+    expect(format.formatter(260_104.05)).toBe("260.104,05");
+    expect(format.tickmarksFormatter([12_500_000_000, 12_520_000_000])).toEqual(["12,50\u00a0Mrd.", "12,52\u00a0Mrd."]);
+    expect(format.tickmarksFormatter([-2_000_000, 0, 2_000_000])).toEqual(["-2\u00a0Mio.", "0", "2\u00a0Mio."]);
+  });
+
+  it("labels the price axis in the symbol's precision and redraws in another one", () => {
+    const candles = bars(30);
+    layer.sync([rendered("sma", candles)], candles, false);
+    expect((fake.series[0].options.priceFormat as { formatter: (value: number) => string }).formatter(48111.6)).toBe("48.111,60");
+
+    layer.setNumberFormat("en", 4);
+    layer.sync([rendered("sma", candles)], candles, false);
+
+    expect((fake.series.at(-1)!.options.priceFormat as { formatter: (value: number) => string }).formatter(48111.6)).toBe("48,111.6000");
   });
 
   it("rebuilds when the style changes and skips hidden indicators", () => {
