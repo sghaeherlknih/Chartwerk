@@ -2,7 +2,12 @@ import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useChartPreferences } from "@/features/chart/preferences";
 import { PreferencesSync, SYNC_DELAY_MS } from "@/features/chart/preferences-sync";
+import { SymbolLink } from "@/features/chart/symbol-link";
 import { errorResponse, jsonResponse, mockFetchWith, type FetchCall } from "../../support/render";
+
+// One router for every render, and it really tidies the address, as Next.js's does.
+const router = vi.hoisted(() => ({ replace: (url: string) => window.history.replaceState(null, "", url) }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const STORAGE_KEY = "chart-workspace:v1";
 const stored = () => JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
@@ -19,6 +24,7 @@ const puts = (calls: FetchCall[]) => calls.filter((call) => call.method === "PUT
 describe("PreferencesSync", () => {
   beforeEach(() => window.localStorage.clear());
   afterEach(() => {
+    window.history.replaceState(null, "", "/");
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -74,5 +80,38 @@ describe("PreferencesSync", () => {
     await act(async () => vi.advanceTimersByTime(SYNC_DELAY_MS * 2));
 
     expect(puts(calls)).toHaveLength(0);
+  });
+
+  it("opens a linked symbol after the server state is in and saves it", async () => {
+    window.history.replaceState(null, "", "/?symbol=solusdt");
+    const calls = backend({ symbol: "ETHUSDT", interval: "4h", layout: "2h", activePane: 1 });
+
+    // As in the app: the page's effects run before the layout's sync starts loading.
+    render(
+      <>
+        <SymbolLink />
+        <PreferencesSync />
+      </>,
+    );
+
+    await waitFor(() => expect(stored().extraPanes[0].symbol).toBe("SOLUSDT"));
+    expect(stored()).toMatchObject({ symbol: "ETHUSDT", interval: "4h", activePane: 1 });
+    await waitFor(() => expect(puts(calls)).toHaveLength(1), { timeout: SYNC_DELAY_MS * 2 });
+    expect((puts(calls)[0].body as { data: { extraPanes: { symbol: string }[] } }).data.extraPanes[0].symbol).toBe("SOLUSDT");
+  });
+
+  it("opens a linked symbol when the server state cannot be loaded", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    window.history.replaceState(null, "", "/?symbol=solusdt");
+    backend(null, true);
+
+    render(
+      <>
+        <SymbolLink />
+        <PreferencesSync />
+      </>,
+    );
+
+    await waitFor(() => expect(stored().symbol).toBe("SOLUSDT"));
   });
 });

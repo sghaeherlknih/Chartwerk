@@ -10,6 +10,8 @@ vi.mock("@/features/chart/preferences", () => ({
   useChartPreferences: () => [{}, update],
   panePatch: (_current: unknown, _index: number, patch: object) => patch,
 }));
+// The server state counts as loaded here; preferences-sync.test.tsx covers the waiting.
+vi.mock("@/features/chart/preferences-sync", () => ({ afterServerSettings: (change: () => void) => change() }));
 
 describe("SymbolLink", () => {
   afterEach(() => {

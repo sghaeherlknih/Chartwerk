@@ -13,6 +13,27 @@ const SETTINGS_PATH = "/api/v1/settings/chart";
 /** Changes within this time are saved together. */
 export const SYNC_DELAY_MS = 1500;
 
+/** Changes waiting for the server state; undefined once it is in or could not be loaded. */
+let waiting: (() => void)[] | undefined = [];
+
+/**
+ * Makes a change once the settings saved on the server are in (or could not be loaded), so they do
+ * not replace it: a symbol opened by a link on start. Makes it at once when they are in.
+ */
+export function afterServerSettings(change: () => void): void {
+  if (waiting) {
+    waiting.push(change);
+  } else {
+    change();
+  }
+}
+
+function settle(): void {
+  const changes = waiting ?? [];
+  waiting = undefined;
+  changes.forEach((change) => change());
+}
+
 export function PreferencesSync() {
   useEffect(() => {
     let cancelled = false;
@@ -40,9 +61,14 @@ export function PreferencesSync() {
           save();
         }
         ready = true;
+        // After `ready`, so the waiting changes are saved like any other.
+        settle();
       },
       // Without the server state nothing is uploaded, so defaults never overwrite saved settings.
-      (error: unknown) => console.warn("Chart settings could not be loaded from the server", error),
+      (error: unknown) => {
+        console.warn("Chart settings could not be loaded from the server", error);
+        if (!cancelled) settle();
+      },
     );
 
     const unsubscribe = subscribePreferences(() => {
@@ -54,6 +80,9 @@ export function PreferencesSync() {
       cancelled = true;
       unsubscribe();
       clearTimeout(timer);
+      // The next start loads the server state again. Changes wait for it from now on, not only
+      // once it starts: the page's effects (SymbolLink) run before the layout's.
+      waiting ??= [];
     };
   }, []);
   return null;
