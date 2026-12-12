@@ -48,3 +48,20 @@ describe("ChartLegend for stocks", () => {
     expect(screen.getByText(/7,73\s%\s+Tag/)).toBeInTheDocument();
   });
 });
+
+describe("ChartLegend for commodities", () => {
+  it("shows the pair with the commodity's name and the 24h change", () => {
+    renderWithIntl(
+      <ChartLegend
+        symbolInfo={{ symbol: "COPPERUSDT", base: "COPPER", quote: "USDT", pricePrecision: 4, assetClass: "commodity", name: "Copper" }}
+        intervalLabel="1H"
+        candle={null}
+        ticker={{ symbol: "COPPERUSDT", lastPrice: 5.1234, openPrice: 5, highPrice: 0, lowPrice: 0, volume: 0, quoteVolume: 0, changePercent: 2.47 }}
+      />,
+    );
+
+    expect(screen.getByText("COPPER/USDT")).toBeInTheDocument();
+    expect(screen.getByText("Kupfer")).toBeInTheDocument();
+    expect(screen.getByText(/2,47\s%\s+24\sh/)).toBeInTheDocument();
+  });
+});

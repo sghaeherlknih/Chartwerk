@@ -7,7 +7,7 @@
  */
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
-import type { Candle, CandleResponse } from "@/features/chart/types";
+import type { AssetClass, Candle, CandleResponse } from "@/features/chart/types";
 import type { RenderedIndicator } from "@/features/indicators/types";
 import { apiRequest } from "@/lib/api";
 import { estimateLiquidations, liquidationHeatmap, liquidationWindow, PROVIDER_DAYS, shortfallDays, type LiquidationModel } from "./liquidation-model";
@@ -130,17 +130,17 @@ type ChartContext = {
   barSeconds: number;
   /** The chart's bars: their highs and lows end the liquidation levels the price reached. */
   candles: readonly Candle[];
-  /** Whether the pair is a stock; null while that is not known yet (its bars are loading). */
-  stock: boolean | null;
+  /** The symbol's asset class; null while that is not known yet (its bars are loading). Only crypto pairs have these data. */
+  assetClass: AssetClass | null;
 };
 
 /** The indicators with the liquidity heatmaps attached, or the reason they show nothing. */
-export function useLiquidityHeatmaps(indicators: RenderedIndicator[], { symbol, interval, barSeconds, candles, stock }: ChartContext): RenderedIndicator[] {
+export function useLiquidityHeatmaps(indicators: RenderedIndicator[], { symbol, interval, barSeconds, candles, assetClass }: ChartContext): RenderedIndicator[] {
   const t = useTranslations("liquidity");
   const liquidation = indicators.find((indicator) => indicator.config.type === LIQUIDATION_HEATMAP && indicator.config.visible);
   const book = indicators.find((indicator) => indicator.config.type === ORDER_BOOK_HEATMAP && indicator.config.visible);
   const days = Number(liquidation?.config.inputs.days ?? DEFAULT_DAYS);
-  const crypto = stock === false;
+  const crypto = assetClass === "crypto";
   const liquidationState = useLiquidationModel(liquidation && crypto ? `${symbol}|${days}` : null, symbol, days);
   const bookState = useOrderBook(book && crypto ? `${symbol}|${interval}` : null, symbol, interval);
   const model = liquidationState?.model ?? null;
@@ -159,7 +159,7 @@ export function useLiquidityHeatmaps(indicators: RenderedIndicator[], { symbol, 
       if (!visible || (type !== LIQUIDATION_HEATMAP && type !== ORDER_BOOK_HEATMAP)) {
         return indicator;
       }
-      if (stock) {
+      if (assetClass !== null && !crypto) {
         return { ...indicator, error: t("cryptoOnly") };
       }
       if (type === LIQUIDATION_HEATMAP) {
@@ -170,7 +170,7 @@ export function useLiquidityHeatmaps(indicators: RenderedIndicator[], { symbol, 
       const error = problem === "notRecorded" ? t("notRecorded", { symbol, symbols: bookState?.symbols.join(", ") ?? "" }) : problem ? t(problem) : undefined;
       return { ...indicator, heatmap: bookMap, error };
     });
-  }, [indicators, liquidation, book, stock, liquidationState, liquidationMap, bookState, bookMap, symbol, days, t]);
+  }, [indicators, liquidation, book, assetClass, crypto, liquidationState, liquidationMap, bookState, bookMap, symbol, days, t]);
 }
 
 /**

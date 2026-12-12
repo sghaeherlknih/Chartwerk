@@ -12,6 +12,7 @@ import { FormAlert } from "@/components/form-alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { formatPercent } from "@/features/chart/format";
+import type { AssetClass } from "@/features/chart/types";
 import { usePaper } from "@/features/paper/paper-provider";
 import {
   DEFAULT_STARTING_BALANCE,
@@ -46,7 +47,8 @@ function parseNumber(text: string): number | undefined {
   return Number.isFinite(value) ? value : Number.NaN;
 }
 
-export function TradingPanel({ symbol, onClose }: { symbol: string; onClose: () => void }) {
+/** `assetClass`: the chart's symbol's, null while it loads; commodity contracts cannot be traded. */
+export function TradingPanel({ symbol, assetClass = null, onClose }: { symbol: string; assetClass?: AssetClass | null; onClose: () => void }) {
   const t = useTranslations("paper");
   const locale = useLocale();
   const paper = usePaper();
@@ -89,7 +91,7 @@ export function TradingPanel({ symbol, onClose }: { symbol: string; onClose: () 
                 {money(profit, locale)} ({formatPercent((profit / snapshot.account.startingBalance) * 100, locale)})
               </dd>
             </dl>
-            <OrderTicket symbol={symbol} price={prices[symbol]} cash={snapshot.account.cash} />
+            <OrderTicket symbol={symbol} commodity={assetClass === "commodity"} price={prices[symbol]} cash={snapshot.account.cash} />
             <div role="tablist" aria-label={t("panel")} className="flex border-y text-sm">
               {(["positions", "orders", "history"] as const).map((key) => (
                 <button
@@ -122,7 +124,7 @@ export function TradingPanel({ symbol, onClose }: { symbol: string; onClose: () 
   );
 }
 
-function OrderTicket({ symbol, price, cash }: { symbol: string; price: number | undefined; cash: number }) {
+function OrderTicket({ symbol, commodity, price, cash }: { symbol: string; commodity: boolean; price: number | undefined; cash: number }) {
   const t = useTranslations("paper");
   const locale = useLocale();
   const errorMessage = useErrorMessage();
@@ -136,7 +138,8 @@ function OrderTicket({ symbol, price, cash }: { symbol: string; price: number | 
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const supported = symbol.endsWith(PAPER_QUOTE);
+  // Commodity contracts are quoted in USDT too, but the paper broker trades crypto pairs only.
+  const supported = symbol.endsWith(PAPER_QUOTE) && !commodity;
   const issues = fieldIssuesOf(error);
   const reference = type === "market" ? price : parseNumber(orderPrice);
   const value = (parseNumber(quantity) ?? 0) * (reference ?? 0);
@@ -180,7 +183,7 @@ function OrderTicket({ symbol, price, cash }: { symbol: string; price: number | 
   }
 
   if (!supported) {
-    return <p className="border-b px-3 py-3 text-sm text-muted-foreground">{t("unsupported", { symbol, quote: PAPER_QUOTE })}</p>;
+    return <p className="border-b px-3 py-3 text-sm text-muted-foreground">{commodity ? t("cryptoOnly", { quote: PAPER_QUOTE }) : t("unsupported", { symbol, quote: PAPER_QUOTE })}</p>;
   }
   return (
     <form onSubmit={submit} noValidate aria-label={t("ticket")} className="grid gap-2 border-b px-3 py-3 text-sm">

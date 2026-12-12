@@ -96,6 +96,10 @@ func (h *MarketHandler) Stream(w http.ResponseWriter, r *http.Request) {
 		h.writeMarketError(w, r, "stream symbol", market.ErrUnsupportedInterval)
 		return
 	}
+	if info.AssetClass == market.AssetClassCommodity && (h.commodityHub == nil || !market.CommodityIntervalSupported(parsed)) {
+		h.writeMarketError(w, r, "stream symbol", market.ErrUnsupportedInterval)
+		return
+	}
 	if !h.streams.acquire(principal.UserID) {
 		h.writeMarketError(w, r, "open stream", market.ErrTooManyStreams)
 		return
@@ -106,7 +110,8 @@ func (h *MarketHandler) Stream(w http.ResponseWriter, r *http.Request) {
 		h.streamStock(w, r, symbol, parsed)
 		return
 	}
-	subscription, err := h.hub.Subscribe(market.CandleStream(symbol, parsed.Base), market.TickerStream(symbol))
+	live := h.liveOf(info.AssetClass)
+	subscription, err := live.hub.Subscribe(market.CandleStream(symbol, parsed.Base), market.TickerStream(symbol))
 	if err != nil {
 		h.writeMarketError(w, r, "subscribe stream", err)
 		return
@@ -116,9 +121,9 @@ func (h *MarketHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	filter := passThrough
 	if parsed.Aggregated() {
 		// Seeded after subscribing, so no base update between seed and stream is lost.
-		filter = h.aggregatingFilter(r, symbol, parsed)
+		filter = h.aggregatingFilter(r, live, symbol, parsed)
 	}
-	if err := h.pump(w, r, subscription, filter, h.cryptoStatus()); err != nil {
+	if err := h.pump(w, r, subscription, filter, hubStatus(live.hub)); err != nil {
 		h.logger.Info(r.Context(), eventStreamWriteFailed, "live stream ended by a write error",
 			slog.String("error", err.Error()))
 	}
@@ -151,7 +156,26 @@ func (h *MarketHandler) streamStock(w http.ResponseWriter, r *http.Request, symb
 }
 
 func (h *MarketHandler) cryptoStatus() market.Event {
-	return market.Event{Kind: market.EventStatus, Status: h.hub.Status()}
+	return hubStatus(h.hub)
+}
+
+func hubStatus(hub *market.Hub) market.Event {
+	return market.Event{Kind: market.EventStatus, Status: hub.Status()}
+}
+
+// binanceLive is a source of live data in the crypto provider's stream format: the crypto pairs,
+// or the commodity contracts on the futures provider.
+type binanceLive struct {
+	service *market.Service
+	hub     *market.Hub
+}
+
+// liveOf returns the live source of a crypto pair or commodity contract.
+func (h *MarketHandler) liveOf(assetClass string) binanceLive {
+	if assetClass == market.AssetClassCommodity {
+		return binanceLive{service: h.commodities, hub: h.commodityHub}
+	}
+	return binanceLive{service: h.market, hub: h.hub}
 }
 
 // liveFeed is a source of live events: a crypto hub or stock hub subscription.
@@ -167,9 +191,9 @@ func passThrough(event market.Event) (market.Event, bool) { return event, true }
 // aggregatingFilter builds bars of an aggregated interval from the base interval's updates. It
 // loads the base bars of the forming bar at the start and again after the provider connection
 // was lost, since updates missed meanwhile would leave the bar incomplete.
-func (h *MarketHandler) aggregatingFilter(r *http.Request, symbol string, interval market.Interval) eventFilter {
+func (h *MarketHandler) aggregatingFilter(r *http.Request, live binanceLive, symbol string, interval market.Interval) eventFilter {
 	seed := func() *market.Aggregator {
-		bars, err := h.market.CurrentBars(r.Context(), symbol, interval)
+		bars, err := live.service.CurrentBars(r.Context(), symbol, interval)
 		if err != nil {
 			h.logger.Warn(r.Context(), eventStreamSeedFailed, "forming bar could not be loaded; live updates start with the next bar",
 				slog.String("error", err.Error()))
@@ -178,7 +202,7 @@ func (h *MarketHandler) aggregatingFilter(r *http.Request, symbol string, interv
 		return market.NewAggregator(interval, bars, true)
 	}
 	aggregator := seed()
-	status := h.hub.Status()
+	status := live.hub.Status()
 	return func(event market.Event) (market.Event, bool) {
 		switch event.Kind {
 		case market.EventStatus:
@@ -210,18 +234,21 @@ func (h *MarketHandler) TickerStream(w http.ResponseWriter, r *http.Request) {
 		rejectFields(w, r, h.logger, []apierror.FieldIssue{{Field: fieldSymbols, Code: security.IssueInvalidValue}})
 		return
 	}
-	var streams, stocks []string
+	var streams, commodities, stocks []string
 	for _, symbol := range symbols {
 		info, err := h.markets.Symbol(r.Context(), symbol)
 		if err != nil {
 			h.writeMarketError(w, r, "ticker stream symbol", err)
 			return
 		}
-		if info.AssetClass == market.AssetClassStock {
+		switch info.AssetClass {
+		case market.AssetClassStock:
 			stocks = append(stocks, symbol)
-			continue
+		case market.AssetClassCommodity:
+			commodities = append(commodities, market.TickerStream(symbol))
+		default:
+			streams = append(streams, market.TickerStream(symbol))
 		}
-		streams = append(streams, market.TickerStream(symbol))
 	}
 	if !h.streams.acquire(principal.UserID) {
 		h.writeMarketError(w, r, "open ticker stream", market.ErrTooManyStreams)
@@ -229,15 +256,24 @@ func (h *MarketHandler) TickerStream(w http.ResponseWriter, r *http.Request) {
 	}
 	defer h.streams.release(principal.UserID)
 	var feeds []liveFeed
-	status := h.cryptoStatus()
-	if len(streams) > 0 {
-		subscription, err := h.hub.Subscribe(streams...)
+	// The first status is the crypto connection's when crypto pairs are watched, else that of the
+	// commodities' or the stocks' connection.
+	var statuses []market.Event
+	for _, group := range []struct {
+		hub     *market.Hub
+		streams []string
+	}{{h.hub, streams}, {h.commodityHub, commodities}} {
+		if len(group.streams) == 0 || group.hub == nil {
+			continue
+		}
+		subscription, err := group.hub.Subscribe(group.streams...)
 		if err != nil {
 			h.writeMarketError(w, r, "subscribe tickers", err)
 			return
 		}
 		defer subscription.Close()
 		feeds = append(feeds, subscription)
+		statuses = append(statuses, hubStatus(group.hub))
 	}
 	if len(stocks) > 0 && h.stockHub != nil {
 		// Stocks beyond the provider's live symbol limit are read every few seconds instead.
@@ -249,13 +285,15 @@ func (h *MarketHandler) TickerStream(w http.ResponseWriter, r *http.Request) {
 		if len(rest) > 0 {
 			feeds = append(feeds, h.stockHub.PollTickers(r.Context(), rest))
 		}
-		switch {
-		case len(streams) > 0:
-		case subscription != nil:
-			status = subscription.Status()
-		default:
-			status = h.stockHub.Status()
+		if subscription != nil {
+			statuses = append(statuses, subscription.Status())
+		} else {
+			statuses = append(statuses, h.stockHub.Status())
 		}
+	}
+	status := h.cryptoStatus()
+	if len(statuses) > 0 {
+		status = statuses[0]
 	}
 	if err := h.pump(w, r, mergeFeeds(r.Context(), feeds), passThrough, status); err != nil {
 		h.logger.Info(r.Context(), eventStreamWriteFailed, "ticker stream ended by a write error", slog.String("error", err.Error()))

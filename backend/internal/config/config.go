@@ -91,9 +91,9 @@ const (
 	defaultMarketRequestTimout = 10 * time.Second
 	// Open interest of perpetual futures for the liquidation heatmap (public, no key).
 	defaultMarketFuturesURL = "https://fapi.binance.com"
-	// Forced liquidations of the perpetuals in FUTURES_SYMBOLS for the liquidation markers (public
-	// market stream, no key).
-	defaultMarketLiquidationStreamURL = "wss://fstream.binance.com/market/stream"
+	// Forced liquidations of the perpetuals in FUTURES_SYMBOLS for the liquidation markers, and the
+	// live bars of the commodity contracts (public market stream, no key).
+	defaultMarketFuturesStreamURL = "wss://fstream.binance.com/market/stream"
 	// Open interest and funding of the perpetuals of DERIVATIVES_ASSETS on further venues, for the
 	// derivatives indicators that sum all venues (public market data, no key).
 	defaultMarketBybitURL       = "https://api.bybit.com"
@@ -220,7 +220,10 @@ type MarketConfig struct {
 	FuturesURL string
 	// LiquidationStreamURL is the futures market stream endpoint the liquidations come from.
 	LiquidationStreamURL string
-	RequestTimeout       time.Duration
+	// CommodityStreamURL is the futures market stream endpoint of the commodity contracts' live
+	// bars; their bars and statistics come from FuturesURL.
+	CommodityStreamURL string
+	RequestTimeout     time.Duration
 	// OrderBookSymbols are the crypto pairs whose order books are recorded; empty records none.
 	OrderBookSymbols []string
 	// FuturesSymbols are the perpetual contracts whose open interest and liquidations are
@@ -323,7 +326,8 @@ func Load(lookup LookupFunc) (Config, error) {
 			RESTURL:              defaultMarketRESTURL,
 			StreamURL:            defaultMarketStreamURL,
 			FuturesURL:           defaultMarketFuturesURL,
-			LiquidationStreamURL: defaultMarketLiquidationStreamURL,
+			LiquidationStreamURL: defaultMarketFuturesStreamURL,
+			CommodityStreamURL:   defaultMarketFuturesStreamURL,
 			RequestTimeout:       defaultMarketRequestTimout,
 			OrderBookSymbols:     reader.symbolList(EnvOrderBookSymbols, DefaultOrderBookSymbols, maxOrderBookSymbols, "BTCUSDT"),
 			FuturesSymbols:       reader.symbolList(EnvFuturesSymbols, DefaultFuturesSymbols, maxFuturesSymbols, "BTCUSDT"),

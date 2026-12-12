@@ -72,7 +72,9 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	clientIP := security.NewClientIPResolver(cfg.Auth.ClientIPHeader, logger)
 	marketService := market.NewService(cfg.Market.RESTURL, cfg.Market.RequestTimeout, logger)
 	hub := market.NewHub(cfg.Market.StreamURL, logger)
-	markets, stocks, stockHub := newMarkets(cfg.Market, marketService, logger)
+	commodities := market.NewCommodities(cfg.Market.FuturesURL, cfg.Market.RequestTimeout, logger)
+	commodityHub := market.NewHub(cfg.Market.CommodityStreamURL, logger)
+	markets, stocks, stockHub := newMarkets(cfg.Market, marketService, commodities, logger)
 	futures := market.NewFutures(cfg.Market.FuturesURL, cfg.Market.RequestTimeout)
 	openInterest := futures.NewOpenInterestRecorder(st.Queries(), cfg.Market.FuturesSymbols, logger)
 	orderBooks := marketService.NewOrderBookRecorder(st.Queries(), cfg.Market.OrderBookSymbols, logger)
@@ -87,6 +89,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	if stocks != nil {
 		alertEngine.WatchStocks(markets, stocks)
 	}
+	alertEngine.WatchCommodities(markets, commodityHub)
 	alertEngine.WatchDerivatives(markets, derivatives)
 	paperBroker := paper.NewBroker()
 	paperService := paper.NewService(st, marketService, paperBroker, logger)
@@ -108,7 +111,8 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 		Sessions:     service,
 		Auth:         handlers.NewAuthHandler(service, clientIP, logger),
 		Users:        handlers.NewUsersHandler(service, logger),
-		Market: handlers.NewMarketHandler(markets, marketService, hub, stockHub, logger).WithLiquidity(futures, orderBooks, st.Queries()).WithLiquidations(liquidations, st.Queries()).WithDerivatives(derivatives, st.Queries()).
+		Market: handlers.NewMarketHandler(markets, marketService, hub, stockHub, logger).WithCommodities(commodities, commodityHub).
+			WithLiquidity(futures, orderBooks, st.Queries()).WithLiquidations(liquidations, st.Queries()).WithDerivatives(derivatives, st.Queries()).
 			WithCoinbase(market.NewCoinbasePremium(marketService, cfg.Market.CoinbaseURL, cfg.Market.RequestTimeout)),
 		Drawings:   handlers.NewDrawingsHandler(st, logger),
 		Alerts:     handlers.NewAlertsHandler(st, markets, alertEngine, broker, logger).WithDerivatives(derivatives),
@@ -125,6 +129,7 @@ func New(ctx context.Context, cfg config.Config, logger *logging.Logger) (*App, 
 	var background sync.WaitGroup
 	background.Go(func() { service.RunSessionCleanup(backgroundCtx, sessionCleanupInterval) })
 	background.Go(func() { hub.Run(backgroundCtx) })
+	background.Go(func() { commodityHub.Run(backgroundCtx) })
 	background.Go(func() { orderBooks.Run(backgroundCtx) })
 	background.Go(func() { openInterest.Run(backgroundCtx) })
 	background.Go(func() { liquidations.Run(backgroundCtx) })
@@ -148,20 +153,21 @@ func newPortfolioHandler(cfg config.PortfolioConfig, logger *logging.Logger) *ha
 	return handlers.NewPortfolioHandler(portfolio.New(cfg.URL, cfg.Token, cfg.RequestTimeout), cfg.Username, logger)
 }
 
-// newMarkets combines the market data providers: crypto pairs first, then US stocks when their
-// keys are set. A stock named like a crypto pair (a handful, e.g. ETHU) thereby stays hidden and
-// saved crypto charts keep their meaning. Requests and live symbols are spread over all stock
-// keys. Alerts watch both; paper trading keeps using the crypto service only.
-func newMarkets(cfg config.MarketConfig, crypto *market.Service, logger *logging.Logger) (*market.Markets, *market.Stocks, *market.StockHub) {
+// newMarkets combines the market data providers: crypto pairs first, then the commodity
+// contracts, then US stocks when their keys are set. A stock named like a crypto pair (a handful,
+// e.g. ETHU) thereby stays hidden and saved crypto charts keep their meaning. Requests and live
+// symbols are spread over all stock keys. Alerts watch all three; paper trading keeps using the
+// crypto service only.
+func newMarkets(cfg config.MarketConfig, crypto, commodities *market.Service, logger *logging.Logger) (*market.Markets, *market.Stocks, *market.StockHub) {
 	if !cfg.Stocks.Enabled() {
-		return market.NewMarkets(crypto), nil, nil
+		return market.NewMarkets(crypto, commodities), nil, nil
 	}
 	keys := make([]market.Credentials, 0, len(cfg.Stocks.Keys))
 	for _, key := range cfg.Stocks.Keys {
 		keys = append(keys, market.Credentials{KeyID: key.KeyID, SecretKey: key.SecretKey})
 	}
 	stocks := market.NewStocks(cfg.Stocks.RESTURL, cfg.Stocks.TradingURLs, keys, cfg.RequestTimeout, logger)
-	return market.NewMarkets(crypto, stocks), stocks, market.NewStockHub(cfg.Stocks.StreamURL, keys, stocks, logger)
+	return market.NewMarkets(crypto, commodities, stocks), stocks, market.NewStockHub(cfg.Stocks.StreamURL, keys, stocks, logger)
 }
 
 // Handler returns the HTTP handler that serves every backend route.

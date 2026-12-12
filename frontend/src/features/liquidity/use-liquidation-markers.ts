@@ -7,7 +7,7 @@
  */
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
-import type { Candle } from "@/features/chart/types";
+import type { AssetClass, Candle } from "@/features/chart/types";
 import { COLORS } from "@/features/indicators/definitions/shared";
 import type { RenderedIndicator } from "@/features/indicators/types";
 import { apiRequest } from "@/lib/api";
@@ -74,16 +74,16 @@ type ChartContext = {
   barSeconds: number;
   /** The chart's bars: markers sit on them. */
   candles: readonly Candle[];
-  /** Whether the pair is a stock; null while that is not known yet (its bars are loading). */
-  stock: boolean | null;
+  /** The symbol's asset class; null while that is not known yet (its bars are loading). Only crypto pairs have these data. */
+  assetClass: AssetClass | null;
 };
 
 /** The indicators with the liquidation markers attached, or the reason they show nothing. */
-export function useLiquidationMarkers(indicators: RenderedIndicator[], { symbol, interval, barSeconds, candles, stock }: ChartContext): RenderedIndicator[] {
+export function useLiquidationMarkers(indicators: RenderedIndicator[], { symbol, interval, barSeconds, candles, assetClass }: ChartContext): RenderedIndicator[] {
   const t = useTranslations("liquidity");
   const locale = useLocale();
   const indicator = indicators.find((candidate) => candidate.config.type === LIQUIDATION_MARKERS && candidate.config.visible);
-  const state = useLiquidationBars(indicator && stock === false ? `${symbol}|${interval}` : null, symbol, interval);
+  const state = useLiquidationBars(indicator && assetClass === "crypto" ? `${symbol}|${interval}` : null, symbol, interval);
   const minValue = Number(indicator?.config.inputs.minValue ?? DEFAULT_MIN_LIQUIDATION_VALUE);
   const longColor = indicator?.config.plots.longs?.color ?? COLORS.down;
   const shortColor = indicator?.config.plots.shorts?.color ?? COLORS.up;
@@ -105,7 +105,7 @@ export function useLiquidationMarkers(indicators: RenderedIndicator[], { symbol,
       if (candidate !== indicator) {
         return candidate;
       }
-      if (stock) {
+      if (assetClass !== null && assetClass !== "crypto") {
         return { ...candidate, error: t("cryptoOnly") };
       }
       if (!state) {
@@ -131,5 +131,5 @@ export function useLiquidationMarkers(indicators: RenderedIndicator[], { symbol,
         note: parts.length > 0 ? parts.join(" ") : undefined,
       };
     });
-  }, [indicators, indicator, stock, state, marks, symbol, t]);
+  }, [indicators, indicator, assetClass, state, marks, symbol, t]);
 }

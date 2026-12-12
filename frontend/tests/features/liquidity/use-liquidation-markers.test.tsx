@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Candle } from "@/features/chart/types";
+import type { AssetClass, Candle } from "@/features/chart/types";
 import { createIndicatorConfig, findIndicator } from "@/features/indicators/registry";
 import type { RenderedIndicator } from "@/features/indicators/types";
 import type { LiquidationBar, LiquidationsResponse } from "@/features/liquidity/types";
@@ -28,7 +28,7 @@ function indicator(type: string, visible = true, inputs: Record<string, number> 
 const bar = (time: number): Candle => ({ time, open: 100, high: 101, low: 99, close: 100, volume: 1 });
 
 /** Synthetic minute bars (no real data). */
-const context = { symbol: "BTCUSDT", interval: "1m", barSeconds: 60, candles: [bar(60), bar(120), bar(180)], stock: false };
+const context = { symbol: "BTCUSDT", interval: "1m", barSeconds: 60, candles: [bar(60), bar(120), bar(180)], assetClass: "crypto" as AssetClass | null };
 
 /** A synthetic liquidation sum worth `value` at a price of 100. */
 const liquidated = (time: number, side: LiquidationBar["side"], value: number): LiquidationBar => ({ time, side, count: 1, quantity: value / 100, value, price: 100 });
@@ -128,7 +128,7 @@ describe("useLiquidationMarkers", () => {
     const calls = mockFetchWith(() => recorded([]));
     const hidden = [indicator("liqEvents", false)];
 
-    const stock = renderHook(() => useLiquidationMarkers([indicator("liqEvents")], { ...context, symbol: "AAPL", stock: true }), { wrapper });
+    const stock = renderHook(() => useLiquidationMarkers([indicator("liqEvents")], { ...context, symbol: "AAPL", assetClass: "stock" }), { wrapper });
     const off = renderHook(() => useLiquidationMarkers(hidden, context), { wrapper });
 
     expect(stock.result.current[0].error).toBe("Nur für Krypto-Paare.");

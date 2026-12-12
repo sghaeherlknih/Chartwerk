@@ -189,7 +189,7 @@ func (h *Hub) Run(ctx context.Context) {
 			delay = minReconnectDelay // closed on purpose because no stream is wanted
 			continue
 		}
-		h.logger.Warn(ctx, eventStreamDisconnected, "market stream disconnected; reconnecting",
+		h.logger.Warn(ctx, eventStreamDisconnected, "market stream disconnected; reconnecting", slog.String("url", h.url),
 			slog.String("error", errorText(err)), slog.Duration("retry_in", delay))
 		if time.Since(startedAt) > maxReconnectDelay {
 			delay = minReconnectDelay // the connection was healthy for a while: start over
@@ -232,7 +232,7 @@ func (h *Hub) session(ctx context.Context) error {
 	go func() { readErr <- h.readLoop(sessionCtx, conn) }()
 
 	h.setConnected(true)
-	h.logger.Info(ctx, eventStreamConnected, "market stream connected")
+	h.logger.Info(ctx, eventStreamConnected, "market stream connected", slog.String("url", h.url))
 	return h.syncLoop(sessionCtx, conn, readErr)
 }
 

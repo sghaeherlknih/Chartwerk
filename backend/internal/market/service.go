@@ -36,11 +36,20 @@ var quoteRank = map[string]int{"USDT": 0, "USDC": 1, "FDUSD": 2, "EUR": 3, "BTC"
 // Service answers market data requests with caching in front of the provider.
 type Service struct {
 	client  *binanceClient
+	source  marketSource
 	logger  *logging.Logger
 	now     func() time.Time
 	candles *ttlCache[[]Candle]
 	history *ttlCache[[]Candle]
 	tickers *ttlCache[Ticker]
+
+	// secondBars tells whether the provider has second bars; searchTerms are further search keys
+	// of a symbol (names), matched like the start of a stock's name. offered, when set, holds every
+	// symbol the catalog can list: others are unknown without asking the provider, so an outage of
+	// it does not turn unknown symbols into unavailable ones (Markets.providerOf).
+	secondBars  bool
+	searchTerms map[string][]string
+	offered     map[string]bool
 
 	screener screenerCache
 
@@ -50,15 +59,26 @@ type Service struct {
 	catalogLoadedAt time.Time
 }
 
-// NewService returns a market data service reading from the provider at restURL.
+// marketSource is where a Service reads its catalog, bars and statistics: the spot provider
+// (binanceClient) or the futures provider's commodity contracts (commoditySource).
+type marketSource interface {
+	candles(ctx context.Context, symbol, interval string, limit int, endTime time.Time) ([]Candle, error)
+	tickers(ctx context.Context, symbols []string) ([]Ticker, error)
+	symbols(ctx context.Context) ([]SymbolInfo, error)
+}
+
+// NewService returns a market data service reading the crypto pairs from the provider at restURL.
 func NewService(restURL string, timeout time.Duration, logger *logging.Logger) *Service {
+	client := newBinanceClient(restURL, timeout)
 	return &Service{
-		client:  newBinanceClient(restURL, timeout),
-		logger:  logger,
-		now:     time.Now,
-		candles: newTTLCache[[]Candle](latestCandlesTTL, candleCacheEntries),
-		history: newTTLCache[[]Candle](historyCandlesTTL, candleCacheEntries),
-		tickers: newTTLCache[Ticker](tickerTTL, tickerCacheEntries),
+		client:     client,
+		source:     client,
+		logger:     logger,
+		now:        time.Now,
+		candles:    newTTLCache[[]Candle](latestCandlesTTL, candleCacheEntries),
+		history:    newTTLCache[[]Candle](historyCandlesTTL, candleCacheEntries),
+		tickers:    newTTLCache[Ticker](tickerTTL, tickerCacheEntries),
+		secondBars: true,
 	}
 }
 
@@ -86,6 +106,8 @@ func (s *Service) searchRanked(ctx context.Context, query string, limit int) ([]
 	for _, info := range catalog {
 		if rank, quote, ok := matchScore(info, needle); ok {
 			matches = append(matches, scored{info, rank, quote})
+		} else if s.matchesTerm(info.Symbol, needle) {
+			matches = append(matches, scored{info, rankNamePrefix, 0})
 		}
 	}
 	slices.SortFunc(matches, func(a, b scored) int {
@@ -98,9 +120,17 @@ func (s *Service) searchRanked(ctx context.Context, query string, limit int) ([]
 	return results, nil
 }
 
+// matchesTerm reports whether one of symbol's search terms starts with needle.
+func (s *Service) matchesTerm(symbol, needle string) bool {
+	if needle == "" {
+		return false
+	}
+	return slices.ContainsFunc(s.searchTerms[symbol], func(term string) bool { return strings.HasPrefix(term, needle) })
+}
+
 // Symbol returns the catalog entry for symbol, or ErrUnknownSymbol.
 func (s *Service) Symbol(ctx context.Context, symbol string) (SymbolInfo, error) {
-	if !ValidSymbolFormat(symbol) {
+	if !ValidSymbolFormat(symbol) || (s.offered != nil && !s.offered[symbol]) {
 		return SymbolInfo{}, ErrUnknownSymbol
 	}
 	_, bySymbol, err := s.loadCatalog(ctx)
@@ -129,6 +159,9 @@ func (s *Service) Candles(ctx context.Context, symbol, code string, limit int, e
 	}
 	if _, err := s.Symbol(ctx, symbol); err != nil {
 		return CandlePage{}, err
+	}
+	if !s.secondBars && interval.Base == secondInterval {
+		return CandlePage{}, ErrUnsupportedInterval
 	}
 	if !interval.Aggregated() {
 		candles, err := s.nativeCandles(ctx, symbol, code, limit, endTime)
@@ -205,7 +238,7 @@ func (s *Service) nativeCandles(ctx context.Context, symbol, interval string, li
 	if cached, ok := cache.get(key); ok {
 		return cached, nil
 	}
-	candles, err := s.client.candles(ctx, symbol, interval, limit, endTime)
+	candles, err := s.source.candles(ctx, symbol, interval, limit, endTime)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +261,7 @@ func (s *Service) Tickers(ctx context.Context, symbols []string) ([]Ticker, erro
 		missing = append(missing, symbol)
 	}
 	if len(missing) > 0 {
-		fetched, err := s.client.tickers(ctx, missing)
+		fetched, err := s.source.tickers(ctx, missing)
 		if err != nil {
 			return nil, err
 		}
@@ -254,7 +287,7 @@ func (s *Service) loadCatalog(ctx context.Context) ([]SymbolInfo, map[string]Sym
 	if s.catalog != nil && s.now().Sub(s.catalogLoadedAt) < catalogRefreshInterval {
 		return s.catalog, s.catalogBySymbol, nil
 	}
-	symbols, err := s.client.symbols(ctx)
+	symbols, err := s.source.symbols(ctx)
 	if err != nil {
 		if s.catalog != nil {
 			s.logger.Warn(ctx, eventCatalogRefreshFailed, "symbol catalog refresh failed; keeping the previous one",

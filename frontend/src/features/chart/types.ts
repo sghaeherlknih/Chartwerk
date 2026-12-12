@@ -14,7 +14,8 @@ export type Candle = {
   buyVolume?: number;
 };
 
-export type AssetClass = "crypto" | "stock";
+/** Crypto pairs (Binance spot), US stocks (Alpaca), or the commodity contracts (Binance futures: gold, silver, copper). */
+export type AssetClass = "crypto" | "stock" | "commodity";
 
 export type SymbolInfo = {
   symbol: string;
@@ -23,13 +24,28 @@ export type SymbolInfo = {
   pricePrecision: number;
   /** Missing in answers of older backends: treat as crypto. */
   assetClass?: AssetClass;
-  /** Full name of a stock, e.g. "Apple". */
+  /** Full name of a stock, e.g. "Apple", or the English name of a commodity, e.g. "Gold". */
   name?: string;
 };
 
 /** Whether the symbol is a US stock (regular trading hours, no second bars, 500-bar window). */
 export function isStock(info: SymbolInfo | null | undefined): boolean {
   return info?.assetClass === "stock";
+}
+
+/** Whether the symbol is a commodity contract (around the clock like crypto, but no second bars). */
+export function isCommodity(info: SymbolInfo | null | undefined): boolean {
+  return info?.assetClass === "commodity";
+}
+
+/** The symbol's asset class; null while the symbol is not loaded. */
+export function assetClassOf(info: SymbolInfo | null | undefined): AssetClass | null {
+  return info ? (info.assetClass ?? "crypto") : null;
+}
+
+/** Whether second bars (1s, 10s ...) are offered: crypto pairs only. */
+export function hasSecondBars(info: SymbolInfo | null | undefined): boolean {
+  return !isStock(info) && !isCommodity(info);
 }
 
 export type Ticker = {

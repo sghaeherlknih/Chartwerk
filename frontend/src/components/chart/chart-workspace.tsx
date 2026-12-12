@@ -33,7 +33,7 @@ import {
 } from "@/features/chart/preferences";
 import { formatCrosshairTime, priceFormatter } from "@/features/chart/format";
 import { findTimeframe } from "@/features/chart/timeframes";
-import { isStock } from "@/features/chart/types";
+import { assetClassOf, hasSecondBars, isStock, type AssetClass } from "@/features/chart/types";
 import { useMarketData } from "@/features/chart/use-market-data";
 import { useReplay } from "@/features/chart/use-replay";
 import { combineUndo, type CombinedUndo } from "@/features/chart/undo";
@@ -132,6 +132,8 @@ export function ChartWorkspace() {
   const [sidePanel, setSidePanel] = useState<SidePanel | null>(null);
   const [alertDialog, setAlertDialog] = useState<{ alert?: Alert; defaults?: AlertDefaults } | null>(null);
   const paneInfo = useRef<(AlertDefaults | undefined)[]>([]);
+  // The active pane's asset class, as state: the trading panel shows a hint instead of a ticket for commodities.
+  const [activeClass, setActiveClass] = useState<AssetClass | null>(null);
   const count = LAYOUT_PANES[preferences.layout];
   const active = Math.min(preferences.activePane, count - 1);
   const activeView = paneView(preferences, active);
@@ -203,6 +205,7 @@ export function ChartWorkspace() {
                   onInfo={(info) => {
                     paneInfo.current[index] = info;
                   }}
+                  onAssetClass={index === active ? setActiveClass : undefined}
                 />
               </div>
             ))}
@@ -215,7 +218,7 @@ export function ChartWorkspace() {
             onEdit={(alert) => setAlertDialog({ alert })}
           />
         ) : null}
-        {paper && sidePanel === "trade" ? <TradingPanel symbol={activeView.symbol} onClose={() => setSidePanel(null)} /> : null}
+        {paper && sidePanel === "trade" ? <TradingPanel symbol={activeView.symbol} assetClass={activeClass} onClose={() => setSidePanel(null)} /> : null}
         {sidePanel === "watchlist" ? (
           <WatchlistPanel
             activeSymbol={activeView.symbol}
@@ -312,9 +315,11 @@ type ChartScreenProps = {
   onNewAlert: (defaults: AlertDefaults) => void;
   /** Reports symbol, last price and precision, used for new alerts from the alerts panel. */
   onInfo: (info: AlertDefaults) => void;
+  /** Reports the symbol's asset class (null while it loads); given to the active pane only. */
+  onAssetClass?: (assetClass: AssetClass | null) => void;
 };
 
-function ChartScreen({ preferences, update, onRetry, active, compact, shared, onNewAlert, onInfo }: ChartScreenProps) {
+function ChartScreen({ preferences, update, onRetry, active, compact, shared, onNewAlert, onInfo, onAssetClass }: ChartScreenProps) {
   const t = useTranslations("chart");
   const locale = useLocale();
   const errorMessage = useErrorMessage();
@@ -333,11 +338,13 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
   const scriptsApi = useOptionalScripts();
   const tscript = useTranslations("script");
   const data = useMarketData(preferences.symbol, preferences.interval);
-  // Stocks have no second bars.
   const stock = isStock(data.symbolInfo);
+  const assetClass = assetClassOf(data.symbolInfo);
+  // Only crypto pairs have second bars.
+  const secondBars = hasSecondBars(data.symbolInfo);
   const unsupportedInterval = data.error instanceof ApiError && data.error.code === "market.unsupported_interval";
   useEffect(() => {
-    // A second timeframe carried over to a stock falls back to one minute.
+    // A second timeframe carried over to a stock or commodity falls back to one minute.
     if (unsupportedInterval) update({ interval: "1m" });
   }, [unsupportedInterval, update]);
   // During a replay everything below works on the bars up to the replay point.
@@ -357,8 +364,8 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
   const combined = useMemo(() => [...builtIn, ...scriptRendered], [builtIn, scriptRendered]);
   const timeframe = findTimeframe(preferences.interval);
   const barSeconds = timeframe?.seconds ?? 60;
-  // Whether the pair is a stock is known once its bars arrived; until then the heatmaps wait.
-  const liquidityContext = { symbol: preferences.symbol, interval: preferences.interval, barSeconds, candles, stock: data.symbolInfo ? stock : null };
+  // The asset class is known once the bars arrived; until then the heatmaps wait.
+  const liquidityContext = { symbol: preferences.symbol, interval: preferences.interval, barSeconds, candles, assetClass };
   const withHeatmaps = useLiquidityHeatmaps(combined, liquidityContext);
   const withMarkers = useLiquidationMarkers(withHeatmaps, liquidityContext);
   const indicators = useDerivatives(withMarkers, { ...liquidityContext, base: data.symbolInfo?.base ?? "", quote: data.symbolInfo?.quote ?? "" });
@@ -454,6 +461,9 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
   useEffect(() => {
     onInfo({ symbol: preferences.symbol, price: lastPrice ?? 0, precision: pricePrecision, stock });
   }, [onInfo, preferences.symbol, lastPrice, pricePrecision, stock]);
+  useEffect(() => {
+    onAssetClass?.(assetClass);
+  }, [onAssetClass, assetClass]);
   const onReachHistoryEdge = useCallback(() => loadOlder(), [loadOlder]);
 
   // Every change starts from the latest stored list, so quick successive clicks are all kept.
@@ -482,7 +492,7 @@ function ChartScreen({ preferences, update, onRetry, active, compact, shared, on
         autoScale={preferences.autoScale}
         connection={data.connection}
         nextOpen={data.nextOpen}
-        stock={stock}
+        secondBars={secondBars}
         onOpenSearch={() => setSearchOpen(true)}
         onOpenIndicators={() => setPickerOpen(true)}
         onIntervalChange={changeInterval}

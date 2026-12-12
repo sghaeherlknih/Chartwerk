@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"regexp"
@@ -37,14 +38,17 @@ var symbolQueryPattern = regexp.MustCompile(`^[A-Za-z0-9 .&-]*$`)
 //
 // Symbols, candles and tickers go through markets, which routes each symbol to its provider.
 // The crypto service (market) and its hub serve crypto live data and the screener; stockHub
-// serves stock live data and is nil while stock data is off. futures, recorder and books serve the
-// liquidity heatmaps (WithLiquidity), liquidator and liquidations the liquidation markers
+// serves stock live data and is nil while stock data is off; commodities and commodityHub serve
+// the live data of the commodity contracts (WithCommodities). futures, recorder and books serve
+// the liquidity heatmaps (WithLiquidity), liquidator and liquidations the liquidation markers
 // (WithLiquidations).
 type MarketHandler struct {
 	markets      *market.Markets
 	market       *market.Service
 	hub          *market.Hub
 	stockHub     *market.StockHub
+	commodities  *market.Service
+	commodityHub *market.Hub
 	futures      *market.Futures
 	recorder     *market.OrderBookRecorder
 	books        orderBookReader
@@ -60,6 +64,24 @@ type MarketHandler struct {
 // NewMarketHandler returns the market data handler. stockHub may be nil.
 func NewMarketHandler(markets *market.Markets, crypto *market.Service, hub *market.Hub, stockHub *market.StockHub, logger *logging.Logger) *MarketHandler {
 	return &MarketHandler{markets: markets, market: crypto, hub: hub, stockHub: stockHub, logger: logger, streams: newStreamLimiter()}
+}
+
+// WithCommodities adds the live data of the commodity contracts (market.NewCommodities, a hub on
+// the futures market stream) and their perpetuals' funding, premium and open interest. Without it
+// a commodity of the catalog has no live updates.
+func (h *MarketHandler) WithCommodities(commodities *market.Service, hub *market.Hub) *MarketHandler {
+	h.commodities, h.commodityHub = commodities, hub
+	return h
+}
+
+// perpetualPair returns the catalog entry of a crypto pair or commodity contract, whose perpetual
+// the routes of the Binance futures data read (funding, premium, basis, open interest).
+func (h *MarketHandler) perpetualPair(ctx context.Context, symbol string) (market.SymbolInfo, error) {
+	pair, err := h.market.Symbol(ctx, symbol)
+	if errors.Is(err, market.ErrUnknownSymbol) && h.commodities != nil {
+		return h.commodities.Symbol(ctx, symbol)
+	}
+	return pair, err
 }
 
 // Symbols searches the symbol catalog.

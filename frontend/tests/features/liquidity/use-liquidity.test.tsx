@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Candle } from "@/features/chart/types";
+import type { AssetClass, Candle } from "@/features/chart/types";
 import { createIndicatorConfig, findIndicator } from "@/features/indicators/registry";
 import type { RenderedIndicator } from "@/features/indicators/types";
 import { LIQUIDITY_REFRESH_MS, useLiquidityHeatmaps } from "@/features/liquidity/use-liquidity";
@@ -26,7 +26,7 @@ function indicator(type: string, visible = true, inputs: Record<string, number> 
 
 const bar = (time: number, close = 100): Candle => ({ time, open: close, high: close + 0.2, low: close - 0.2, close, volume: 1 });
 
-const context = { symbol: "BTCUSDT", interval: "1m", barSeconds: 60, candles: [bar(1_800_000_000)], stock: false };
+const context = { symbol: "BTCUSDT", interval: "1m", barSeconds: 60, candles: [bar(1_800_000_000)], assetClass: "crypto" as AssetClass | null };
 
 const symbolInfo = { symbol: "BTCUSDT", base: "BTC", quote: "USDT", pricePrecision: 2, assetClass: "crypto" };
 
@@ -173,7 +173,7 @@ describe("useLiquidityHeatmaps", () => {
   it("leaves stocks out without asking the backend", () => {
     const calls = mockFetchWith((call) => answer(call));
 
-    const { result } = renderHook(() => useLiquidityHeatmaps([indicator("liqHeatmap"), indicator("bookHeatmap")], { ...context, symbol: "AAPL", stock: true }), { wrapper });
+    const { result } = renderHook(() => useLiquidityHeatmaps([indicator("liqHeatmap"), indicator("bookHeatmap")], { ...context, symbol: "AAPL", assetClass: "stock" }), { wrapper });
 
     expect(result.current.map((entry) => entry.error)).toEqual(["Nur für Krypto-Paare.", "Nur für Krypto-Paare."]);
     expect(calls).toEqual([]);
@@ -182,7 +182,7 @@ describe("useLiquidityHeatmaps", () => {
   it("waits until it is known whether the pair is a stock", () => {
     const calls = mockFetchWith((call) => answer(call));
 
-    const { result } = renderHook(() => useLiquidityHeatmaps([indicator("liqHeatmap"), indicator("bookHeatmap")], { ...context, symbol: "AAPL", stock: null }), { wrapper });
+    const { result } = renderHook(() => useLiquidityHeatmaps([indicator("liqHeatmap"), indicator("bookHeatmap")], { ...context, symbol: "AAPL", assetClass: null }), { wrapper });
 
     expect(result.current.map((entry) => [entry.error, entry.heatmap])).toEqual([
       [undefined, undefined],

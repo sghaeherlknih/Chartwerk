@@ -21,9 +21,9 @@ const PAGE = {
   candles: [{ time: 60, open: 100, high: 110, low: 90, close: 105, volume: 2 }],
 };
 
-function backend() {
+function backend(page: object = PAGE) {
   return mockFetchWith((call) => {
-    if (call.url.startsWith("/api/v1/market/candles")) return jsonResponse(200, PAGE);
+    if (call.url.startsWith("/api/v1/market/candles")) return jsonResponse(200, page);
     if (call.url.startsWith("/api/v1/drawings")) return jsonResponse(200, { items: [] });
     if (call.url === "/api/v1/paper/account") return jsonResponse(200, SNAPSHOT);
     if (call.url.startsWith("/api/v1/paper/history")) return jsonResponse(200, { items: [] });
@@ -57,5 +57,21 @@ describe("ChartWorkspace with paper trading", () => {
 
     expect(screen.getByRole("complementary", { name: de.paper.panel })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: de.chart.trade })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("offers no order ticket for a commodity contract, though it is quoted in USDT", async () => {
+    window.localStorage.setItem("chart-workspace:v1", JSON.stringify({ symbol: "XAUUSDT", interval: "15m" }));
+    backend({ ...PAGE, symbol: { symbol: "XAUUSDT", base: "XAU", quote: "USDT", pricePrecision: 2, assetClass: "commodity", name: "Gold" } });
+    renderWithIntl(
+      <PaperProvider>
+        <ChartWorkspace />
+      </PaperProvider>,
+    );
+    await screen.findByText("XAU/USDT");
+
+    await userEvent.setup().click(screen.getByRole("button", { name: de.chart.trade }));
+
+    expect(await screen.findByText("Paper-Trading geht nur mit Krypto-Paaren in USDT, nicht mit Rohstoffen.")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: de.paper.ticket })).not.toBeInTheDocument();
   });
 });

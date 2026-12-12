@@ -430,7 +430,13 @@
     "changeDay": "Tag",
     "assetClass": {
       "crypto": "Krypto",
-      "stock": "Aktie"
+      "stock": "Aktie",
+      "commodity": "Rohstoff"
+    },
+    "commodities": {
+      "XAU": "Gold",
+      "XAG": "Silber",
+      "COPPER": "Kupfer"
     }
   },
   "indicators": {
@@ -1066,6 +1072,7 @@
     "filled": "Ausgeführt: {side} {quantity} {symbol} zu {price}",
     "placed": "{type}-Order aufgegeben. Sie wird ausgeführt, sobald der Kurs sie erreicht.",
     "unsupported": "Paper-Trading geht nur mit {quote}-Paaren. {symbol} wird nicht in {quote} gehandelt.",
+    "cryptoOnly": "Paper-Trading geht nur mit Krypto-Paaren in {quote}, nicht mit Rohstoffen.",
     "invalidPrice": "Gib einen Preis größer 0 ein.",
     "invalidQuantity": "Gib eine Menge größer 0 ein.",
     "invalidTakeProfit": "Liegt auf der falschen Seite: bei Kauf über, bei Verkauf unter dem Preis.",

@@ -87,4 +87,22 @@ describe("SymbolSearch with stocks", () => {
     expect(qqq).toHaveTextContent("Invesco QQQ Trust (Nasdaq-100)");
     expect(screen.getByRole("option", { name: /BTCUSDT/ })).toHaveTextContent(de.chart.assetClass.crypto);
   });
+
+  it("marks commodities and shows their names in the app's language", async () => {
+    mockFetch(
+      jsonResponse(200, {
+        items: [
+          { symbol: "XAGUSDT", base: "XAG", quote: "USDT", pricePrecision: 2, assetClass: "commodity", name: "Silver" },
+          { symbol: "NEWUSDT", base: "NEW", quote: "USDT", pricePrecision: 2, assetClass: "commodity", name: "Something New" },
+        ],
+      }),
+    );
+    renderWithIntl(<SymbolSearch open onOpenChange={vi.fn()} onSelect={vi.fn()} />);
+
+    const silver = await screen.findByRole("option", { name: /XAGUSDT/ });
+    expect(silver).toHaveTextContent(de.chart.assetClass.commodity);
+    expect(silver).toHaveTextContent("Silber");
+    // A contract without a translation keeps the backend's name.
+    expect(screen.getByRole("option", { name: /NEWUSDT/ })).toHaveTextContent("Something New");
+  });
 });

@@ -47,12 +47,18 @@ func newBinanceClient(baseURL string, timeout time.Duration) *binanceClient {
 
 // candles returns up to limit bars ending at endTime (zero: the latest bars), oldest first.
 func (c *binanceClient) candles(ctx context.Context, symbol, interval string, limit int, endTime time.Time) ([]Candle, error) {
+	return c.klines(ctx, "/api/v3/klines", symbol, interval, limit, endTime)
+}
+
+// klines reads bars from path, which answers in the spot provider's kline format (the futures
+// provider's klines do too).
+func (c *binanceClient) klines(ctx context.Context, path, symbol, interval string, limit int, endTime time.Time) ([]Candle, error) {
 	query := url.Values{"symbol": {symbol}, "interval": {interval}, "limit": {strconv.Itoa(limit)}}
 	if !endTime.IsZero() {
 		query.Set("endTime", strconv.FormatInt(endTime.UnixMilli(), 10))
 	}
 	var rows [][]json.RawMessage
-	if err := c.get(ctx, "/api/v3/klines", query, &rows, maxCandleResponseBytes); err != nil {
+	if err := c.get(ctx, path, query, &rows, maxCandleResponseBytes); err != nil {
 		return nil, err
 	}
 	candles := make([]Candle, 0, len(rows))
@@ -75,33 +81,44 @@ func (c *binanceClient) tickers(ctx context.Context, symbols []string) ([]Ticker
 	if err != nil {
 		return nil, fmt.Errorf("encode symbols: %w", err)
 	}
-	var raw []struct {
-		Symbol             string `json:"symbol"`
-		LastPrice          string `json:"lastPrice"`
-		OpenPrice          string `json:"openPrice"`
-		HighPrice          string `json:"highPrice"`
-		LowPrice           string `json:"lowPrice"`
-		Volume             string `json:"volume"`
-		QuoteVolume        string `json:"quoteVolume"`
-		PriceChangePercent string `json:"priceChangePercent"`
-	}
+	var raw []rawTicker
 	query := url.Values{"symbols": {string(encoded)}, "type": {"FULL"}}
 	if err := c.get(ctx, "/api/v3/ticker/24hr", query, &raw, maxTickerResponseBytes); err != nil {
 		return nil, err
 	}
 	tickers := make([]Ticker, 0, len(raw))
 	for _, item := range raw {
-		values, err := parseFloats(item.LastPrice, item.OpenPrice, item.HighPrice, item.LowPrice,
-			item.Volume, item.QuoteVolume, item.PriceChangePercent)
+		ticker, err := item.ticker()
 		if err != nil {
 			return nil, err
 		}
-		tickers = append(tickers, Ticker{
-			Symbol: item.Symbol, LastPrice: values[0], OpenPrice: values[1], HighPrice: values[2], LowPrice: values[3],
-			Volume: values[4], QuoteVolume: values[5], ChangePercent: values[6],
-		})
+		tickers = append(tickers, ticker)
 	}
 	return tickers, nil
+}
+
+// rawTicker is one symbol's 24h statistics as the spot and the futures provider send them.
+type rawTicker struct {
+	Symbol             string `json:"symbol"`
+	LastPrice          string `json:"lastPrice"`
+	OpenPrice          string `json:"openPrice"`
+	HighPrice          string `json:"highPrice"`
+	LowPrice           string `json:"lowPrice"`
+	Volume             string `json:"volume"`
+	QuoteVolume        string `json:"quoteVolume"`
+	PriceChangePercent string `json:"priceChangePercent"`
+}
+
+func (item rawTicker) ticker() (Ticker, error) {
+	values, err := parseFloats(item.LastPrice, item.OpenPrice, item.HighPrice, item.LowPrice,
+		item.Volume, item.QuoteVolume, item.PriceChangePercent)
+	if err != nil {
+		return Ticker{}, err
+	}
+	return Ticker{
+		Symbol: item.Symbol, LastPrice: values[0], OpenPrice: values[1], HighPrice: values[2], LowPrice: values[3],
+		Volume: values[4], QuoteVolume: values[5], ChangePercent: values[6],
+	}, nil
 }
 
 // allTickers returns the compact 24h statistics of every symbol in one request. The compact form
@@ -145,14 +162,11 @@ func (c *binanceClient) allTickers(ctx context.Context) ([]Ticker, []int64, erro
 func (c *binanceClient) symbols(ctx context.Context) ([]SymbolInfo, error) {
 	var raw struct {
 		Symbols []struct {
-			Symbol     string `json:"symbol"`
-			Status     string `json:"status"`
-			BaseAsset  string `json:"baseAsset"`
-			QuoteAsset string `json:"quoteAsset"`
-			Filters    []struct {
-				FilterType string `json:"filterType"`
-				TickSize   string `json:"tickSize"`
-			} `json:"filters"`
+			Symbol     string         `json:"symbol"`
+			Status     string         `json:"status"`
+			BaseAsset  string         `json:"baseAsset"`
+			QuoteAsset string         `json:"quoteAsset"`
+			Filters    []symbolFilter `json:"filters"`
 		} `json:"symbols"`
 	}
 	query := url.Values{"symbolStatus": {"TRADING"}, "showPermissionSets": {"false"}}
@@ -164,17 +178,28 @@ func (c *binanceClient) symbols(ctx context.Context) ([]SymbolInfo, error) {
 		if item.Status != "TRADING" || !ValidSymbolFormat(item.Symbol) {
 			continue
 		}
-		precision := 2
-		for _, filter := range item.Filters {
-			if filter.FilterType == "PRICE_FILTER" {
-				precision = decimalsOf(filter.TickSize)
-			}
-		}
 		symbols = append(symbols, SymbolInfo{
-			Symbol: item.Symbol, Base: item.BaseAsset, Quote: item.QuoteAsset, PricePrecision: precision, AssetClass: AssetClassCrypto,
+			Symbol: item.Symbol, Base: item.BaseAsset, Quote: item.QuoteAsset, PricePrecision: pricePrecision(item.Filters), AssetClass: AssetClassCrypto,
 		})
 	}
 	return symbols, nil
+}
+
+// symbolFilter is one trading rule of a symbol; the price filter holds the price tick.
+type symbolFilter struct {
+	FilterType string `json:"filterType"`
+	TickSize   string `json:"tickSize"`
+}
+
+// pricePrecision returns the decimals of a symbol's price tick, 2 when it has none.
+func pricePrecision(filters []symbolFilter) int {
+	precision := 2
+	for _, filter := range filters {
+		if filter.FilterType == "PRICE_FILTER" {
+			precision = decimalsOf(filter.TickSize)
+		}
+	}
+	return precision
 }
 
 // get performs one GET request through the circuit breaker and decodes the JSON body into dst.

@@ -430,7 +430,13 @@
     "changeDay": "day",
     "assetClass": {
       "crypto": "Crypto",
-      "stock": "Stock"
+      "stock": "Stock",
+      "commodity": "Commodity"
+    },
+    "commodities": {
+      "XAU": "Gold",
+      "XAG": "Silver",
+      "COPPER": "Copper"
     }
   },
   "indicators": {
@@ -1066,6 +1072,7 @@
     "filled": "Filled: {side} {quantity} {symbol} at {price}",
     "placed": "{type} order placed. It fills as soon as the price reaches it.",
     "unsupported": "Paper trading works with {quote} pairs only. {symbol} is not quoted in {quote}.",
+    "cryptoOnly": "Paper trading works with crypto pairs in {quote} only, not with commodities.",
     "invalidPrice": "Enter a price above 0.",
     "invalidQuantity": "Enter a quantity above 0.",
     "invalidTakeProfit": "On the wrong side: above the price for buys, below for sells.",

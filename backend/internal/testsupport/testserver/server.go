@@ -72,6 +72,7 @@ func NewServerWith(t *testing.T, configure func(cfg *config.Config)) *Server {
 	// the venues' derivatives figures only when they ask for it.
 	cfg.Market.FuturesURL = "http://127.0.0.1:1"
 	cfg.Market.LiquidationStreamURL = "ws://127.0.0.1:1"
+	cfg.Market.CommodityStreamURL = "ws://127.0.0.1:1"
 	cfg.Market.BybitURL, cfg.Market.OKXURL = "http://127.0.0.1:1", "http://127.0.0.1:1"
 	cfg.Market.HyperliquidURL, cfg.Market.DeribitURL = "http://127.0.0.1:1", "http://127.0.0.1:1"
 	cfg.Market.CoinbaseURL = "http://127.0.0.1:1"

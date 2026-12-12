@@ -32,6 +32,21 @@ const allTickers = `[
  {"symbol":"GONEUSDT","lastPrice":"1","openPrice":"1","highPrice":"1","lowPrice":"1","volume":"0","quoteVolume":"0","count":0}
 ]`
 
+// futuresExchangeInfo lists the futures provider's contracts: the gold contract, a commodity the
+// app does not offer and a coin's perpetual.
+const futuresExchangeInfo = `{"symbols":[
+ {"symbol":"XAUUSDT","status":"TRADING","contractType":"TRADIFI_PERPETUAL","underlyingType":"COMMODITY","baseAsset":"XAU","quoteAsset":"USDT","filters":[{"filterType":"PRICE_FILTER","tickSize":"0.01"}]},
+ {"symbol":"NATGASUSDT","status":"TRADING","contractType":"TRADIFI_PERPETUAL","underlyingType":"COMMODITY","baseAsset":"NATGAS","quoteAsset":"USDT","filters":[]},
+ {"symbol":"BTCUSDT","status":"TRADING","contractType":"PERPETUAL","underlyingType":"COIN","baseAsset":"BTC","quoteAsset":"USDT","filters":[]}
+]}`
+
+// futuresKlines is one minute bar of the gold contract.
+const futuresKlines = `[[1700000000000,"2000","2010","1990","2005","3",1700000059999,"6000",9,"2","4000","0"]]`
+
+// futuresTicker is the gold contract's 24h statistics.
+const futuresTicker = `{"symbol":"XAUUSDT","lastPrice":"2005","openPrice":"2000","highPrice":"2010","lowPrice":"1990",
+ "volume":"30","quoteVolume":"60000","priceChangePercent":"0.25","count":90}`
+
 // depth is a small order book around 105.
 const depth = `{"lastUpdateId":1,"bids":[["104.90","2"],["104.50","1"]],"asks":[["105.10","1"],["106.00","3"]]}`
 
@@ -218,6 +233,12 @@ func (p *Provider) serveREST(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, _ = w.Write([]byte(fundingEstimate))
+	case "/fapi/v1/exchangeInfo":
+		_, _ = w.Write([]byte(futuresExchangeInfo))
+	case "/fapi/v1/klines":
+		_, _ = w.Write([]byte(futuresKlines))
+	case "/fapi/v1/ticker/24hr":
+		_, _ = w.Write([]byte(futuresTicker))
 	case "/api/v3/ticker/24hr":
 		if r.URL.Query().Has("symbols") {
 			_, _ = w.Write([]byte(tickers))

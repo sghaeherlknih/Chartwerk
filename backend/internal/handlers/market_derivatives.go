@@ -13,9 +13,9 @@ import (
 )
 
 // The data of the derivatives indicators: the funding rates and the premium index of the
-// perpetual that stands for a crypto pair (the pair's own, else the base asset's USDT contract),
-// and what the perpetuals of the pair's base asset held on all venues. Pairs without such a
-// contract answer an empty perpetual name and no data.
+// perpetual that stands for a crypto pair (the pair's own, else the base asset's USDT contract)
+// or of a commodity contract itself, and what the perpetuals of a crypto pair's base asset held on
+// all venues. Pairs without such a contract answer an empty perpetual name and no data.
 
 // derivativesRequest is a checked request for the data of the perpetual behind a pair.
 type derivativesRequest struct {
@@ -44,8 +44,8 @@ func (h *MarketHandler) derivativesTarget(w http.ResponseWriter, r *http.Request
 		h.writeMarketError(w, r, "load derivatives", market.ErrUnavailable)
 		return derivativesRequest{}, false
 	}
-	// Only pairs of the catalog: user input never reaches the provider unchecked.
-	pair, err := h.market.Symbol(r.Context(), symbol)
+	// Only pairs and commodities of the catalog: user input never reaches the provider unchecked.
+	pair, err := h.perpetualPair(r.Context(), symbol)
 	if err != nil {
 		h.writeMarketError(w, r, "load symbol", err)
 		return derivativesRequest{}, false

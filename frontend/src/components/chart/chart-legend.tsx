@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { percentChange } from "@/features/chart/candles";
 import { formatPercent, formatVolume, priceFormatter } from "@/features/chart/format";
 import { isStock, type Candle, type SymbolInfo, type Ticker } from "@/features/chart/types";
+import { useSymbolName } from "@/features/chart/use-symbol-name";
 import { cn } from "@/lib/utils";
 
 type ChartLegendProps = {
@@ -23,12 +24,14 @@ type ChartLegendProps = {
 export function ChartLegend({ symbolInfo, intervalLabel, candle, ticker, children }: ChartLegendProps) {
   const t = useTranslations("chart");
   const locale = useLocale();
+  const nameOf = useSymbolName();
   if (!symbolInfo) {
     return null;
   }
   const formatPrice = priceFormatter(locale, symbolInfo.pricePrecision);
   const barChange = candle ? percentChange(candle.open, candle.close) : 0;
   const rising = (value: number) => (value >= 0 ? "text-market-up" : "text-market-down");
+  const name = nameOf(symbolInfo);
 
   return (
     // Above the chart's pane separators (z-index 50 inside the chart region): their invisible drag
@@ -39,7 +42,7 @@ export function ChartLegend({ symbolInfo, intervalLabel, candle, ticker, childre
         <span className="text-sm font-semibold text-foreground">
           {isStock(symbolInfo) ? symbolInfo.symbol : `${symbolInfo.base}/${symbolInfo.quote}`}
         </span>
-        {isStock(symbolInfo) && symbolInfo.name ? <span className="text-muted-foreground">{symbolInfo.name}</span> : null}
+        {name ? <span className="text-muted-foreground">{name}</span> : null}
         <span className="text-muted-foreground">{intervalLabel}</span>
         {ticker ? (
           <>

@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Candle } from "@/features/chart/types";
+import type { AssetClass, Candle } from "@/features/chart/types";
 import { useDerivatives } from "@/features/derivatives/use-derivatives";
 import { createIndicatorConfig, findIndicator } from "@/features/indicators/registry";
 import type { RenderedIndicator } from "@/features/indicators/types";
@@ -29,7 +29,7 @@ const HOUR = 3600;
 const T0 = 1_800_014_400;
 const bar = (time: number): Candle => ({ time, open: 100, high: 101, low: 99, close: 100, volume: 2, buyVolume: 1 });
 const candles = Array.from({ length: 4 }, (_, i) => bar(T0 + i * HOUR));
-const context = { symbol: "BTCUSDT", interval: "1h", barSeconds: HOUR, candles, stock: false, base: "BTC", quote: "USDT" };
+const context = { symbol: "BTCUSDT", interval: "1h", barSeconds: HOUR, candles, assetClass: "crypto" as AssetClass | null, base: "BTC", quote: "USDT" };
 
 /** The indicator with some of its inputs changed, as the settings dialog would save it. */
 function withInputs(rendered: RenderedIndicator, inputs: Record<string, string | number>): RenderedIndicator {
@@ -335,12 +335,28 @@ describe("useDerivatives", () => {
     const calls = mockFetchWith((call) => answer(call));
     const indicators = [indicator("funding"), indicator("cvd")];
 
-    const { result } = renderHook(() => useDerivatives(indicators, { ...context, symbol: "AAPL", stock: true }), { wrapper });
+    const { result } = renderHook(() => useDerivatives(indicators, { ...context, symbol: "AAPL", assetClass: "stock" }), { wrapper });
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
 
     expect(calls).toHaveLength(0);
     expect(result.current.map((rendered) => rendered.error)).toEqual(["Nur für Krypto-Paare.", "Nur für Krypto-Paare."]);
     expect(result.current[1].output.plots).toEqual({});
+  });
+
+  it("reads a commodity contract's own perpetual but not what only crypto assets have", async () => {
+    const calls = mockFetchWith((call) => answer(call, "XAUUSDT"));
+    const indicators = [indicator("funding"), indicator("openInterest"), indicator("cvd"), indicator("fundingAll"), indicator("basis"), indicator("coinbasePremium")];
+    const gold = { ...context, symbol: "XAUUSDT", assetClass: "commodity" as const, base: "XAU" };
+
+    const { result } = renderHook(() => useDerivatives(indicators, gold), { wrapper });
+
+    await eventually(() => expect(result.current[0].output.plots.value?.at(-1)).toBeCloseTo(-0.02));
+    const paths = calls.map((call) => new URL(call.url, "http://chartwerk.test").pathname);
+    expect([...new Set(paths)].sort()).toEqual(["/api/v1/market/funding", "/api/v1/market/open-interest"]);
+    expect(result.current[0].note).toBeUndefined();
+    expect(result.current[1].error).toBeUndefined();
+    expect(result.current[2].error).toBeUndefined();
+    expect(result.current.slice(3).map((rendered) => rendered.error)).toEqual(["Nur für Krypto-Paare.", "Nur für Krypto-Paare.", "Nur für Krypto-Paare."]);
   });
 
   it("has no premium for second bars", async () => {

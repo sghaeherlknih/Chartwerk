@@ -10,13 +10,15 @@ import (
 
 // Asset classes of the catalog.
 const (
-	AssetClassCrypto = "crypto"
-	AssetClassStock  = "stock"
+	AssetClassCrypto    = "crypto"
+	AssetClassStock     = "stock"
+	AssetClassCommodity = "commodity"
 )
 
 // Provider is one source of market data. Every provider delivers the app's common formats
 // (SymbolInfo, Candle, Ticker), so charts, indicators, drawings and watchlists work the same for
-// every source. Service serves crypto pairs (Binance); Stocks serves US stocks (Alpaca).
+// every source. Service serves crypto pairs (Binance) and, made by NewCommodities, the commodity
+// contracts (Binance futures); Stocks serves US stocks (Alpaca).
 type Provider interface {
 	// SearchSymbols returns up to limit catalog entries matching query, best matches first.
 	SearchSymbols(ctx context.Context, query string, limit int) ([]SymbolInfo, error)
@@ -42,7 +44,7 @@ const (
 	// rankExact: the symbol, a crypto base asset (BTC) or a stock alias (NASDAQ).
 	rankExact
 	rankSymbolPrefix
-	// rankNamePrefix: a stock whose name or alias starts with the query.
+	// rankNamePrefix: a stock or commodity whose name or alias starts with the query.
 	rankNamePrefix
 	rankContains
 	// rankListed: an empty query then lists the crypto pairs of the common quote currencies.

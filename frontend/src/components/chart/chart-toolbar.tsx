@@ -57,8 +57,8 @@ type ChartToolbarProps = {
   connection: ConnectionState;
   /** Unix time the stock market opens next (connection "closed"). */
   nextOpen?: number | null;
-  /** Stocks have no second bars, so those timeframes are not offered. */
-  stock?: boolean;
+  /** False for symbols without second bars (stocks, commodities): those timeframes are not offered. */
+  secondBars?: boolean;
   onOpenSearch: () => void;
   onOpenIndicators: () => void;
   onIntervalChange: (interval: string) => void;
@@ -104,7 +104,7 @@ export function ChartToolbar(props: ChartToolbarProps) {
   }
   const active = findTimeframe(props.interval);
   const secondaryActive = active && !active.primary ? active : undefined;
-  const offered = offeredFor(props.stock);
+  const offered = offeredFor(props.secondBars);
 
   return (
     // Phones scroll the row sideways; from tablet width it wraps, so no control ends up off screen.
@@ -476,19 +476,19 @@ function CompactToolbar(props: ChartToolbarProps) {
   );
 }
 
-/** Whether a timeframe is offered: stocks have no second bars. */
-function offeredFor(stock: boolean | undefined) {
-  return (timeframe: Timeframe) => !stock || !timeframe.value.endsWith("s");
+/** Whether a timeframe is offered: second timeframes only where there are second bars. */
+function offeredFor(secondBars: boolean | undefined) {
+  return (timeframe: Timeframe) => secondBars !== false || !timeframe.value.endsWith("s");
 }
 
-type TimeframeMenuProps = Pick<ChartToolbarProps, "interval" | "customIntervals" | "stock" | "onIntervalChange" | "onOpenCustomInterval"> & {
+type TimeframeMenuProps = Pick<ChartToolbarProps, "interval" | "customIntervals" | "secondBars" | "onIntervalChange" | "onOpenCustomInterval"> & {
   /** Also list the timeframes the full toolbar shows as buttons. */
   includePrimary: boolean;
 };
 
-function TimeframeMenuContent({ interval, customIntervals, stock, onIntervalChange, onOpenCustomInterval, includePrimary }: TimeframeMenuProps) {
+function TimeframeMenuContent({ interval, customIntervals, secondBars, onIntervalChange, onOpenCustomInterval, includePrimary }: TimeframeMenuProps) {
   const t = useTranslations("chart");
-  const offered = offeredFor(stock);
+  const offered = offeredFor(secondBars);
   const groups = MENU_GROUPS.map((group) => ({
     key: group.key,
     items: TIMEFRAMES.filter((timeframe) => (includePrimary || !timeframe.primary) && offered(timeframe) && group.units.includes(timeframe.value.slice(-1))),

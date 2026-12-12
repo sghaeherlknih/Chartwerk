@@ -58,8 +58,8 @@ func (h *MarketHandler) OpenInterest(w http.ResponseWriter, r *http.Request) {
 		h.writeMarketError(w, r, "load open interest", market.ErrUnavailable)
 		return
 	}
-	// Only crypto pairs of the catalog: user input never reaches the provider unchecked.
-	pair, err := h.market.Symbol(r.Context(), symbol)
+	// Only pairs and commodities of the catalog: user input never reaches the provider unchecked.
+	pair, err := h.perpetualPair(r.Context(), symbol)
 	if err != nil {
 		h.writeMarketError(w, r, "load symbol", err)
 		return

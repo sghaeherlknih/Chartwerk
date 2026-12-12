@@ -96,9 +96,9 @@ describe("ChartToolbar", () => {
   });
 });
 
-describe("ChartToolbar for stocks", () => {
+describe("ChartToolbar for symbols without second bars (stocks, commodities)", () => {
   it("offers no second timeframes", async () => {
-    renderToolbar({ symbol: "AAPL", stock: true, customIntervals: ["10s", "45m"] });
+    renderToolbar({ symbol: "AAPL", secondBars: false, customIntervals: ["10s", "45m"] });
 
     expect(screen.queryByRole("button", { name: "Zeitrahmen 1s" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Zeitrahmen 1m" })).toBeInTheDocument();
@@ -108,7 +108,7 @@ describe("ChartToolbar for stocks", () => {
   });
 
   it("shows the closed market with its next opening", () => {
-    renderToolbar({ symbol: "AAPL", stock: true, connection: "closed", nextOpen: 1796049000 });
+    renderToolbar({ symbol: "AAPL", secondBars: false, connection: "closed", nextOpen: 1796049000 });
 
     const badge = screen.getByRole("status");
     expect(badge).toHaveTextContent(de.chart.connection.closed);
@@ -116,7 +116,7 @@ describe("ChartToolbar for stocks", () => {
   });
 
   it("explains the live limit of stocks", () => {
-    renderToolbar({ symbol: "CRCL", stock: true, connection: "limited" });
+    renderToolbar({ symbol: "CRCL", secondBars: false, connection: "limited" });
 
     const badge = screen.getByRole("status");
     expect(badge).toHaveTextContent(de.chart.connection.limited);
@@ -168,7 +168,7 @@ describe("ChartToolbar on phones", () => {
   });
 
   it("shows the connection as a dot and spells it out in the menu", async () => {
-    renderToolbar({ compact: true, symbol: "CRCL", stock: true, connection: "limited" });
+    renderToolbar({ compact: true, symbol: "CRCL", secondBars: false, connection: "limited" });
 
     expect(screen.getByRole("status")).toHaveTextContent(de.chart.connection.limited);
     await userEvent.setup().click(screen.getByRole("button", { name: de.chart.moreTools }));

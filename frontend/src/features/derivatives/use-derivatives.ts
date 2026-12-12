@@ -10,7 +10,7 @@
  */
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Candle } from "@/features/chart/types";
+import type { AssetClass, Candle } from "@/features/chart/types";
 import { COLORS } from "@/features/indicators/definitions/shared";
 import type { IndicatorOutput, RenderedIndicator } from "@/features/indicators/types";
 import type { OpenInterestPoint, OpenInterestResponse } from "@/features/liquidity/types";
@@ -56,9 +56,11 @@ export const OPEN_INTEREST_CHANGE = "openInterestChange";
 export const FUNDING_ALL = "fundingAll";
 export const OIWAP = "oiwap";
 const DERIVATIVES = new Set([FUNDING, PREMIUM, OPEN_INTEREST, BASIS, COINBASE_PREMIUM, OPEN_INTEREST_ALL, OPEN_INTEREST_CHANGE, FUNDING_ALL, OIWAP]);
+/** The indicators a commodity contract has no data for: they need a crypto asset on other markets. */
+const CRYPTO_ONLY = new Set([BASIS, COINBASE_PREMIUM, OPEN_INTEREST_ALL, OPEN_INTEREST_CHANGE, FUNDING_ALL, OIWAP]);
 /** Funding rates are per eight hours: three settlements a day. */
 const FUNDINGS_PER_YEAR = 3 * 365;
-/** Computed from the bars, but only crypto bars carry the split of their volume. */
+/** Computed from the bars, but only the bars of crypto pairs and commodity contracts carry the split of their volume. */
 const VOLUME_SPLIT = new Set(["volumeDelta", "cvd"]);
 const MARKET_PATH = "/api/v1/market";
 /** Neither the premium index nor Coinbase has bars shorter than a minute. */
@@ -143,8 +145,8 @@ type ChartContext = {
   interval: string;
   barSeconds: number;
   candles: readonly Candle[];
-  /** Whether the pair is a stock; null while that is not known yet (its bars are loading). */
-  stock: boolean | null;
+  /** The symbol's asset class; null while that is not known yet (its bars are loading). */
+  assetClass: AssetClass | null;
   /** The pair's base asset, the unit of the open interest. */
   base: string;
   /** The pair's quote asset, the unit of the open interest's value. */
@@ -152,28 +154,31 @@ type ChartContext = {
 };
 
 /** The indicators with their derivatives data attached, or the reason they show nothing. */
-export function useDerivatives(indicators: RenderedIndicator[], { symbol, interval, barSeconds, candles, stock, base, quote }: ChartContext): RenderedIndicator[] {
+export function useDerivatives(indicators: RenderedIndicator[], { symbol, interval, barSeconds, candles, assetClass, base, quote }: ChartContext): RenderedIndicator[] {
   const t = useTranslations("derivatives");
   const tIndicators = useTranslations("indicators");
   const format = useFormatter();
   const shown =(type: string) => indicators.some((indicator) => indicator.config.type === type && indicator.config.visible);
-  const crypto = stock === false && candles.length > 0;
+  // Crypto pairs and commodity contracts have a Binance perpetual (a commodity is its own); the other
+  // venues, quarterly contracts and Coinbase are read for crypto pairs only.
+  const perpetual = (assetClass === "crypto" || assetClass === "commodity") && candles.length > 0;
+  const crypto = assetClass === "crypto" && candles.length > 0;
   const first = candles[0]?.time ?? 0;
   const { period, seconds: periodSeconds } = openInterestPeriod(barSeconds);
   const limit = openInterestLimit(candles, barSeconds, periodSeconds);
   const premiumOffered = barSeconds >= MIN_PREMIUM_BAR;
 
-  const funding = usePolled<Funding>(shown(FUNDING) && crypto ? symbol : null, first, async (previous, oldest) => {
+  const funding = usePolled<Funding>(shown(FUNDING) && perpetual ? symbol : null, first, async (previous, oldest) => {
     const from = previous?.points.at(-1)?.time ?? oldest;
     const answer = await apiRequest<FundingResponse>("GET", `${MARKET_PATH}/funding?${new URLSearchParams({ symbol, from: String(from) })}`);
     return { data: { points: mergeByTime(previous?.points ?? [], answer.points), estimate: answer.estimate }, perpetual: answer.perpetual };
   });
-  const premium = usePolled<PremiumBar[]>(shown(PREMIUM) && crypto && premiumOffered ? `${symbol}|${interval}` : null, first, async (previous, oldest) => {
+  const premium = usePolled<PremiumBar[]>(shown(PREMIUM) && perpetual && premiumOffered ? `${symbol}|${interval}` : null, first, async (previous, oldest) => {
     const from = previous?.at(-1)?.time ?? oldest;
     const answer = await apiRequest<PremiumResponse>("GET", `${MARKET_PATH}/premium?${new URLSearchParams({ symbol, interval, from: String(from) })}`);
     return { data: mergeByTime(previous ?? [], answer.bars), perpetual: answer.perpetual };
   });
-  const interest = usePolled<OpenInterestPoint[]>(shown(OPEN_INTEREST) && crypto ? `${symbol}|${period}` : null, first, async () => {
+  const interest = usePolled<OpenInterestPoint[]>(shown(OPEN_INTEREST) && perpetual ? `${symbol}|${period}` : null, first, async () => {
     const answer = await apiRequest<OpenInterestResponse>("GET", `${MARKET_PATH}/open-interest?${new URLSearchParams({ symbol, period, limit: String(limit) })}`);
     return { data: answer.points, perpetual: answer.perpetual };
   });
@@ -328,7 +333,7 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
       if (!concerned(indicator)) {
         return indicator;
       }
-      if (stock) {
+      if (assetClass === "stock" || (assetClass === "commodity" && CRYPTO_ONLY.has(type))) {
         return { ...indicator, output: { plots: {} }, error: t("cryptoOnly") };
       }
       switch (type) {
@@ -365,5 +370,5 @@ export function useDerivatives(indicators: RenderedIndicator[], { symbol, interv
           return indicator;
       }
     });
-  }, [indicators, stock, candles, funding, fundingValues, premium, premiumValues, premiumOffered, interest, interestValues, basis, basisValues, coinbase, coinbaseValues, venues, venueRows, symbol, base, quote, t, tIndicators, format]);
+  }, [indicators, assetClass, candles, funding, fundingValues, premium, premiumValues, premiumOffered, interest, interestValues, basis, basisValues, coinbase, coinbaseValues, venues, venueRows, symbol, base, quote, t, tIndicators, format]);
 }

@@ -43,6 +43,7 @@ const (
 // records the firing atomically, the broker tells the open apps of the user. Crypto prices come
 // from the hub's streams; stock prices, with WatchStocks, are read every StockPollInterval while
 // the US market is open, so alerts take none of the stream slots the charts need. With
+// WatchCommodities, commodity prices come from the commodity hub's streams. With
 // WatchDerivatives, alerts on derivatives figures are checked whenever a new reading of their base
 // asset was recorded.
 type Engine struct {
@@ -58,6 +59,7 @@ type Engine struct {
 	catalog           SymbolCatalog
 	stocks            StockPrices
 	stockPollInterval time.Duration
+	commodityHub      *market.Hub
 
 	recorded            RecordedAssets
 	figuresPollInterval time.Duration
@@ -118,6 +120,12 @@ func (e *Engine) WatchStocks(catalog SymbolCatalog, stocks StockPrices) {
 	e.catalog, e.stocks = catalog, stocks
 }
 
+// WatchCommodities makes the engine also check alerts on the commodity contracts: the catalog
+// tells them from crypto pairs, their minute bars come through hub. Call it before Run.
+func (e *Engine) WatchCommodities(catalog SymbolCatalog, hub *market.Hub) {
+	e.catalog, e.commodityHub = catalog, hub
+}
+
 // NotifyDevices makes the engine also send fired alerts to the user's devices. Call it before Run.
 func (e *Engine) NotifyDevices(devices Notifier) {
 	e.devices = devices
@@ -135,6 +143,14 @@ func (e *Engine) Refresh() {
 func (e *Engine) Run(ctx context.Context) {
 	watcher := market.NewWatcher(e.hub)
 	defer watcher.Close()
+	// Without commodities their ticks channel stays nil, which Run's select never picks.
+	var commodityWatcher *market.Watcher
+	var commodityTicks <-chan market.Tick
+	if e.commodityHub != nil {
+		commodityWatcher = market.NewWatcher(e.commodityHub)
+		defer commodityWatcher.Close()
+		commodityTicks = commodityWatcher.Ticks()
+	}
 	trackers := make(map[string]*market.PriceTracker)
 	bySymbol := make(map[string][]store.AlertRow)
 	// Stock prices and derivatives figures come from pollers; each gets its latest list through a
@@ -146,7 +162,7 @@ func (e *Engine) Run(ctx context.Context) {
 	if e.stocks != nil {
 		pollers.Go(func() { e.pollStocks(ctx, stockSets, stockTicks) })
 	}
-	stockSymbols := make(map[string]bool)
+	classes := make(map[string]string)
 	figuresTicks := make(chan figuresTick, figuresTickBuffer)
 	assetSets := make(chan []string, 1)
 	if e.recorded != nil {
@@ -169,6 +185,7 @@ func (e *Engine) Run(ctx context.Context) {
 		next := make(map[string][]store.AlertRow)
 		symbols := make(map[string]bool)
 		crypto := make(map[string]bool)
+		commodities := make(map[string]bool)
 		var stocks []string
 		nextByAsset := make(map[string][]store.AlertRow)
 		for _, row := range rows {
@@ -180,9 +197,12 @@ func (e *Engine) Run(ctx context.Context) {
 				continue
 			}
 			if _, seen := next[row.Symbol]; !seen {
-				if e.isStock(ctx, row.Symbol, stockSymbols) {
+				switch e.classOf(ctx, row.Symbol, classes) {
+				case market.AssetClassStock:
 					stocks = append(stocks, row.Symbol)
-				} else {
+				case market.AssetClassCommodity:
+					commodities[row.Symbol] = true
+				default:
 					crypto[row.Symbol] = true
 				}
 			}
@@ -212,7 +232,11 @@ func (e *Engine) Run(ctx context.Context) {
 				delete(figures, asset)
 			}
 		}
-		for symbol, err := range watcher.Watch(ctx, crypto) {
+		failed := watcher.Watch(ctx, crypto)
+		if commodityWatcher != nil {
+			maps.Copy(failed, commodityWatcher.Watch(ctx, commodities))
+		}
+		for symbol, err := range failed {
 			e.logger.Warn(ctx, eventSubscribeFailed, "live prices for alerts could not be subscribed; retrying with the next reload",
 				slog.String("symbol", symbol), slog.String("error", err.Error()))
 		}
@@ -270,6 +294,8 @@ func (e *Engine) Run(ctx context.Context) {
 		case <-reloadTicker.C:
 			reload()
 		case t := <-watcher.Ticks():
+			advance(t)
+		case t := <-commodityTicks:
 			advance(t)
 		case t := <-stockTicks:
 			// The day bar works like a forming minute bar: its range only grows, so a new high or
@@ -375,22 +401,31 @@ func (e *Engine) readFigures(ctx context.Context, asset string, after time.Time)
 	return current, ok, nil
 }
 
-// isStock reports whether symbol is a stock. Answers are remembered in known; a symbol the
-// catalog cannot answer for (unknown, or the catalog is down) is watched as a crypto pair, as
-// before stocks existed, and asked about again with the next reload.
-func (e *Engine) isStock(ctx context.Context, symbol string, known map[string]bool) bool {
-	if e.stocks == nil || e.catalog == nil {
-		return false
+// classOf returns where the price of symbol comes from: market.AssetClassStock for a stock while
+// stocks are watched, market.AssetClassCommodity for a commodity while commodities are, else
+// market.AssetClassCrypto. Answers are remembered in known; a symbol the catalog cannot answer for
+// (unknown, or the catalog is down) is watched as a crypto pair, as before the other classes
+// existed, and asked about again with the next reload.
+func (e *Engine) classOf(ctx context.Context, symbol string, known map[string]string) string {
+	if e.catalog == nil || (e.stocks == nil && e.commodityHub == nil) {
+		return market.AssetClassCrypto
 	}
-	if stock, ok := known[symbol]; ok {
-		return stock
+	class, ok := known[symbol]
+	if !ok {
+		info, err := e.catalog.Symbol(ctx, symbol)
+		if err != nil {
+			return market.AssetClassCrypto
+		}
+		class = info.AssetClass
+		known[symbol] = class
 	}
-	info, err := e.catalog.Symbol(ctx, symbol)
-	if err != nil {
-		return false
+	switch {
+	case class == market.AssetClassStock && e.stocks != nil:
+		return market.AssetClassStock
+	case class == market.AssetClassCommodity && e.commodityHub != nil:
+		return market.AssetClassCommodity
 	}
-	known[symbol] = info.AssetClass == market.AssetClassStock
-	return known[symbol]
+	return market.AssetClassCrypto
 }
 
 // pollStocks reads the day bars of the stocks with alerts every stockPollInterval while the US
